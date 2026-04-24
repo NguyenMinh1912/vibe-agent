@@ -6,6 +6,7 @@ import { Filter, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const titles: Record<string, string> = {
+  "/home": "Home",
   "/inbox": "Inbox",
   "/issues": "Issues",
   "/projects": "Projects",

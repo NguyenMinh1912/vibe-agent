@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   CircleDot,
   FolderKanban,
+  Home,
   Inbox,
   Plus,
   Search,
@@ -25,6 +26,7 @@ type NavItem = {
 };
 
 const primaryNav: NavItem[] = [
+  { href: "/home", label: "Home", icon: Home },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
 ];
