@@ -66,6 +66,10 @@ import aliases, when to use `src/server/` vs `src/lib/`) live in
 [`docs/FOLDER_STRUCTURE.md`](./docs/FOLDER_STRUCTURE.md). Read it before
 creating new files or directories.
 
+**API routes** follow the rules in
+[`docs/API_ARCHITECTURE.md`](./docs/API_ARCHITECTURE.md) — response envelope,
+error codes, Zod validation, auth guards. Read it before adding a handler.
+
 High-level map:
 
 ```
