@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/features/auth";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { getCurrentUser } from "@/server/auth";
+import { listProjects } from "@/server/projects";
 
 export default async function AppLayout({
   children,
@@ -13,10 +14,12 @@ export default async function AppLayout({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const { items: projects } = await listProjects({ page: 1, pageSize: 50 });
+
   return (
     <AuthProvider initialUser={user}>
       <div className="flex min-h-screen">
-        <AppSidebar />
+        <AppSidebar projects={projects} />
         <div className="flex min-w-0 flex-1 flex-col">
           <AppHeader />
           <main className="flex-1 overflow-y-auto">{children}</main>

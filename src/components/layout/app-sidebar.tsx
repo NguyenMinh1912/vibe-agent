@@ -1,45 +1,38 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CircleDot,
-  FolderKanban,
   Home,
   Inbox,
-  Plus,
   Search,
   Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { Kbd } from "@/components/ui/kbd";
-import { cn } from "@/lib/utils";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 
+import {
+  isSidebarLinkActive,
+  SidebarLink,
+  type SidebarNavItem,
+} from "./sidebar-link";
 import { SidebarUser } from "./sidebar-user";
 import { SidebarWorkspace } from "./sidebar-workspace";
+import { SidebarWorkspaceSection } from "./sidebar-workspace-section";
 
-type NavItem = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-};
-
-const primaryNav: NavItem[] = [
+const primaryNav: SidebarNavItem[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
 ];
 
-const workspaceNav: NavItem[] = [
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-];
-
-const favorites: NavItem[] = [
+const favorites: SidebarNavItem[] = [
   { href: "/issues?fav=triage", label: "Triage", icon: Star },
 ];
 
-export function AppSidebar() {
+export function AppSidebar({ projects }: { projects: ProjectDTO[] }) {
   const pathname = usePathname();
 
   return (
@@ -62,12 +55,7 @@ export function AppSidebar() {
       <nav className="flex-1 overflow-y-auto px-2 py-3">
         <SidebarSection items={primaryNav} pathname={pathname} />
 
-        <SidebarSection
-          label="Workspace"
-          action={{ label: "New project", icon: Plus }}
-          items={workspaceNav}
-          pathname={pathname}
-        />
+        <SidebarWorkspaceSection projects={projects} pathname={pathname} />
 
         <SidebarSection
           label="Favorites"
@@ -91,7 +79,7 @@ function SidebarSection({
 }: {
   label?: string;
   action?: { label: string; icon: LucideIcon };
-  items: NavItem[];
+  items: SidebarNavItem[];
   pathname: string;
 }) {
   return (
@@ -117,41 +105,10 @@ function SidebarSection({
           <SidebarLink
             key={item.href}
             item={item}
-            active={isActive(pathname, item.href)}
+            active={isSidebarLinkActive(pathname, item.href)}
           />
         ))}
       </div>
     </div>
   );
-}
-
-function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={item.href}
-      className={cn(
-        "group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-        active
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-      )}
-    >
-      <Icon
-        className={cn(
-          "size-4",
-          active
-            ? "text-accent-foreground"
-            : "text-muted-foreground group-hover:text-foreground"
-        )}
-      />
-      <span className="truncate">{item.label}</span>
-    </Link>
-  );
-}
-
-function isActive(pathname: string, href: string) {
-  const path = href.split("?")[0];
-  if (path === "/") return pathname === "/";
-  return pathname === path || pathname.startsWith(`${path}/`);
 }
