@@ -2,6 +2,7 @@
 
 import { LogOut, MoreHorizontal, Settings, User } from "lucide-react";
 
+import { useAuth } from "@/components/features/auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -12,17 +13,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
+}
+
 export function SidebarUser() {
+  const { user, logout } = useAuth();
+  if (!user) return null;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Avatar className="size-6">
-          <AvatarFallback>QN</AvatarFallback>
+          <AvatarFallback>{initialsOf(user.name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">Quan Nguyen</div>
+          <div className="truncate text-sm font-medium">{user.name}</div>
           <div className="truncate text-xs text-muted-foreground">
-            quan2020606122@gmail.com
+            {user.email}
           </div>
         </div>
         <MoreHorizontal className="size-3.5 text-muted-foreground" />
@@ -38,7 +47,7 @@ export function SidebarUser() {
           Preferences
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void logout()}>
           <LogOut />
           Log out
         </DropdownMenuItem>

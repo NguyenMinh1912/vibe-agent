@@ -12,6 +12,10 @@ const EnvSchema = z.object({
   REPO_BASE_PATH: z.string().min(1).optional(),
 
   AUTH_SECRET: z.string().min(32).optional(),
+
+  AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),
+
+  AUTH_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24 * 7),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
