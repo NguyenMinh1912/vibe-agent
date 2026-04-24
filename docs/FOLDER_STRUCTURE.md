@@ -103,11 +103,15 @@ If a module is server-only, put it in `src/server/` instead.
 
 ```
 src/lib/
+├── api/                     # Route-handler toolkit — see docs/API_ARCHITECTURE.md
 ├── db/                      # Drizzle schema + client (schema.ts, index.ts)
 ├── sessions/                # Pure session helpers shared across runtimes
 ├── validations/             # Zod schemas (request/response shapes)
 └── utils.ts                 # cn(), formatters, etc.
 ```
+
+> API route conventions (response envelope, error codes, validation, auth)
+> live in [`API_ARCHITECTURE.md`](./API_ARCHITECTURE.md).
 
 ## `src/server/` — server-only code
 
