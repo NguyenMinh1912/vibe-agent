@@ -1,4 +1,4 @@
-import ShowcaseClient from "./showcase-client";
+import ShowcaseClient from "@/components/showcase/showcase-client";
 
 export default function Home() {
   return <ShowcaseClient />;
