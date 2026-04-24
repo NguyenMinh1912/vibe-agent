@@ -1,0 +1,52 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { env } from "@/config/env";
+import { verifySessionToken } from "@/server/auth/jwt";
+
+const PROTECTED_PREFIXES = ["/home", "/projects", "/issues", "/inbox"];
+const AUTH_ONLY_PATHS = ["/login", "/register"];
+const DEFAULT_AUTHED_REDIRECT = "/home";
+const DEFAULT_UNAUTHED_REDIRECT = "/login";
+
+function isProtected(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}
+
+function isAuthOnly(pathname: string): boolean {
+  return AUTH_ONLY_PATHS.includes(pathname);
+}
+
+export async function middleware(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  const token = req.cookies.get(env.AUTH_SESSION_COOKIE)?.value;
+  const session = token ? await verifySessionToken(token) : null;
+
+  if (isProtected(pathname) && !session) {
+    const url = req.nextUrl.clone();
+    url.pathname = DEFAULT_UNAUTHED_REDIRECT;
+    url.searchParams.set("redirectTo", pathname + search);
+    return NextResponse.redirect(url);
+  }
+
+  if (isAuthOnly(pathname) && session) {
+    const url = req.nextUrl.clone();
+    url.pathname = DEFAULT_AUTHED_REDIRECT;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    "/home/:path*",
+    "/projects/:path*",
+    "/issues/:path*",
+    "/inbox/:path*",
+    "/login",
+    "/register",
+  ],
+};
