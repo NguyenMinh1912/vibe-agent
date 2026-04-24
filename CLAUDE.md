@@ -59,30 +59,28 @@ Project → Issues → Sessions
 
 **Session multiplexing:** Multiple concurrent sessions per issue are supported. Each gets its own worktree path (`worktrees/<issue-id>/<session-id>`) and independent PTY.
 
-### Directory Layout (planned)
+### Directory Layout
+
+The full folder-structure rules (what goes where, naming conventions,
+import aliases, when to use `src/server/` vs `src/lib/`) live in
+[`docs/FOLDER_STRUCTURE.md`](./docs/FOLDER_STRUCTURE.md). Read it before
+creating new files or directories.
+
+High-level map:
 
 ```
 src/
-  app/                  # Next.js App Router pages and API routes
-    api/
-      sessions/         # Session CRUD, start/stop, I/O stream endpoint
-      issues/           # Issue CRUD
-      projects/         # Project CRUD
-    (dashboard)/        # Main UI — kanban/list views
-    issues/[id]/        # Issue detail with session panel
-  components/           # shadcn + custom components
-    terminal/           # xterm.js wrapper component
-    sessions/           # Session list, session card
-    issues/             # Issue form, issue card
-  lib/
-    db/
-      schema.ts         # Drizzle schema (single source of truth)
-      index.ts          # Drizzle client
-    sessions/
-      worktree.ts       # git worktree create/remove helpers
-      pty.ts            # node-pty spawn/attach helpers
-      manager.ts        # in-memory session registry (pid, pty, status)
-  drizzle/              # Generated migration files
+  app/          # Next.js App Router — routes, layouts, API handlers only
+  components/
+    ui/         # shadcn/ui primitives
+    layout/     # App chrome (header, sidebar)
+    features/   # Feature-scoped UI (issues, projects, sessions, terminal)
+  lib/          # Runtime-agnostic utilities (db, validations, utils)
+  server/       # Server-only modules (pty, worktree, session manager)
+  hooks/        # Shared custom React hooks
+  types/        # Shared TypeScript types
+  config/       # Constants, env parsing, feature flags
+drizzle/        # Generated migration files
 drizzle.config.ts
 ```
 
