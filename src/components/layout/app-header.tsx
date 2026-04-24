@@ -1,7 +1,45 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { Filter, Plus, SlidersHorizontal } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+
+const titles: Record<string, string> = {
+  "/inbox": "Inbox",
+  "/issues": "Issues",
+  "/projects": "Projects",
+};
+
+function deriveTitle(pathname: string) {
+  if (titles[pathname]) return titles[pathname];
+  const segment = pathname.split("/").filter(Boolean)[0];
+  if (!segment) return "Workspace";
+  const base = `/${segment}`;
+  return titles[base] ?? segment.charAt(0).toUpperCase() + segment.slice(1);
+}
+
 export function AppHeader() {
+  const pathname = usePathname();
+  const title = deriveTitle(pathname);
+
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border/60 px-6">
-      <div className="text-sm text-muted-foreground">Workspace</div>
+    <header className="flex h-12 items-center justify-between border-b border-border/60 px-4">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        {title}
+      </div>
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" size="icon-sm" aria-label="Filter">
+          <Filter />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Display options">
+          <SlidersHorizontal />
+        </Button>
+        <Button size="sm" className="ml-1">
+          <Plus />
+          New issue
+        </Button>
+      </div>
     </header>
   );
 }
