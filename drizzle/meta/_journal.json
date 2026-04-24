@@ -8,6 +8,13 @@
       "when": 1777041969442,
       "tag": "0000_mysterious_titania",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1777042808120,
+      "tag": "0001_stormy_madrox",
+      "breakpoints": true
     }
   ]
 }

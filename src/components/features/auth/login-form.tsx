@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiClientError } from "@/lib/api-client";
+import type { DevSeedUser } from "@/lib/dev/seed-users";
 import { LoginSchema } from "@/lib/validations/auth-schema";
 
 import { useAuth } from "./auth-provider";
+import { DevQuickLogin } from "./dev-quick-login";
 
 export function LoginForm() {
   const { login } = useAuth();
@@ -19,6 +21,26 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  async function submitCredentials(credentials: {
+    email: string;
+    password: string;
+  }) {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login(credentials);
+      const redirectTo = searchParams.get("redirectTo") ?? "/home";
+      router.replace(redirectTo);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Something went wrong",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -30,19 +52,13 @@ export function LoginForm() {
       return;
     }
 
-    setSubmitting(true);
-    try {
-      await login(parsed.data);
-      const redirectTo = searchParams.get("redirectTo") ?? "/home";
-      router.replace(redirectTo);
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError ? err.message : "Something went wrong",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    await submitCredentials(parsed.data);
+  }
+
+  async function handleQuickLogin(user: DevSeedUser) {
+    setEmail(user.email);
+    setPassword(user.password);
+    await submitCredentials({ email: user.email, password: user.password });
   }
 
   return (
@@ -78,6 +94,7 @@ export function LoginForm() {
       <Button type="submit" className="w-full" disabled={submitting}>
         {submitting ? "Logging in…" : "Log in"}
       </Button>
+      <DevQuickLogin onSelect={handleQuickLogin} disabled={submitting} />
     </form>
   );
 }
