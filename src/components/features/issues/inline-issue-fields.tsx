@@ -1,0 +1,289 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useState, type KeyboardEvent } from "react";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PriorityIcon,
+  StatusIcon,
+} from "@/components/ui";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiClientError, updateIssueRequest } from "@/lib/api-client";
+import {
+  type IssueDTO,
+  type IssuePriority,
+  type IssueStatus,
+  type UpdateIssueInput,
+} from "@/lib/validations/issue-schema";
+import { cn } from "@/lib/utils";
+
+import {
+  PRIORITY_LABEL_DB,
+  PRIORITY_OPTIONS,
+  STATUS_LABEL_DB,
+  STATUS_OPTIONS,
+  dbPriorityToIcon,
+  dbStatusToIcon,
+} from "./issue-display";
+
+export function useInlineIssue(initial: IssueDTO) {
+  const router = useRouter();
+  // Reset local state when the parent provides a different issue
+  // (e.g. drawer switches between issues).
+  const [issue, setIssue] = useState<IssueDTO>(initial);
+  const [lastId, setLastId] = useState(initial.id);
+  const [error, setError] = useState<string | null>(null);
+  if (lastId !== initial.id) {
+    setLastId(initial.id);
+    setIssue(initial);
+    setError(null);
+  }
+
+  const save = useCallback(
+    async (patch: UpdateIssueInput) => {
+      setError(null);
+      try {
+        const updated = await updateIssueRequest(issue.id, patch);
+        setIssue(updated);
+        router.refresh();
+        return true;
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError ? err.message : "Failed to save",
+        );
+        return false;
+      }
+    },
+    [issue.id, router],
+  );
+
+  return { issue, error, save };
+}
+
+type InlineTitleProps = {
+  value: string;
+  onSave: (next: string) => Promise<boolean> | void;
+  className?: string;
+};
+
+export function InlineTitle({ value, onSave, className }: InlineTitleProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+
+  function start() {
+    setDraft(value);
+    setEditing(true);
+  }
+
+  async function commit() {
+    const next = draft.trim();
+    if (!next || next === value) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    const ok = await onSave(next);
+    setSaving(false);
+    setEditing(false);
+    if (!ok) setDraft(value);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void commit();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setDraft(value);
+      setEditing(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <Input
+        autoFocus
+        value={draft}
+        disabled={saving}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={onKeyDown}
+        maxLength={200}
+        className={cn("h-auto py-1", className)}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={start}
+      className={cn(
+        "block w-full rounded-sm text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      {value}
+    </button>
+  );
+}
+
+type InlineDescriptionProps = {
+  value: string | null;
+  onSave: (next: string | null) => Promise<boolean> | void;
+  rows?: number;
+};
+
+export function InlineDescription({
+  value,
+  onSave,
+  rows = 4,
+}: InlineDescriptionProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  const [saving, setSaving] = useState(false);
+
+  function start() {
+    setDraft(value ?? "");
+    setEditing(true);
+  }
+
+  async function commit() {
+    const trimmed = draft.trim();
+    const next = trimmed === "" ? null : trimmed;
+    if (next === (value ?? null) || (next === null && !value)) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    const ok = await onSave(next);
+    setSaving(false);
+    setEditing(false);
+    if (!ok) setDraft(value ?? "");
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setDraft(value ?? "");
+      setEditing(false);
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void commit();
+    }
+  }
+
+  if (editing) {
+    return (
+      <div className="space-y-1">
+        <Textarea
+          autoFocus
+          value={draft}
+          disabled={saving}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={onKeyDown}
+          rows={rows}
+          maxLength={5000}
+          placeholder="Add a description"
+        />
+        <p className="text-xs text-muted-foreground">
+          ⌘/Ctrl+Enter to save · Esc to cancel
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={start}
+      className="block w-full rounded-sm p-2 -mx-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {value ? (
+        <p className="whitespace-pre-wrap text-sm leading-relaxed">{value}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">Add a description…</p>
+      )}
+    </button>
+  );
+}
+
+type InlineStatusProps = {
+  value: IssueStatus;
+  onSave: (next: IssueStatus) => Promise<boolean> | void;
+};
+
+export function InlineStatus({ value, onSave }: InlineStatusProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          "inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm transition-colors",
+          "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+      >
+        <StatusIcon status={dbStatusToIcon(value)} />
+        <span>{STATUS_LABEL_DB[value]}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {STATUS_OPTIONS.map((s) => (
+          <DropdownMenuItem
+            key={s}
+            onSelect={() => {
+              if (s !== value) void onSave(s);
+            }}
+            className="gap-2"
+          >
+            <StatusIcon status={dbStatusToIcon(s)} />
+            <span className="flex-1">{STATUS_LABEL_DB[s]}</span>
+            {s === value ? <Check className="size-4" /> : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type InlinePriorityProps = {
+  value: IssuePriority;
+  onSave: (next: IssuePriority) => Promise<boolean> | void;
+};
+
+export function InlinePriority({ value, onSave }: InlinePriorityProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          "inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm transition-colors",
+          "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+      >
+        <PriorityIcon priority={dbPriorityToIcon(value)} />
+        <span>{PRIORITY_LABEL_DB[value]}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {PRIORITY_OPTIONS.map((p) => (
+          <DropdownMenuItem
+            key={p}
+            onSelect={() => {
+              if (p !== value) void onSave(p);
+            }}
+            className="gap-2"
+          >
+            <PriorityIcon priority={dbPriorityToIcon(p)} />
+            <span className="flex-1">{PRIORITY_LABEL_DB[p]}</span>
+            {p === value ? <Check className="size-4" /> : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
