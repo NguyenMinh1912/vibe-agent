@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { IssueDetailView } from "@/components/features/issues/issue-detail-view";
 import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
+import { PreviewButton } from "@/components/features/issues/preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
@@ -47,7 +48,10 @@ export default async function IssueDetailPage({
           <ChevronLeft className="size-4" />
           {project.name}
         </Link>
-        <OpenInVSCodeButton issueId={issue.id} />
+        <div className="flex items-center gap-1">
+          <PreviewButton issueId={issue.id} project={project} />
+          <OpenInVSCodeButton issueId={issue.id} />
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         <IssueDetailView issue={issue} />

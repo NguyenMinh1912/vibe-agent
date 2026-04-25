@@ -1,5 +1,6 @@
 export {
   deleteSession,
+  findActivePreviewSession,
   getSessionById,
   listSessionsByIssue,
   sendInput,

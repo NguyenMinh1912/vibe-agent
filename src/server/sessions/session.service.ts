@@ -10,6 +10,7 @@ import type {
   AgentRunStatus,
   CreateSessionInput,
   SessionDTO,
+  SessionKind,
 } from "@/lib/validations/session-schema";
 import { findIssueById } from "@/server/issues/issue.repository";
 import { findProjectById } from "@/server/projects/project.repository";
@@ -42,6 +43,7 @@ function toSessionDTO(row: Session): SessionDTO {
   return {
     id: row.id,
     issueId: row.issueId,
+    kind: row.kind as SessionKind,
     worktreePath: row.worktreePath,
     branchName: row.branchName,
     tmuxSessionName: row.tmuxSessionName,
@@ -76,8 +78,25 @@ export async function startSession(
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
 
+  const kind: SessionKind = input.kind ?? "agent";
+
+  let command = SHELL_COMMAND;
+  if (kind === "preview") {
+    const script = project.previewScript?.trim();
+    if (!script) {
+      throw ApiError.unprocessable(
+        "Project has no preview script configured",
+      );
+    }
+    // Run the script in an interactive login shell so PATH/nvm/asdf set up
+    // their environment, then drop back to the shell so the user can see the
+    // script's exit and re-run if needed.
+    command = `${shellQuote("${SHELL:-bash}")} -lc ${shellQuote(`${script}; exec "$SHELL" -l`)}`;
+  }
+
   const created = await insertSession({
     issueId: issue.id,
+    kind,
     status: "pending",
   });
 
@@ -97,7 +116,7 @@ export async function startSession(
     await tmuxBootstrap({
       name,
       cwd: worktreePath,
-      command: SHELL_COMMAND,
+      command,
       initialPrompt: "",
       outputPath: logPath(created.id),
     });
@@ -116,6 +135,20 @@ export async function startSession(
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
   return toSessionDTO(updated);
+}
+
+function shellQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+export async function findActivePreviewSession(
+  issueId: string,
+): Promise<SessionDTO | null> {
+  const rows = await listRows(issueId);
+  const active = rows.find(
+    (r) => r.kind === "preview" && r.status === "running",
+  );
+  return active ? toSessionDTO(active) : null;
 }
 
 export async function stopSession(id: string): Promise<SessionDTO> {

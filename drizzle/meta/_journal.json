@@ -29,6 +29,13 @@
       "when": 1777098541137,
       "tag": "0003_fancy_doctor_spectrum",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1777113202556,
+      "tag": "0004_boring_rage",
+      "breakpoints": true
     }
   ]
 }

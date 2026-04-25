@@ -24,11 +24,14 @@ export const agentRunStatusEnum = pgEnum("agent_run_status", [
   "cancelled",
 ]);
 
+export const sessionKindEnum = pgEnum("session_kind", ["agent", "preview"]);
+
 export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
   issueId: uuid("issue_id")
     .notNull()
     .references(() => issues.id, { onDelete: "cascade" }),
+  kind: sessionKindEnum("kind").notNull().default("agent"),
   worktreePath: text("worktree_path"),
   branchName: text("branch_name"),
   tmuxSessionName: text("tmux_session_name"),

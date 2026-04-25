@@ -8,8 +8,12 @@ export const SessionStatusSchema = z.enum([
 ]);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
+export const SessionKindSchema = z.enum(["agent", "preview"]);
+export type SessionKind = z.infer<typeof SessionKindSchema>;
+
 export const CreateSessionSchema = z.object({
   issueId: z.string().uuid(),
+  kind: SessionKindSchema.optional(),
 });
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 
@@ -56,6 +60,7 @@ export type SendAgentMessageInput = z.infer<typeof SendAgentMessageSchema>;
 export type SessionDTO = {
   id: string;
   issueId: string;
+  kind: SessionKind;
   worktreePath: string | null;
   branchName: string | null;
   tmuxSessionName: string | null;
