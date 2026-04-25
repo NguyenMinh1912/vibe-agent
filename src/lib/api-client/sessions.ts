@@ -1,5 +1,6 @@
 import type {
   CreateSessionInput,
+  SendAgentMessageInput,
   SessionDTO,
 } from "@/lib/validations/session-schema";
 
@@ -42,5 +43,21 @@ export function sendSessionInputRequest(
   return apiFetch<void>(`/api/v1/sessions/${id}/input`, {
     method: "POST",
     json: { data },
+  });
+}
+
+export function sendAgentMessageRequest(
+  id: string,
+  input: SendAgentMessageInput,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/sessions/${id}/agent/messages`, {
+    method: "POST",
+    json: input,
+  });
+}
+
+export function cancelAgentRunRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/sessions/${id}/agent/cancel`, {
+    method: "POST",
   });
 }

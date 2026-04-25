@@ -19,9 +19,11 @@ export {
   updateIssueRequest,
 } from "./issues";
 export {
+  cancelAgentRunRequest,
   deleteSessionRequest,
   getSessionRequest,
   listSessionsRequest,
+  sendAgentMessageRequest,
   sendSessionInputRequest,
   startSessionRequest,
   stopSessionRequest,

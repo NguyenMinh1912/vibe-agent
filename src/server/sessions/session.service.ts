@@ -5,6 +5,9 @@ import { spawn } from "node:child_process";
 import { ApiError } from "@/lib/api";
 import type { Session } from "@/lib/db/schema/sessions";
 import type {
+  AgentMode,
+  AgentModel,
+  AgentRunStatus,
   CreateSessionInput,
   SessionDTO,
 } from "@/lib/validations/session-schema";
@@ -39,6 +42,9 @@ function toSessionDTO(row: Session): SessionDTO {
     branchName: row.branchName,
     tmuxSessionName: row.tmuxSessionName,
     status: row.status,
+    agentModel: (row.agentModel as AgentModel | null) ?? null,
+    agentMode: (row.agentMode as AgentMode | null) ?? null,
+    agentRunStatus: row.agentRunStatus as AgentRunStatus,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

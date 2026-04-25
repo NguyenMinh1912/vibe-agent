@@ -27,6 +27,32 @@ export const InputSchema = z.object({
 });
 export type SessionInputPayload = z.infer<typeof InputSchema>;
 
+export const AgentModelSchema = z.enum([
+  "claude-opus-4-7",
+  "claude-sonnet-4-6",
+  "claude-haiku-4-5",
+]);
+export type AgentModel = z.infer<typeof AgentModelSchema>;
+
+export const AgentModeSchema = z.enum(["plan", "auto-edit", "ask"]);
+export type AgentMode = z.infer<typeof AgentModeSchema>;
+
+export const AgentRunStatusSchema = z.enum([
+  "idle",
+  "running",
+  "succeeded",
+  "failed",
+  "cancelled",
+]);
+export type AgentRunStatus = z.infer<typeof AgentRunStatusSchema>;
+
+export const SendAgentMessageSchema = z.object({
+  prompt: z.string().min(1).max(50_000),
+  model: AgentModelSchema.optional(),
+  mode: AgentModeSchema.optional(),
+});
+export type SendAgentMessageInput = z.infer<typeof SendAgentMessageSchema>;
+
 export type SessionDTO = {
   id: string;
   issueId: string;
@@ -34,6 +60,16 @@ export type SessionDTO = {
   branchName: string | null;
   tmuxSessionName: string | null;
   status: SessionStatus;
+  agentModel: AgentModel | null;
+  agentMode: AgentMode | null;
+  agentRunStatus: AgentRunStatus;
   createdAt: string;
   updatedAt: string;
+};
+
+export type AgentEventDTO = {
+  id: string;
+  seq: number;
+  event: unknown;
+  createdAt: string;
 };
