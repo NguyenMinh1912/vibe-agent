@@ -47,3 +47,13 @@ export function updateIssueRequest(
 export function deleteIssueRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/issues/${id}`, { method: "DELETE" });
 }
+
+export function openIssueWorktreeInEditorRequest(
+  issueId: string,
+  sessionId?: string,
+): Promise<void> {
+  const qs = sessionId ? `?session=${encodeURIComponent(sessionId)}` : "";
+  return apiFetch<void>(`/api/v1/issues/${issueId}/open-editor${qs}`, {
+    method: "POST",
+  });
+}

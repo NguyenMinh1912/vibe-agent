@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,18 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiClientError, openProjectInEditorRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  openIssueWorktreeInEditorRequest,
+} from "@/lib/api-client";
 
 type Props = {
-  projectId: string;
+  issueId: string;
 };
 
-export function OpenInVSCodeButton({ projectId }: Props) {
+export function OpenInVSCodeButton({ issueId }: Props) {
+  const searchParams = useSearchParams();
+  const sessionId = searchParams.get("session") ?? undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +29,7 @@ export function OpenInVSCodeButton({ projectId }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await openProjectInEditorRequest(projectId);
+      await openIssueWorktreeInEditorRequest(issueId, sessionId);
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to open VS Code",
@@ -43,13 +49,13 @@ export function OpenInVSCodeButton({ projectId }: Props) {
             size="icon-sm"
             onClick={handleClick}
             disabled={busy}
-            aria-label="Open in VS Code"
+            aria-label="Open worktree in VS Code"
           >
             <VSCodeIcon />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          {error ?? "Open in VS Code"}
+          {error ?? "Open worktree in VS Code"}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

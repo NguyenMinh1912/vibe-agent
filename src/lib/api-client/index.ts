@@ -9,7 +9,6 @@ export {
   createProjectRequest,
   getProjectRequest,
   listProjectsRequest,
-  openProjectInEditorRequest,
   updateProjectRequest,
 } from "./projects";
 export {
@@ -17,6 +16,7 @@ export {
   deleteIssueRequest,
   getIssueRequest,
   listIssuesRequest,
+  openIssueWorktreeInEditorRequest,
   updateIssueRequest,
 } from "./issues";
 export {

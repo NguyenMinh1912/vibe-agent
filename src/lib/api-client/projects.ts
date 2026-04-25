@@ -40,9 +40,3 @@ export function updateProjectRequest(
     json: patch,
   });
 }
-
-export function openProjectInEditorRequest(id: string): Promise<void> {
-  return apiFetch<void>(`/api/v1/projects/${id}/open-editor`, {
-    method: "POST",
-  });
-}

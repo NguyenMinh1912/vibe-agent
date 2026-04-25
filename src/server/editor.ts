@@ -7,9 +7,9 @@ import { ApiError } from "@/lib/api";
 
 const execFileP = promisify(execFile);
 
-export async function openProjectInVSCode(repoPath: string): Promise<void> {
+export async function openInVSCode(path: string): Promise<void> {
   try {
-    await execFileP("code", [repoPath]);
+    await execFileP("code", [path]);
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     if (code === "ENOENT") {

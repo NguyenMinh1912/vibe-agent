@@ -47,7 +47,7 @@ export default async function IssueDetailPage({
           <ChevronLeft className="size-4" />
           {project.name}
         </Link>
-        <OpenInVSCodeButton projectId={project.id} />
+        <OpenInVSCodeButton issueId={issue.id} />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         <IssueDetailView issue={issue} />
