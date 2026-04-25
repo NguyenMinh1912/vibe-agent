@@ -25,7 +25,7 @@ export function SessionTerminalPane({
   onClose,
 }: Props) {
   return (
-    <div className="flex h-[calc(100vh-6rem)] min-h-0 flex-col overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <TerminalIcon className="size-4 text-muted-foreground" />
@@ -69,8 +69,10 @@ export function SessionTerminalPane({
           ) : null}
         </div>
       </div>
-      <div className="h-[calc(100vh-9.5rem)] overflow-hidden">
-        <TerminalView sessionId={session.id} />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="absolute inset-0">
+          <TerminalView sessionId={session.id} />
+        </div>
       </div>
     </div>
   );
