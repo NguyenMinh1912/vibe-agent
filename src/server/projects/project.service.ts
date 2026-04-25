@@ -21,6 +21,7 @@ function toProjectDTO(row: Project): ProjectDTO {
     id: row.id,
     name: row.name,
     repoPath: row.repoPath,
+    previewScript: row.previewScript ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -47,6 +48,7 @@ export async function createProject(
   const row = await insertProject({
     name: input.name,
     repoPath: input.repoPath,
+    previewScript: input.previewScript ?? null,
   });
   return toProjectDTO(row);
 }

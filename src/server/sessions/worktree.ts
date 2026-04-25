@@ -66,6 +66,29 @@ export async function createWorktree({
   }
 }
 
+export async function ensureWorktree({
+  repoPath,
+  worktreePath,
+  branchName,
+}: {
+  repoPath: string;
+  worktreePath: string;
+  branchName: string;
+}): Promise<void> {
+  try {
+    const { stat } = await import("node:fs/promises");
+    const s = await stat(worktreePath);
+    if (s.isDirectory()) return;
+  } catch {
+    // Path is gone — fall through to recreate.
+  }
+  // Drop any stale worktree registration before re-adding the path.
+  await execFileP("git", ["-C", repoPath, "worktree", "prune"]).catch(
+    () => undefined,
+  );
+  await createWorktree({ repoPath, worktreePath, branchName });
+}
+
 export async function removeWorktree({
   repoPath,
   worktreePath,

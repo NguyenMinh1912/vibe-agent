@@ -4,6 +4,7 @@ import type {
   ListIssuesQuery,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
+import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { apiFetch } from "./fetch";
 
@@ -55,5 +56,26 @@ export function openIssueWorktreeInEditorRequest(
   const qs = sessionId ? `?session=${encodeURIComponent(sessionId)}` : "";
   return apiFetch<void>(`/api/v1/issues/${issueId}/open-editor${qs}`, {
     method: "POST",
+  });
+}
+
+export function getActivePreviewRequest(
+  issueId: string,
+): Promise<SessionDTO | null> {
+  return apiFetch<SessionDTO | null>(
+    `/api/v1/issues/${issueId}/preview`,
+    { method: "GET" },
+  );
+}
+
+export function startPreviewRequest(issueId: string): Promise<SessionDTO> {
+  return apiFetch<SessionDTO>(`/api/v1/issues/${issueId}/preview`, {
+    method: "POST",
+  });
+}
+
+export function stopPreviewRequest(issueId: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/issues/${issueId}/preview`, {
+    method: "DELETE",
   });
 }

@@ -20,14 +20,21 @@ export function ProjectSettingsForm({ project }: Props) {
   const router = useRouter();
   const [name, setName] = useState(project.name);
   const [repoPath, setRepoPath] = useState(project.repoPath);
+  const [previewScript, setPreviewScript] = useState(
+    project.previewScript ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
+  const trimmedPreview = previewScript.trim();
+  const currentPreview = project.previewScript ?? "";
   const dirty =
-    trimmedName !== project.name || trimmedRepo !== project.repoPath;
+    trimmedName !== project.name ||
+    trimmedRepo !== project.repoPath ||
+    trimmedPreview !== currentPreview;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -35,9 +42,16 @@ export function ProjectSettingsForm({ project }: Props) {
     setError(null);
     setSavedAt(null);
 
-    const patch: { name?: string; repoPath?: string } = {};
+    const patch: {
+      name?: string;
+      repoPath?: string;
+      previewScript?: string | null;
+    } = {};
     if (trimmedName !== project.name) patch.name = trimmedName;
     if (trimmedRepo !== project.repoPath) patch.repoPath = trimmedRepo;
+    if (trimmedPreview !== currentPreview) {
+      patch.previewScript = trimmedPreview.length > 0 ? trimmedPreview : null;
+    }
 
     const parsed = UpdateProjectSchema.safeParse(patch);
     if (!parsed.success) {
@@ -50,6 +64,7 @@ export function ProjectSettingsForm({ project }: Props) {
       const updated = await updateProjectRequest(project.id, parsed.data);
       setName(updated.name);
       setRepoPath(updated.repoPath);
+      setPreviewScript(updated.previewScript ?? "");
       setSavedAt(new Date().toISOString());
       router.refresh();
     } catch (err) {
@@ -64,6 +79,7 @@ export function ProjectSettingsForm({ project }: Props) {
   function handleReset() {
     setName(project.name);
     setRepoPath(project.repoPath);
+    setPreviewScript(project.previewScript ?? "");
     setError(null);
     setSavedAt(null);
   }
@@ -100,6 +116,24 @@ export function ProjectSettingsForm({ project }: Props) {
         <p className="text-xs text-muted-foreground">
           Absolute path to the git repo where session worktrees will be
           created.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="project-preview-script">Preview script</Label>
+        <Input
+          id="project-preview-script"
+          value={previewScript}
+          onChange={(e) => setPreviewScript(e.target.value)}
+          maxLength={2048}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="pnpm dev"
+          disabled={saving}
+        />
+        <p className="text-xs text-muted-foreground">
+          Shell command run when starting a preview session for an issue.
+          Leave empty to disable.
         </p>
       </div>
 
