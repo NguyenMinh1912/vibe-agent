@@ -1,0 +1,105 @@
+"use client";
+
+import "@xterm/xterm/css/xterm.css";
+
+import { useEffect, useRef } from "react";
+
+import { sendSessionInputRequest } from "@/lib/api-client";
+
+type Props = {
+  sessionId: string;
+};
+
+export function TerminalView({ sessionId }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    const cleanups: Array<() => void> = [];
+
+    void (async () => {
+      const { Terminal } = await import("@xterm/xterm");
+      const { FitAddon } = await import("@xterm/addon-fit");
+      if (cancelled) return;
+
+      const term = new Terminal({
+        cursorBlink: true,
+        convertEol: false,
+        fontFamily:
+          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        fontSize: 13,
+        theme: { background: "#0b0b0c" },
+      });
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(container);
+      try {
+        fit.fit();
+      } catch {
+        // container may not have layout yet — handled by ResizeObserver below.
+      }
+      term.focus();
+
+      const resizeObs = new ResizeObserver(() => {
+        try {
+          fit.fit();
+        } catch {
+          // ignore, we'll retry on the next observation
+        }
+      });
+      resizeObs.observe(container);
+
+      const decoder = new TextDecoder();
+      const es = new EventSource(`/api/v1/sessions/${sessionId}/stream`);
+      es.onmessage = (e) => {
+        try {
+          const binary = atob(e.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          term.write(decoder.decode(bytes, { stream: true }));
+        } catch {
+          // bad frame — skip
+        }
+      };
+      es.onerror = () => {
+        // EventSource will auto-reconnect; nothing to do here.
+      };
+
+      const dataDisposable = term.onData((d) => {
+        void sendSessionInputRequest(sessionId, d).catch(() => undefined);
+      });
+
+      cleanups.push(
+        () => dataDisposable.dispose(),
+        () => resizeObs.disconnect(),
+        () => es.close(),
+        () => term.dispose(),
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      while (cleanups.length) {
+        const fn = cleanups.pop();
+        try {
+          fn?.();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [sessionId]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="h-full w-full bg-[#0b0b0c] p-2"
+      data-terminal-host
+    />
+  );
+}

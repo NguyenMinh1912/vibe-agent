@@ -15,6 +15,13 @@
       "when": 1777042808120,
       "tag": "0001_stormy_madrox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1777087003860,
+      "tag": "0002_warm_terror",
+      "breakpoints": true
     }
   ]
 }

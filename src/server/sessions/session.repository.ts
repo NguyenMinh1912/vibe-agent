@@ -1,0 +1,55 @@
+import "server-only";
+
+import { desc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/db";
+import {
+  sessions,
+  type NewSession,
+  type Session,
+} from "@/lib/db/schema/sessions";
+
+export async function listSessionsByIssue(
+  issueId: string,
+): Promise<Session[]> {
+  return db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.issueId, issueId))
+    .orderBy(desc(sessions.createdAt));
+}
+
+export async function findSessionById(id: string): Promise<Session | null> {
+  const [row] = await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function insertSession(data: NewSession): Promise<Session> {
+  const [row] = await db.insert(sessions).values(data).returning();
+  if (!row) throw new Error("Failed to insert session");
+  return row;
+}
+
+export async function updateSession(
+  id: string,
+  patch: Partial<NewSession>,
+): Promise<Session | null> {
+  const [row] = await db
+    .update(sessions)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(sessions.id, id))
+    .returning();
+  return row ?? null;
+}
+
+export async function deleteSession(id: string): Promise<boolean> {
+  const rows = await db
+    .delete(sessions)
+    .where(eq(sessions.id, id))
+    .returning({ id: sessions.id });
+  return rows.length > 0;
+}

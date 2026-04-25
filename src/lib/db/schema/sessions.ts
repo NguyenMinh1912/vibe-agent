@@ -15,6 +15,7 @@ export const sessions = pgTable("sessions", {
     .references(() => issues.id, { onDelete: "cascade" }),
   worktreePath: text("worktree_path"),
   branchName: text("branch_name"),
+  tmuxSessionName: text("tmux_session_name"),
   status: sessionStatusEnum("status").notNull().default("pending"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

@@ -1,0 +1,231 @@
+import "server-only";
+
+import { spawn } from "node:child_process";
+import path from "node:path";
+
+import { ApiError } from "@/lib/api";
+import type { Session } from "@/lib/db/schema/sessions";
+import type {
+  CreateSessionInput,
+  SessionDTO,
+} from "@/lib/validations/session-schema";
+import { findIssueById } from "@/server/issues/issue.repository";
+import { findProjectById } from "@/server/projects/project.repository";
+
+import {
+  deleteSession as deleteSessionRow,
+  findSessionById,
+  insertSession,
+  listSessionsByIssue as listRows,
+  updateSession,
+} from "./session.repository";
+import {
+  logPath,
+  tmuxBootstrap,
+  tmuxHasSession,
+  tmuxKillSession,
+  tmuxName,
+  tmuxPipePane,
+  tmuxSendKeysLiteral,
+} from "./tmux";
+import { createWorktree, removeWorktree, resolveWorktreeBase } from "./worktree";
+
+const CLAUDE_COMMAND = "claude";
+
+function toSessionDTO(row: Session): SessionDTO {
+  return {
+    id: row.id,
+    issueId: row.issueId,
+    worktreePath: row.worktreePath,
+    branchName: row.branchName,
+    tmuxSessionName: row.tmuxSessionName,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listSessionsByIssue(
+  issueId: string,
+): Promise<SessionDTO[]> {
+  const rows = await listRows(issueId);
+  return rows.map(toSessionDTO);
+}
+
+export async function getSessionById(id: string): Promise<SessionDTO> {
+  const row = await findSessionById(id);
+  if (!row) throw ApiError.notFound("Session not found");
+  return toSessionDTO(row);
+}
+
+export async function startSession(
+  input: CreateSessionInput,
+): Promise<SessionDTO> {
+  const issue = await findIssueById(input.issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+  const project = await findProjectById(issue.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  const base = resolveWorktreeBase();
+
+  const created = await insertSession({
+    issueId: issue.id,
+    status: "pending",
+  });
+
+  const worktreePath = path.join(base, issue.id, created.id);
+  const branchName = `vibe/${issue.id.slice(0, 8)}-${created.id.slice(0, 8)}`;
+  let name = tmuxName(created.id);
+  if (await tmuxHasSession(name)) {
+    name = `vibe-${created.id}`;
+  }
+  const initialPrompt = [issue.title, issue.description ?? ""]
+    .filter(Boolean)
+    .join("\n\n");
+
+  try {
+    await createWorktree({
+      repoPath: project.repoPath,
+      worktreePath,
+      branchName,
+    });
+    await tmuxBootstrap({
+      name,
+      cwd: worktreePath,
+      command: CLAUDE_COMMAND,
+      initialPrompt,
+      outputPath: logPath(created.id),
+    });
+  } catch (err) {
+    await tmuxKillSession(name);
+    await removeWorktree({ repoPath: project.repoPath, worktreePath });
+    await updateSession(created.id, { status: "stopped" });
+    throw err;
+  }
+
+  const updated = await updateSession(created.id, {
+    worktreePath,
+    branchName,
+    tmuxSessionName: name,
+    status: "running",
+  });
+  if (!updated) throw ApiError.internal("Failed to finalize session");
+  return toSessionDTO(updated);
+}
+
+export async function stopSession(id: string): Promise<SessionDTO> {
+  const row = await findSessionById(id);
+  if (!row) throw ApiError.notFound("Session not found");
+
+  if (row.tmuxSessionName) {
+    await tmuxKillSession(row.tmuxSessionName);
+  }
+  if (row.worktreePath) {
+    const project = await findProjectById((await findIssueById(row.issueId))!.projectId);
+    if (project) {
+      await removeWorktree({
+        repoPath: project.repoPath,
+        worktreePath: row.worktreePath,
+      });
+    }
+  }
+
+  const updated = await updateSession(id, { status: "stopped" });
+  return toSessionDTO(updated ?? row);
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  await stopSession(id).catch(() => undefined);
+  const ok = await deleteSessionRow(id);
+  if (!ok) throw ApiError.notFound("Session not found");
+}
+
+export async function sendInput(id: string, data: string): Promise<void> {
+  const row = await findSessionById(id);
+  if (!row) throw ApiError.notFound("Session not found");
+  if (!row.tmuxSessionName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+  await tmuxSendKeysLiteral(row.tmuxSessionName, data);
+}
+
+export async function streamSessionOutput(
+  id: string,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  const row = await findSessionById(id);
+  if (!row) throw ApiError.notFound("Session not found");
+  if (!row.tmuxSessionName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+
+  const name = row.tmuxSessionName;
+  const file = logPath(id);
+  const encoder = new TextEncoder();
+
+  // Make sure pipe-pane is active. tmux pipe-pane with -o toggles, so calling
+  // it on an already-piping pane disables it; we instead detect "no pipe" by
+  // sending the command unconditionally on the first connect of a process
+  // restart. To stay safe, we only call it if the log file does not exist.
+  try {
+    const { stat } = await import("node:fs/promises");
+    await stat(file);
+  } catch {
+    await tmuxPipePane(name, file).catch(() => undefined);
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      };
+
+      const startTail = (): ReturnType<typeof spawn> => {
+        const proc = spawn("tail", ["-c", "+1", "-f", file], {
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        proc.stdout.on("data", (chunk: Buffer) => {
+          controller.enqueue(
+            encoder.encode(`data: ${chunk.toString("base64")}\n\n`),
+          );
+        });
+        proc.on("exit", () => close());
+        return proc;
+      };
+
+      let tail = startTail();
+
+      // Retry once after 200 ms if the file isn't there yet (tmux hasn't
+      // flushed any output).
+      const retryTimer = setTimeout(() => {
+        if (closed) return;
+        if (tail.exitCode !== null) {
+          tail = startTail();
+        }
+      }, 200);
+
+      const heartbeat = setInterval(() => {
+        if (closed) return;
+        controller.enqueue(encoder.encode(`: ping\n\n`));
+      }, 15_000);
+
+      signal.addEventListener("abort", () => {
+        clearInterval(heartbeat);
+        clearTimeout(retryTimer);
+        try {
+          tail.kill("SIGTERM");
+        } catch {
+          // ignore
+        }
+        close();
+      });
+    },
+  });
+}
