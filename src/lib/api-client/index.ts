@@ -9,6 +9,7 @@ export {
   createProjectRequest,
   getProjectRequest,
   listProjectsRequest,
+  openProjectInEditorRequest,
   updateProjectRequest,
 } from "./projects";
 export {
