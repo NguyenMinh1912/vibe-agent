@@ -17,6 +17,7 @@ import { findProjectById } from "@/server/projects/project.repository";
 
 import {
   deleteSession as deleteSessionRow,
+  findPreviewSessionByIssue,
   findSessionById,
   insertSession,
   listSessionsByIssue as listRows,
@@ -31,7 +32,12 @@ import {
   tmuxPipePane,
   tmuxSendKeysLiteral,
 } from "./tmux";
-import { createWorktree, removeWorktree, worktreePathFor } from "./worktree";
+import {
+  createWorktree,
+  ensureWorktree,
+  removeWorktree,
+  worktreePathFor,
+} from "./worktree";
 
 // Sessions start as a plain interactive login shell in the worktree. The
 // headless agent runs out-of-band; the terminal tab is for the user to drop
@@ -73,28 +79,15 @@ export async function getSessionById(id: string): Promise<SessionDTO> {
 export async function startSession(
   input: CreateSessionInput,
 ): Promise<SessionDTO> {
+  const kind: SessionKind = input.kind ?? "agent";
+  if (kind === "preview") {
+    return startOrRestartPreviewSession(input.issueId);
+  }
+
   const issue = await findIssueById(input.issueId);
   if (!issue) throw ApiError.notFound("Issue not found");
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
-
-  const kind: SessionKind = input.kind ?? "agent";
-
-  let command = SHELL_COMMAND;
-  if (kind === "preview") {
-    const script = project.previewScript?.trim();
-    if (!script) {
-      throw ApiError.unprocessable(
-        "Project has no preview script configured",
-      );
-    }
-    // tmux passes this string to `/bin/sh -c`, which expands `${SHELL:-bash}`
-    // and then runs the user's login shell with -lc so PATH/nvm/asdf are set
-    // up. After the script exits we drop back to an interactive login shell
-    // so the user can see the exit code and re-run.
-    const inner = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
-    command = `exec "\${SHELL:-bash}" -lc '${inner}'`;
-  }
 
   const created = await insertSession({
     issueId: issue.id,
@@ -118,7 +111,7 @@ export async function startSession(
     await tmuxBootstrap({
       name,
       cwd: worktreePath,
-      command,
+      command: SHELL_COMMAND,
       initialPrompt: "",
       outputPath: logPath(created.id),
     });
@@ -139,14 +132,127 @@ export async function startSession(
   return toSessionDTO(updated);
 }
 
+// Each issue has at most one preview session row that lives across runs:
+// stopping kills the tmux process but keeps the row + worktree, so a later
+// "run preview" reuses the same session, branch, and checkout instead of
+// piling up new ones.
+export async function startOrRestartPreviewSession(
+  issueId: string,
+): Promise<SessionDTO> {
+  const issue = await findIssueById(issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+  const project = await findProjectById(issue.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  const script = project.previewScript?.trim();
+  if (!script) {
+    throw ApiError.unprocessable("Project has no preview script configured");
+  }
+
+  // tmux passes this string to `/bin/sh -c`, which expands `${SHELL:-bash}`
+  // and then runs the user's login shell with -lc so PATH/nvm/asdf are set
+  // up. After the script exits we drop back to an interactive login shell so
+  // the user can see the exit code and re-run.
+  const escaped = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
+  const command = `exec "\${SHELL:-bash}" -lc '${escaped}'`;
+
+  const existing = await findPreviewSessionByIssue(issueId);
+  const sessionRow =
+    existing ??
+    (await insertSession({
+      issueId: issue.id,
+      kind: "preview",
+      status: "pending",
+    }));
+
+  const worktreePath =
+    sessionRow.worktreePath ??
+    worktreePathFor(project.repoPath, issue.id, sessionRow.id);
+  const branchName =
+    sessionRow.branchName ??
+    `vibe/${issue.id.slice(0, 8)}-${sessionRow.id.slice(0, 8)}`;
+
+  // Always tear down any prior tmux process for this session before
+  // re-bootstrapping, to avoid attaching a stale pane.
+  if (sessionRow.tmuxSessionName) {
+    await tmuxKillSession(sessionRow.tmuxSessionName);
+  }
+  let name = tmuxName(sessionRow.id);
+  if (await tmuxHasSession(name)) {
+    await tmuxKillSession(name);
+  }
+  if (await tmuxHasSession(name)) {
+    name = `vibe-${sessionRow.id}`;
+  }
+
+  try {
+    if (existing && existing.worktreePath) {
+      await ensureWorktree({
+        repoPath: project.repoPath,
+        worktreePath,
+        branchName,
+      });
+    } else {
+      await createWorktree({
+        repoPath: project.repoPath,
+        worktreePath,
+        branchName,
+      });
+    }
+    await tmuxBootstrap({
+      name,
+      cwd: worktreePath,
+      command,
+      initialPrompt: "",
+      outputPath: logPath(sessionRow.id),
+    });
+  } catch (err) {
+    await tmuxKillSession(name);
+    if (!existing) {
+      // Only clean up the worktree on first-time failures; for restarts we
+      // want to keep the user's work intact.
+      await removeWorktree({ repoPath: project.repoPath, worktreePath });
+    }
+    await updateSession(sessionRow.id, { status: "stopped" });
+    throw err;
+  }
+
+  const updated = await updateSession(sessionRow.id, {
+    worktreePath,
+    branchName,
+    tmuxSessionName: name,
+    status: "running",
+  });
+  if (!updated) throw ApiError.internal("Failed to finalize session");
+  return toSessionDTO(updated);
+}
+
+export async function findPreviewSession(
+  issueId: string,
+): Promise<SessionDTO | null> {
+  const row = await findPreviewSessionByIssue(issueId);
+  return row ? toSessionDTO(row) : null;
+}
+
 export async function findActivePreviewSession(
   issueId: string,
 ): Promise<SessionDTO | null> {
-  const rows = await listRows(issueId);
-  const active = rows.find(
-    (r) => r.kind === "preview" && r.status === "running",
-  );
-  return active ? toSessionDTO(active) : null;
+  const row = await findPreviewSessionByIssue(issueId);
+  return row && row.status === "running" ? toSessionDTO(row) : null;
+}
+
+// Stops the preview session's tmux process but keeps the row and worktree
+// so it can be restarted later from the same checkout.
+export async function stopPreviewSession(
+  issueId: string,
+): Promise<SessionDTO | null> {
+  const row = await findPreviewSessionByIssue(issueId);
+  if (!row) return null;
+  if (row.tmuxSessionName) {
+    await tmuxKillSession(row.tmuxSessionName);
+  }
+  const updated = await updateSession(row.id, { status: "stopped" });
+  return toSessionDTO(updated ?? row);
 }
 
 export async function stopSession(id: string): Promise<SessionDTO> {

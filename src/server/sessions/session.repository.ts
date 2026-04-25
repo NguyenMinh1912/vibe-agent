@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -17,6 +17,18 @@ export async function listSessionsByIssue(
     .from(sessions)
     .where(eq(sessions.issueId, issueId))
     .orderBy(desc(sessions.createdAt));
+}
+
+export async function findPreviewSessionByIssue(
+  issueId: string,
+): Promise<Session | null> {
+  const [row] = await db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.issueId, issueId), eq(sessions.kind, "preview")))
+    .orderBy(desc(sessions.createdAt))
+    .limit(1);
+  return row ?? null;
 }
 
 export async function findSessionById(id: string): Promise<Session | null> {

@@ -1,5 +1,4 @@
 import {
-  created,
   handler,
   noContent,
   ok,
@@ -9,8 +8,8 @@ import {
 import { IdSchema } from "@/lib/validations/common";
 import {
   findActivePreviewSession,
-  startSession,
-  stopSession,
+  startOrRestartPreviewSession,
+  stopPreviewSession,
 } from "@/server/sessions";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
@@ -23,22 +22,13 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-
-  const existing = await findActivePreviewSession(issueId);
-  if (existing) {
-    await stopSession(existing.id).catch(() => undefined);
-  }
-
-  const session = await startSession({ issueId, kind: "preview" });
-  return created(session);
+  const session = await startOrRestartPreviewSession(issueId);
+  return ok(session);
 });
 
 export const DELETE = handler<{ id: string }>(async (req, ctx) => {
   await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-  const existing = await findActivePreviewSession(issueId);
-  if (existing) {
-    await stopSession(existing.id);
-  }
+  await stopPreviewSession(issueId);
   return noContent();
 });

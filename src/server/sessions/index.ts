@@ -1,10 +1,13 @@
 export {
   deleteSession,
   findActivePreviewSession,
+  findPreviewSession,
   getSessionById,
   listSessionsByIssue,
   sendInput,
+  startOrRestartPreviewSession,
   startSession,
+  stopPreviewSession,
   stopSession,
   streamSessionOutput,
 } from "./session.service";

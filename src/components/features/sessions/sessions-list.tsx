@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, Sparkles, Terminal } from "lucide-react";
+import { Loader2, Play, Plus, Sparkles, Terminal } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,6 +105,8 @@ function SessionRow({
   active: boolean;
   onSelect: () => void;
 }) {
+  const isPreview = session.kind === "preview";
+  const Icon = isPreview ? Play : Terminal;
   return (
     <li>
       <button
@@ -116,9 +118,16 @@ function SessionRow({
           active && "bg-muted/60",
         )}
       >
-        <Terminal className="size-4 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
-          {session.branchName ?? session.id.slice(0, 8)}
+        <Icon className="size-4 text-muted-foreground" />
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate text-xs",
+            isPreview ? "font-medium" : "font-mono",
+          )}
+        >
+          {isPreview
+            ? "Preview"
+            : (session.branchName ?? session.id.slice(0, 8))}
         </span>
         <Badge variant={statusBadgeVariant(session.status)}>
           {session.status}
