@@ -2,6 +2,7 @@ import type {
   CreateProjectInput,
   ListProjectsQuery,
   ProjectDTO,
+  UpdateProjectInput,
 } from "@/lib/validations/project-schema";
 
 import { apiFetch } from "./fetch";
@@ -28,4 +29,14 @@ export function createProjectRequest(
 
 export function getProjectRequest(id: string): Promise<ProjectDTO> {
   return apiFetch<ProjectDTO>(`/api/v1/projects/${id}`, { method: "GET" });
+}
+
+export function updateProjectRequest(
+  id: string,
+  patch: UpdateProjectInput,
+): Promise<ProjectDTO> {
+  return apiFetch<ProjectDTO>(`/api/v1/projects/${id}`, {
+    method: "PATCH",
+    json: patch,
+  });
 }

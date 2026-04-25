@@ -6,12 +6,14 @@ import type {
   CreateProjectInput,
   ListProjectsQuery,
   ProjectDTO,
+  UpdateProjectInput,
 } from "@/lib/validations/project-schema";
 
 import {
   findProjectById,
   insertProject,
   listProjectsPage,
+  updateProject as updateProjectRow,
 } from "./project.repository";
 
 function toProjectDTO(row: Project): ProjectDTO {
@@ -51,6 +53,15 @@ export async function createProject(
 
 export async function getProjectById(id: string): Promise<ProjectDTO> {
   const row = await findProjectById(id);
+  if (!row) throw ApiError.notFound("Project not found");
+  return toProjectDTO(row);
+}
+
+export async function updateProject(
+  id: string,
+  patch: UpdateProjectInput,
+): Promise<ProjectDTO> {
+  const row = await updateProjectRow(id, patch);
   if (!row) throw ApiError.notFound("Project not found");
   return toProjectDTO(row);
 }
