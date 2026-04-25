@@ -12,6 +12,16 @@ export const CreateProjectSchema = z.object({
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
 
+export const UpdateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    repoPath: z.string().trim().min(1).max(1024).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one field is required",
+  });
+export type UpdateProjectInput = z.infer<typeof UpdateProjectSchema>;
+
 export const ListProjectsQuerySchema = PaginationSchema;
 export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;
 

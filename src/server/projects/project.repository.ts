@@ -43,3 +43,15 @@ export async function findProjectById(id: string): Promise<Project | null> {
     .limit(1);
   return row ?? null;
 }
+
+export async function updateProject(
+  id: string,
+  patch: Partial<NewProject>,
+): Promise<Project | null> {
+  const [row] = await db
+    .update(projects)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(projects.id, id))
+    .returning();
+  return row ?? null;
+}
