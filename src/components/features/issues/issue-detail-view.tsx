@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { SessionTerminalPane } from "@/components/features/sessions/session-terminal-pane";
 import { SessionsList } from "@/components/features/sessions/sessions-list";
@@ -41,6 +41,7 @@ export function IssueDetailView({ issue: initial }: Props) {
     loading,
     error: sessionsError,
     busy,
+    refetch,
     start,
     stop,
     remove,
@@ -51,6 +52,26 @@ export function IssueDetailView({ issue: initial }: Props) {
   const selectedSession = selectedSessionId
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
     : null;
+
+  // The PreviewButton (sibling component) creates a session via its own API
+  // call and then sets `?session=<id>`. When that id isn't in our cached list
+  // yet, refetch so the new session shows up and the terminal pane opens.
+  useEffect(() => {
+    if (!selectedSessionId || loading) return;
+    if (sessions.some((s) => s.id === selectedSessionId)) return;
+    void refetch();
+  }, [selectedSessionId, sessions, loading, refetch]);
+
+  // PreviewButton signals via window event when it starts/stops a preview
+  // session, since it owns its own API calls outside this hook.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ issueId: string }>).detail;
+      if (detail?.issueId === issue.id) void refetch();
+    };
+    window.addEventListener("vibe:sessions-changed", handler);
+    return () => window.removeEventListener("vibe:sessions-changed", handler);
+  }, [issue.id, refetch]);
 
   const setSelectedSession = useCallback(
     (id: string | null) => {

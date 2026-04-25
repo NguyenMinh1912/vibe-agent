@@ -88,10 +88,12 @@ export async function startSession(
         "Project has no preview script configured",
       );
     }
-    // Run the script in an interactive login shell so PATH/nvm/asdf set up
-    // their environment, then drop back to the shell so the user can see the
-    // script's exit and re-run if needed.
-    command = `${shellQuote("${SHELL:-bash}")} -lc ${shellQuote(`${script}; exec "$SHELL" -l`)}`;
+    // tmux passes this string to `/bin/sh -c`, which expands `${SHELL:-bash}`
+    // and then runs the user's login shell with -lc so PATH/nvm/asdf are set
+    // up. After the script exits we drop back to an interactive login shell
+    // so the user can see the exit code and re-run.
+    const inner = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
+    command = `exec "\${SHELL:-bash}" -lc '${inner}'`;
   }
 
   const created = await insertSession({
@@ -135,10 +137,6 @@ export async function startSession(
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
   return toSessionDTO(updated);
-}
-
-function shellQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
 export async function findActivePreviewSession(

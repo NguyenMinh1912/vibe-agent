@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Play, Square } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,8 @@ type Props = {
 
 export function PreviewButton({ issueId, project }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const previewScript = project.previewScript ?? "";
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +47,19 @@ export function PreviewButton({ issueId, project }: Props) {
   const [scriptDraft, setScriptDraft] = useState("");
   const [savingScript, setSavingScript] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
+
+  function selectSession(id: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("session", id);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
+  function notifySessionsChanged() {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("vibe:sessions-changed", { detail: { issueId } }),
+    );
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -64,9 +79,10 @@ export function PreviewButton({ issueId, project }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await startPreviewRequest(issueId);
+      const session = await startPreviewRequest(issueId);
       setActive(true);
-      router.refresh();
+      notifySessionsChanged();
+      selectSession(session.id);
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to start preview",
@@ -82,7 +98,7 @@ export function PreviewButton({ issueId, project }: Props) {
     try {
       await stopPreviewRequest(issueId);
       setActive(false);
-      router.refresh();
+      notifySessionsChanged();
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to stop preview",
