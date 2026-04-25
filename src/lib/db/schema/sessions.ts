@@ -1,4 +1,12 @@
-import { pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { issues } from "./issues";
 
 export const sessionStatusEnum = pgEnum("session_status", [
@@ -6,6 +14,14 @@ export const sessionStatusEnum = pgEnum("session_status", [
   "running",
   "stopped",
   "done",
+]);
+
+export const agentRunStatusEnum = pgEnum("agent_run_status", [
+  "idle",
+  "running",
+  "succeeded",
+  "failed",
+  "cancelled",
 ]);
 
 export const sessions = pgTable("sessions", {
@@ -17,9 +33,28 @@ export const sessions = pgTable("sessions", {
   branchName: text("branch_name"),
   tmuxSessionName: text("tmux_session_name"),
   status: sessionStatusEnum("status").notNull().default("pending"),
+  agentClaudeSessionId: text("agent_claude_session_id"),
+  agentModel: text("agent_model"),
+  agentMode: text("agent_mode"),
+  agentRunStatus: agentRunStatusEnum("agent_run_status")
+    .notNull()
+    .default("idle"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+export const sessionAgentEvents = pgTable("session_agent_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sessionId: uuid("session_id")
+    .notNull()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  event: jsonb("event").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type SessionAgentEvent = typeof sessionAgentEvents.$inferSelect;
+export type NewSessionAgentEvent = typeof sessionAgentEvents.$inferInsert;
 
 export const sessionLogs = pgTable("session_logs", {
   id: uuid("id").primaryKey().defaultRandom(),

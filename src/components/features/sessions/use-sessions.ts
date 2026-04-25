@@ -87,6 +87,13 @@ export function useSessions(issueId: string) {
     }
   }, []);
 
+  const replaceSession = useCallback((session: SessionDTO) => {
+    setState((s) => ({
+      ...s,
+      sessions: s.sessions.map((x) => (x.id === session.id ? session : x)),
+    }));
+  }, []);
+
   const remove = useCallback(async (id: string) => {
     setBusy(true);
     try {
@@ -112,6 +119,7 @@ export function useSessions(issueId: string) {
     error: state.error,
     busy,
     refetch,
+    replaceSession,
     start,
     stop,
     remove,

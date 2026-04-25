@@ -1,12 +1,16 @@
 "use client";
 
-import { Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { Bot, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { useState } from "react";
 
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { sendSessionInputRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
+import { AgentPanel } from "./agent-panel";
 import { statusBadgeVariant } from "./status";
 
 type Props = {
@@ -15,6 +19,7 @@ type Props = {
   onStop: (id: string) => Promise<void> | void;
   onDelete: (id: string) => Promise<void> | void;
   onClose?: () => void;
+  onSessionUpdate?: (session: SessionDTO) => void;
 };
 
 export function SessionTerminalPane({
@@ -23,57 +28,101 @@ export function SessionTerminalPane({
   onStop,
   onDelete,
   onClose,
+  onSessionUpdate,
 }: Props) {
+  const [tab, setTab] = useState<"agent" | "terminal">("agent");
+  const [prevSessionId, setPrevSessionId] = useState(session.id);
+  if (prevSessionId !== session.id) {
+    setPrevSessionId(session.id);
+    setTab("agent");
+  }
+
+  async function handleResumeInTerminal() {
+    if (!session.agentClaudeSessionId || !session.tmuxSessionName) return;
+    setTab("terminal");
+    // Drop into the headless session inside the existing shell. Carriage
+    // return at the end submits the line just as if the user had typed it.
+    const cmd = `claude --resume ${session.agentClaudeSessionId}\r`;
+    try {
+      await sendSessionInputRequest(session.id, cmd);
+    } catch {
+      // surface nothing — the user can re-click or type manually.
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <TerminalIcon className="size-4 text-muted-foreground" />
-          <span className="truncate font-mono text-xs">
-            {session.branchName ?? session.id.slice(0, 8)}
-          </span>
-          <Badge variant={statusBadgeVariant(session.status)}>
-            {session.status}
-          </Badge>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy || session.status !== "running"}
-            onClick={() => void onStop(session.id)}
-          >
-            <Square className="size-3.5" /> Stop
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void onDelete(session.id)}
-          >
-            <Trash2 className="size-3.5" /> Delete
-          </Button>
-          {onClose ? (
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as "agent" | "terminal")}
+        className="flex h-full min-h-0 flex-col"
+      >
+        <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-3 py-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <TabsList>
+              <TabsTrigger value="agent">
+                <Bot className="size-3.5" /> Headless agent
+              </TabsTrigger>
+              <TabsTrigger value="terminal">
+                <TerminalIcon className="size-3.5" /> Terminal
+              </TabsTrigger>
+            </TabsList>
+            <span className="truncate font-mono text-xs text-muted-foreground">
+              {session.branchName ?? session.id.slice(0, 8)}
+            </span>
+            <Badge variant={statusBadgeVariant(session.status)}>
+              {session.status}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-1">
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              onClick={onClose}
-              title="Close terminal"
+              size="sm"
+              disabled={busy || session.status !== "running"}
+              onClick={() => void onStop(session.id)}
             >
-              <X className="size-4" />
-              <span className="sr-only">Close terminal</span>
+              <Square className="size-3.5" /> Stop
             </Button>
-          ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void onDelete(session.id)}
+            >
+              <Trash2 className="size-3.5" /> Delete
+            </Button>
+            {onClose ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={onClose}
+                title="Close"
+              >
+                <X className="size-4" />
+                <span className="sr-only">Close</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
-      </div>
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="absolute inset-0">
-          <TerminalView sessionId={session.id} />
-        </div>
-      </div>
+
+        <TabsContent value="agent" forceMount className="overflow-hidden">
+          <AgentPanel
+            session={session}
+            onResumeInTerminal={handleResumeInTerminal}
+            onSessionUpdate={onSessionUpdate}
+          />
+        </TabsContent>
+        <TabsContent value="terminal" forceMount className="overflow-hidden">
+          <div className="relative h-full min-h-0 overflow-hidden">
+            <div className="absolute inset-0">
+              <TerminalView sessionId={session.id} />
+            </div>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
