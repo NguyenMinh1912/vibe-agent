@@ -45,7 +45,6 @@ type Renderer = {
   icon: ReactNode;
   summary: ReactNode;
   body?: (expanded: boolean) => ReactNode;
-  defaultOpen?: boolean;
 };
 
 function genericBody(input: unknown, result?: ToolCall["result"]): ReactNode {
@@ -380,7 +379,7 @@ export function ToolCallCard({ item }: { item: ToolCall }) {
   const r = getRenderer(item);
   const errored = item.result?.isError === true;
   const pending = !item.result;
-  const [open, setOpen] = useState(errored || r.defaultOpen || false);
+  const [open, setOpen] = useState(false);
   const hasBody = !!r.body;
 
   return (
