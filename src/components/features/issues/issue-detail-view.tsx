@@ -132,11 +132,20 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   return (
     <ResizablePanelGroup direction="horizontal" className="h-full min-h-0">
-      <ResizablePanel defaultSize={22} minSize={15} maxSize={50}>
+      <ResizablePanel
+        defaultSize={22}
+        minSize={15}
+        maxSize={50}
+        className="overflow-hidden"
+      >
         {leftPane}
       </ResizablePanel>
       <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={78} minSize={40}>
+      <ResizablePanel
+        defaultSize={78}
+        minSize={40}
+        className="overflow-hidden"
+      >
         <SessionTerminalPane
           session={selectedSession}
           busy={busy}

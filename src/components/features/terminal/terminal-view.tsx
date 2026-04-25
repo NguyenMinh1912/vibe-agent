@@ -98,7 +98,7 @@ export function TerminalView({ sessionId }: Props) {
   return (
     <div
       ref={containerRef}
-      className="h-full w-full bg-[#0b0b0c] p-2"
+      className="h-full w-full overflow-hidden bg-[#0b0b0c] p-2"
       data-terminal-host
     />
   );
