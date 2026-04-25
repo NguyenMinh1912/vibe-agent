@@ -1,25 +1,18 @@
 "use client";
 
 import { GripVertical } from "lucide-react";
-import { Group, Panel, Separator } from "react-resizable-panels";
+import * as ResizablePrimitive from "react-resizable-panels";
 
 import { cn } from "@/lib/utils";
 
-type GroupProps = React.ComponentProps<typeof Group> & {
-  direction?: "horizontal" | "vertical";
-};
-
 function ResizablePanelGroup({
   className,
-  direction,
-  orientation,
   ...props
-}: GroupProps) {
+}: React.ComponentProps<typeof ResizablePrimitive.PanelGroup>) {
   return (
-    <Group
-      orientation={orientation ?? direction ?? "horizontal"}
+    <ResizablePrimitive.PanelGroup
       className={cn(
-        "flex h-full w-full data-[orientation=vertical]:flex-col",
+        "flex h-full w-full data-[panel-group-direction=vertical]:flex-col",
         className,
       )}
       {...props}
@@ -27,19 +20,19 @@ function ResizablePanelGroup({
   );
 }
 
-const ResizablePanel = Panel;
+const ResizablePanel = ResizablePrimitive.Panel;
 
 function ResizableHandle({
   withHandle,
   className,
   ...props
-}: React.ComponentProps<typeof Separator> & {
+}: React.ComponentProps<typeof ResizablePrimitive.PanelResizeHandle> & {
   withHandle?: boolean;
 }) {
   return (
-    <Separator
+    <ResizablePrimitive.PanelResizeHandle
       className={cn(
-        "relative flex w-px items-center justify-center bg-border transition-colors hover:bg-border/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[orientation=vertical]:h-px data-[orientation=vertical]:w-full",
+        "relative flex w-1.5 shrink-0 items-center justify-center bg-border transition-colors hover:bg-primary/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[resize-handle-state=drag]:bg-primary/50 data-[panel-group-direction=vertical]:h-1.5 data-[panel-group-direction=vertical]:w-full",
         className,
       )}
       {...props}
@@ -49,7 +42,7 @@ function ResizableHandle({
           <GripVertical className="size-2.5 text-muted-foreground" />
         </div>
       ) : null}
-    </Separator>
+    </ResizablePrimitive.PanelResizeHandle>
   );
 }
 
