@@ -16,6 +16,7 @@ export {
   deleteIssueRequest,
   getIssueRequest,
   listIssuesRequest,
+  openIssueWorktreeInEditorRequest,
   updateIssueRequest,
 } from "./issues";
 export {

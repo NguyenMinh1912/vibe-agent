@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { IssueDetailView } from "@/components/features/issues/issue-detail-view";
+import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
@@ -38,7 +39,7 @@ export default async function IssueDetailPage({
 
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-border/60 px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2">
         <Link
           href={`/projects/${project.id}`}
           className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -46,6 +47,7 @@ export default async function IssueDetailPage({
           <ChevronLeft className="size-4" />
           {project.name}
         </Link>
+        <OpenInVSCodeButton issueId={issue.id} />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         <IssueDetailView issue={issue} />
