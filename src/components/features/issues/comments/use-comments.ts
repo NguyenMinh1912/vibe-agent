@@ -103,12 +103,25 @@ export function useComments(issueId: string) {
     setBusy(true);
     try {
       await deleteCommentRequest(commentId);
-      setState((s) => ({
-        ...s,
-        comments: s.comments.filter(
-          (c) => c.id !== commentId && c.parentId !== commentId,
-        ),
-      }));
+      setState((s) => {
+        // Mirror the DB's ON DELETE CASCADE on parent_id by removing the
+        // comment along with the transitive closure of its descendants.
+        const removed = new Set<string>([commentId]);
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const c of s.comments) {
+            if (!removed.has(c.id) && c.parentId && removed.has(c.parentId)) {
+              removed.add(c.id);
+              changed = true;
+            }
+          }
+        }
+        return {
+          ...s,
+          comments: s.comments.filter((c) => !removed.has(c.id)),
+        };
+      });
       return true;
     } catch (err) {
       setState((s) => ({

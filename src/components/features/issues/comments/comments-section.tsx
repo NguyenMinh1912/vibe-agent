@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { useAuth } from "@/components/features/auth";
+import type { CommentDTO } from "@/lib/validations/comment-schema";
 
 import { CommentForm } from "./comment-form";
-import { CommentThread } from "./comment-thread";
+import { CommentItem } from "./comment-item";
 import { useComments } from "./use-comments";
 
 type Props = {
@@ -16,21 +17,12 @@ export function CommentsSection({ issueId }: Props) {
   const { user } = useAuth();
   const { comments, loading, error, busy, create, edit, remove } =
     useComments(issueId);
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
 
-  const threads = useMemo(() => {
-    const top = comments.filter((c) => c.parentId === null);
-    const repliesByParent = new Map<string, typeof comments>();
-    for (const c of comments) {
-      if (c.parentId) {
-        const arr = repliesByParent.get(c.parentId) ?? [];
-        arr.push(c);
-        repliesByParent.set(c.parentId, arr);
-      }
-    }
-    return top.map((parent) => ({
-      parent,
-      replies: repliesByParent.get(parent.id) ?? [],
-    }));
+  const byId = useMemo(() => {
+    const map = new Map<string, CommentDTO>();
+    for (const c of comments) map.set(c.id, c);
+    return map;
   }, [comments]);
 
   if (!user) return null;
@@ -51,28 +43,35 @@ export function CommentsSection({ issueId }: Props) {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading comments…</p>
-      ) : threads.length === 0 ? (
+      ) : comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No comments yet. Be the first to start the discussion.
         </p>
       ) : (
         <ul className="space-y-5">
-          {threads.map(({ parent, replies }) => (
-            <li key={parent.id}>
-              <CommentThread
-                parent={parent}
-                replies={replies}
+          {comments.map((comment) => (
+            <li key={comment.id}>
+              <CommentItem
+                comment={comment}
+                parent={
+                  comment.parentId ? byId.get(comment.parentId) : undefined
+                }
                 currentUserId={user.id}
                 isAdmin={isAdmin}
+                replying={replyingTo === comment.id}
                 busy={busy}
-                onReply={async (parentId, content) => {
-                  const created = await create({ content, parentId });
+                onStartReply={() => setReplyingTo(comment.id)}
+                onCancelReply={() => setReplyingTo(null)}
+                onSubmitReply={async (content) => {
+                  const created = await create({
+                    content,
+                    parentId: comment.id,
+                  });
+                  if (created) setReplyingTo(null);
                   return Boolean(created);
                 }}
-                onEdit={async (commentId, content) =>
-                  edit(commentId, { content })
-                }
-                onDelete={remove}
+                onEdit={(content) => edit(comment.id, { content })}
+                onDelete={() => remove(comment.id)}
               />
             </li>
           ))}

@@ -57,9 +57,6 @@ export async function createIssueComment(
     if (!parent || parent.issueId !== issueId) {
       throw ApiError.notFound("Parent comment not found");
     }
-    if (parent.parentId !== null) {
-      throw ApiError.unprocessable("Cannot reply to a reply");
-    }
   }
 
   const inserted = await insertComment({
