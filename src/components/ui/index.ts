@@ -9,6 +9,7 @@ export * from "./kbd";
 export * from "./label";
 export * from "./priority-icon";
 export * from "./separator";
+export * from "./sheet";
 export * from "./status-icon";
 export * from "./textarea";
 export * from "./tooltip";
