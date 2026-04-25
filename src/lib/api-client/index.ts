@@ -38,3 +38,10 @@ export {
   listCommentsRequest,
   updateCommentRequest,
 } from "./comments";
+export {
+  createAgentRequest,
+  deleteAgentRequest,
+  getAgentRequest,
+  listAgentsRequest,
+  updateAgentRequest,
+} from "./agents";

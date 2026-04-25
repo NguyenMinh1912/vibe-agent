@@ -43,6 +43,13 @@
       "when": 1777115020012,
       "tag": "0005_worried_natasha_romanoff",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1777116211822,
+      "tag": "0006_flimsy_silver_samurai",
+      "breakpoints": true
     }
   ]
 }

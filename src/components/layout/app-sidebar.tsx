@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   CircleDot,
   Home,
   Inbox,
@@ -26,6 +27,7 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
+  { href: "/agents", label: "Agents", icon: Bot },
 ];
 
 const favorites: SidebarNavItem[] = [
