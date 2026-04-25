@@ -8,6 +8,7 @@ export * from "./input";
 export * from "./kbd";
 export * from "./label";
 export * from "./priority-icon";
+export * from "./resizable";
 export * from "./separator";
 export * from "./sheet";
 export * from "./status-icon";

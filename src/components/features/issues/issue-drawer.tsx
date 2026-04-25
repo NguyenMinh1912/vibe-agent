@@ -3,6 +3,7 @@
 import { Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback } from "react";
 
 import {
   Sheet,
@@ -45,6 +46,16 @@ export function IssueDrawer({ projectId, issues }: Props) {
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
+
+  const openSessionInDetail = useCallback(
+    (sessionId: string) => {
+      if (!issue) return;
+      router.push(
+        `/projects/${projectId}/issues/${issue.id}?session=${sessionId}`,
+      );
+    },
+    [issue, projectId, router],
+  );
 
   return (
     <Sheet
@@ -90,7 +101,7 @@ export function IssueDrawer({ projectId, issues }: Props) {
         </div>
 
         {issue ? (
-          <DrawerBody issue={issue} />
+          <DrawerBody issue={issue} onOpenSession={openSessionInDetail} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
             <SheetTitle className="text-base">Issue not found</SheetTitle>
@@ -102,7 +113,13 @@ export function IssueDrawer({ projectId, issues }: Props) {
   );
 }
 
-function DrawerBody({ issue: initial }: { issue: IssueDTO }) {
+function DrawerBody({
+  issue: initial,
+  onOpenSession,
+}: {
+  issue: IssueDTO;
+  onOpenSession: (sessionId: string) => void;
+}) {
   const { issue, error, save } = useInlineIssue(initial);
 
   return (
@@ -143,7 +160,7 @@ function DrawerBody({ issue: initial }: { issue: IssueDTO }) {
           onSave={(description) => save({ description })}
         />
       </div>
-      <SessionsSection issueId={issue.id} />
+      <SessionsSection issueId={issue.id} onOpenSession={onOpenSession} />
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
