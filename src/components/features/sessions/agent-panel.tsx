@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import type { TranscriptItem } from "@/lib/sessions/agent-mapper";
 import type {
   AgentMode,
   AgentModel,
@@ -162,7 +163,9 @@ export function AgentPanel({
               <TranscriptRow key={item.id} item={item} />
             ))
           )}
-          {isRunning ? <ThinkingIndicator /> : null}
+          {isRunning ? (
+            <ThinkingIndicator transcript={transcript} />
+          ) : null}
         </div>
         {showJumpToBottom ? (
           <Button
@@ -247,13 +250,40 @@ function EmptyState() {
   );
 }
 
-function ThinkingIndicator() {
+function ThinkingIndicator({
+  transcript,
+}: {
+  transcript: TranscriptItem[];
+}) {
+  const activity = describeActivity(transcript);
   return (
-    <div className="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground">
-      <Loader2 className="size-3 animate-spin" />
-      <span>Thinking…</span>
+    <div className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/40 px-3 py-2 text-xs">
+      <span className="relative flex size-2.5 shrink-0 items-center justify-center">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+        <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
+      </span>
+      <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+      <span className="text-foreground">{activity}</span>
+      <span className="ml-1 inline-flex gap-0.5 text-primary">
+        <span className="animate-pulse [animation-delay:0ms]">.</span>
+        <span className="animate-pulse [animation-delay:150ms]">.</span>
+        <span className="animate-pulse [animation-delay:300ms]">.</span>
+      </span>
     </div>
   );
+}
+
+function describeActivity(transcript: TranscriptItem[]): string {
+  for (let i = transcript.length - 1; i >= 0; i--) {
+    const item = transcript[i];
+    if (item.kind === "tool_call" && !item.result) {
+      return `Running ${item.name}`;
+    }
+    if (item.kind === "assistant_text" || item.kind === "tool_call") {
+      break;
+    }
+  }
+  return "Thinking";
 }
 
 function RunStatusBadge({ status }: { status: string }) {
