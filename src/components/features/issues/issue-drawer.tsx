@@ -10,6 +10,7 @@ import {
   SheetTitle,
 } from "@/components/ui";
 import { Button } from "@/components/ui/button";
+import { SessionsSection } from "@/components/features/sessions";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 import {
@@ -142,6 +143,7 @@ function DrawerBody({ issue: initial }: { issue: IssueDTO }) {
           onSave={(description) => save({ description })}
         />
       </div>
+      <SessionsSection issueId={issue.id} />
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}

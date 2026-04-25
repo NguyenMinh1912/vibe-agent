@@ -18,3 +18,11 @@ export {
   listIssuesRequest,
   updateIssueRequest,
 } from "./issues";
+export {
+  deleteSessionRequest,
+  getSessionRequest,
+  listSessionsRequest,
+  sendSessionInputRequest,
+  startSessionRequest,
+  stopSessionRequest,
+} from "./sessions";
