@@ -44,6 +44,7 @@ export function IssueDetailView({ issue: initial }: Props) {
     start,
     stop,
     remove,
+    replaceSession,
   } = useSessions(issue.id);
 
   const selectedSessionId = searchParams.get("session");
@@ -160,6 +161,7 @@ export function IssueDetailView({ issue: initial }: Props) {
           onStop={stop}
           onDelete={handleDelete}
           onClose={() => setSelectedSession(null)}
+          onSessionUpdate={replaceSession}
         />
       </ResizablePanel>
     </ResizablePanelGroup>

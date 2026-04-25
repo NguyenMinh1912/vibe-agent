@@ -201,7 +201,14 @@ export async function sendAgentMessage(
         (parsed as { type?: string }).type === "system" &&
         typeof (parsed as { session_id?: string }).session_id === "string"
       ) {
-        claudeSessionId = (parsed as { session_id: string }).session_id;
+        const newId = (parsed as { session_id: string }).session_id;
+        if (newId !== claudeSessionId) {
+          claudeSessionId = newId;
+          // Persist as soon as we know the id so reconnecting clients
+          // (and the resume-in-terminal button) can use it before the
+          // run completes.
+          void updateSession(sessionId, { agentClaudeSessionId: newId });
+        }
       }
       void persistAndBroadcast(sessionId, parsed);
     }

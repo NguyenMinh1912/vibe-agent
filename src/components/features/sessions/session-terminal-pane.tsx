@@ -19,6 +19,7 @@ type Props = {
   onStop: (id: string) => Promise<void> | void;
   onDelete: (id: string) => Promise<void> | void;
   onClose?: () => void;
+  onSessionUpdate?: (session: SessionDTO) => void;
 };
 
 export function SessionTerminalPane({
@@ -27,6 +28,7 @@ export function SessionTerminalPane({
   onStop,
   onDelete,
   onClose,
+  onSessionUpdate,
 }: Props) {
   const [tab, setTab] = useState<"agent" | "terminal">("agent");
   const [prevSessionId, setPrevSessionId] = useState(session.id);
@@ -110,6 +112,7 @@ export function SessionTerminalPane({
           <AgentPanel
             session={session}
             onResumeInTerminal={handleResumeInTerminal}
+            onSessionUpdate={onSessionUpdate}
           />
         </TabsContent>
         <TabsContent value="terminal" forceMount className="overflow-hidden">

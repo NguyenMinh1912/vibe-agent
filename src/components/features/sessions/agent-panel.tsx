@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { getSessionRequest } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,9 +50,14 @@ const MODES: Array<{ value: AgentMode; label: string; hint: string }> = [
 type Props = {
   session: SessionDTO;
   onResumeInTerminal?: () => void | Promise<void>;
+  onSessionUpdate?: (session: SessionDTO) => void;
 };
 
-export function AgentPanel({ session, onResumeInTerminal }: Props) {
+export function AgentPanel({
+  session,
+  onResumeInTerminal,
+  onSessionUpdate,
+}: Props) {
   const { transcript, runStatus, error, busy, send, cancel } = useAgent(
     session.id,
   );
@@ -61,12 +67,31 @@ export function AgentPanel({ session, onResumeInTerminal }: Props) {
   const [mode, setMode] = useState<AgentMode>(session.agentMode ?? "ask");
   const [draft, setDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const prevRunStatusRef = useRef(runStatus);
 
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [transcript.length]);
+
+  useEffect(() => {
+    const wasRunning = prevRunStatusRef.current === "running";
+    prevRunStatusRef.current = runStatus;
+    if (!wasRunning || runStatus === "running") return;
+    if (!onSessionUpdate) return;
+    // The run just finished — the server may have stored a fresh
+    // agentClaudeSessionId. Pull the updated DTO so the resume button
+    // can light up.
+    void (async () => {
+      try {
+        const fresh = await getSessionRequest(session.id);
+        onSessionUpdate(fresh);
+      } catch {
+        // Best-effort; the next user action will refetch.
+      }
+    })();
+  }, [runStatus, session.id, onSessionUpdate]);
 
   const isRunning = runStatus === "running";
 
