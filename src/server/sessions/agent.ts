@@ -19,13 +19,14 @@ import { findSessionById, updateSession } from "./session.repository";
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 
-// Headless `claude -p` has no UI to surface approval prompts, so the
-// `default` permission mode would silently block tool calls. Map `ask`
-// to `bypassPermissions` so tools execute; the other modes already
-// auto-approve their relevant tool classes.
+// Headless `claude -p` has no UI to surface approval prompts, so any
+// mode that prompts (default, or acceptEdits for non-edit tools like
+// Bash) silently blocks tool calls. Map both interactive modes to
+// bypassPermissions so tools execute; only `plan` keeps its read-only
+// guard.
 const PERMISSION_MODE: Record<AgentMode, string> = {
   plan: "plan",
-  "auto-edit": "acceptEdits",
+  "auto-edit": "bypassPermissions",
   ask: "bypassPermissions",
 };
 
