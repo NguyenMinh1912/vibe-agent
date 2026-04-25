@@ -30,11 +30,13 @@ export function SessionTerminalPane({
   onClose,
   onSessionUpdate,
 }: Props) {
-  const [tab, setTab] = useState<"agent" | "terminal">("agent");
+  const isPreview = session.kind === "preview";
+  const defaultTab = isPreview ? "terminal" : "agent";
+  const [tab, setTab] = useState<"agent" | "terminal">(defaultTab);
   const [prevSessionId, setPrevSessionId] = useState(session.id);
   if (prevSessionId !== session.id) {
     setPrevSessionId(session.id);
-    setTab("agent");
+    setTab(defaultTab);
   }
 
   async function handleResumeInTerminal() {
@@ -60,15 +62,25 @@ export function SessionTerminalPane({
         <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-3 py-2">
           <div className="flex min-w-0 items-center gap-3">
             <TabsList>
-              <TabsTrigger value="agent">
-                <Bot className="size-3.5" /> Headless agent
-              </TabsTrigger>
+              {isPreview ? null : (
+                <TabsTrigger value="agent">
+                  <Bot className="size-3.5" /> Headless agent
+                </TabsTrigger>
+              )}
               <TabsTrigger value="terminal">
                 <TerminalIcon className="size-3.5" /> Terminal
               </TabsTrigger>
             </TabsList>
-            <span className="truncate font-mono text-xs text-muted-foreground">
-              {session.branchName ?? session.id.slice(0, 8)}
+            <span
+              className={
+                isPreview
+                  ? "truncate text-xs font-medium text-muted-foreground"
+                  : "truncate font-mono text-xs text-muted-foreground"
+              }
+            >
+              {isPreview
+                ? "Preview"
+                : (session.branchName ?? session.id.slice(0, 8))}
             </span>
             <Badge variant={statusBadgeVariant(session.status)}>
               {session.status}
@@ -108,13 +120,15 @@ export function SessionTerminalPane({
           </div>
         </div>
 
-        <TabsContent value="agent" forceMount className="overflow-hidden">
-          <AgentPanel
-            session={session}
-            onResumeInTerminal={handleResumeInTerminal}
-            onSessionUpdate={onSessionUpdate}
-          />
-        </TabsContent>
+        {isPreview ? null : (
+          <TabsContent value="agent" forceMount className="overflow-hidden">
+            <AgentPanel
+              session={session}
+              onResumeInTerminal={handleResumeInTerminal}
+              onSessionUpdate={onSessionUpdate}
+            />
+          </TabsContent>
+        )}
         <TabsContent value="terminal" forceMount className="overflow-hidden">
           <div className="relative h-full min-h-0 overflow-hidden">
             <div className="absolute inset-0">
