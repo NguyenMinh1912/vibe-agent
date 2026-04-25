@@ -1,0 +1,81 @@
+import "server-only";
+
+import { ApiError } from "@/lib/api";
+import type { Issue } from "@/lib/db/schema/issues";
+import type {
+  CreateIssueInput,
+  IssueDTO,
+  ListIssuesQuery,
+  UpdateIssueInput,
+} from "@/lib/validations/issue-schema";
+import { findProjectById } from "@/server/projects/project.repository";
+
+import {
+  deleteIssueById,
+  findIssueById,
+  insertIssue,
+  listIssuesPage,
+  updateIssueById,
+} from "./issue.repository";
+
+function toIssueDTO(row: Issue): IssueDTO {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    priority: row.priority,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listIssues(q: ListIssuesQuery): Promise<{
+  items: IssueDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const { items, total } = await listIssuesPage(q);
+  return {
+    items: items.map(toIssueDTO),
+    total,
+    page: q.page,
+    pageSize: q.pageSize,
+  };
+}
+
+export async function createIssue(input: CreateIssueInput): Promise<IssueDTO> {
+  const project = await findProjectById(input.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  const row = await insertIssue({
+    projectId: input.projectId,
+    title: input.title,
+    description: input.description,
+    status: input.status,
+    priority: input.priority,
+  });
+  return toIssueDTO(row);
+}
+
+export async function getIssueById(id: string): Promise<IssueDTO> {
+  const row = await findIssueById(id);
+  if (!row) throw ApiError.notFound("Issue not found");
+  return toIssueDTO(row);
+}
+
+export async function updateIssue(
+  id: string,
+  patch: UpdateIssueInput,
+): Promise<IssueDTO> {
+  const row = await updateIssueById(id, patch);
+  if (!row) throw ApiError.notFound("Issue not found");
+  return toIssueDTO(row);
+}
+
+export async function deleteIssue(id: string): Promise<void> {
+  const deleted = await deleteIssueById(id);
+  if (!deleted) throw ApiError.notFound("Issue not found");
+}
