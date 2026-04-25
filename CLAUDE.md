@@ -109,5 +109,7 @@ drizzle.config.ts
 
 ```
 DATABASE_URL=postgresql://...
-REPO_BASE_PATH=           # absolute path to the workspace where worktrees are created
 ```
+
+Worktree paths are derived from each project's own `repoPath` (configured
+in project settings), placed in a sibling directory `<repoPath>.worktrees/`.

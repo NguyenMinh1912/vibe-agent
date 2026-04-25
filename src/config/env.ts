@@ -9,8 +9,6 @@ const EnvSchema = z.object({
 
   DATABASE_URL: z.string().url().optional(),
 
-  REPO_BASE_PATH: z.string().min(1).optional(),
-
   AUTH_SECRET: z.string().min(32).optional(),
 
   AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),

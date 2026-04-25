@@ -1,7 +1,6 @@
 import "server-only";
 
 import { spawn } from "node:child_process";
-import path from "node:path";
 
 import { ApiError } from "@/lib/api";
 import type { Session } from "@/lib/db/schema/sessions";
@@ -28,7 +27,7 @@ import {
   tmuxPipePane,
   tmuxSendKeysLiteral,
 } from "./tmux";
-import { createWorktree, removeWorktree, resolveWorktreeBase } from "./worktree";
+import { createWorktree, removeWorktree, worktreePathFor } from "./worktree";
 
 const CLAUDE_COMMAND = "claude";
 
@@ -66,14 +65,12 @@ export async function startSession(
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
 
-  const base = resolveWorktreeBase();
-
   const created = await insertSession({
     issueId: issue.id,
     status: "pending",
   });
 
-  const worktreePath = path.join(base, issue.id, created.id);
+  const worktreePath = worktreePathFor(project.repoPath, issue.id, created.id);
   const branchName = `vibe/${issue.id.slice(0, 8)}-${created.id.slice(0, 8)}`;
   let name = tmuxName(created.id);
   if (await tmuxHasSession(name)) {

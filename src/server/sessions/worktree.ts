@@ -1,21 +1,25 @@
 import "server-only";
 
 import { execFile } from "node:child_process";
+import path from "node:path";
 import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
-import { env } from "@/config/env";
 
 const execFileP = promisify(execFile);
 
-export function resolveWorktreeBase(): string {
-  const base = env.REPO_BASE_PATH;
-  if (!base) {
-    throw ApiError.unprocessable(
-      "REPO_BASE_PATH is not configured on the server",
-    );
-  }
-  return base;
+// Worktrees live in a sibling directory next to the project repo, e.g.
+// `/workspace/myrepo` → `/workspace/myrepo.worktrees/<issueId>/<sessionId>`.
+// This keeps each project's worktrees co-located with its repo and out of
+// the repo's own working tree.
+export function worktreePathFor(
+  repoPath: string,
+  issueId: string,
+  sessionId: string,
+): string {
+  const dir = path.dirname(repoPath);
+  const base = path.basename(repoPath);
+  return path.join(dir, `${base}.worktrees`, issueId, sessionId);
 }
 
 export async function createWorktree({
