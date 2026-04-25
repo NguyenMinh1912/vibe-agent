@@ -1,0 +1,189 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiClientError, createAgentRequest } from "@/lib/api-client";
+import {
+  CreateAgentSchema,
+  type AgentExecutionMode,
+} from "@/lib/validations/agent-schema";
+import type { AgentModel } from "@/lib/validations/session-schema";
+import { cn } from "@/lib/utils";
+
+import {
+  EXECUTION_MODE_LABEL,
+  EXECUTION_MODE_OPTIONS,
+  MODEL_LABEL,
+  MODEL_OPTIONS,
+} from "./agent-display";
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+const selectClass = cn(
+  "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm transition-colors",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
+  "disabled:cursor-not-allowed disabled:opacity-50",
+);
+
+export function CreateAgentDialog({ open, onOpenChange }: Props) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [model, setModel] = useState<AgentModel>("claude-sonnet-4-6");
+  const [executionMode, setExecutionMode] =
+    useState<AgentExecutionMode>("execute");
+  const [promptTemplate, setPromptTemplate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function reset() {
+    setName("");
+    setModel("claude-sonnet-4-6");
+    setExecutionMode("execute");
+    setPromptTemplate("");
+    setError(null);
+    setSubmitting(false);
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (submitting) return;
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const parsed = CreateAgentSchema.safeParse({
+      name,
+      model,
+      executionMode,
+      promptTemplate,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid input");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await createAgentRequest(parsed.data);
+      onOpenChange(false);
+      reset();
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Something went wrong",
+      );
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>New agent</DialogTitle>
+          <DialogDescription>
+            Define a reusable agent with a model, execution mode, and prompt
+            template.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="agent-name">Name</Label>
+            <Input
+              id="agent-name"
+              autoFocus
+              placeholder="Code reviewer"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={100}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="agent-model">Model</Label>
+              <select
+                id="agent-model"
+                className={selectClass}
+                value={model}
+                onChange={(e) => setModel(e.target.value as AgentModel)}
+              >
+                {MODEL_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {MODEL_LABEL[m]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="agent-execution-mode">Execution mode</Label>
+              <select
+                id="agent-execution-mode"
+                className={selectClass}
+                value={executionMode}
+                onChange={(e) =>
+                  setExecutionMode(e.target.value as AgentExecutionMode)
+                }
+              >
+                {EXECUTION_MODE_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {EXECUTION_MODE_LABEL[m]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="agent-prompt">Prompt template</Label>
+            <Textarea
+              id="agent-prompt"
+              placeholder="You are a senior reviewer. Review the diff for…"
+              value={promptTemplate}
+              onChange={(e) => setPromptTemplate(e.target.value)}
+              required
+              maxLength={10_000}
+              rows={8}
+            />
+          </div>
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => handleOpenChange(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? "Creating…" : "Create agent"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
