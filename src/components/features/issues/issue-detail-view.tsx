@@ -6,6 +6,11 @@ import { useCallback } from "react";
 import { SessionTerminalPane } from "@/components/features/sessions/session-terminal-pane";
 import { SessionsList } from "@/components/features/sessions/sessions-list";
 import { useSessions } from "@/components/features/sessions/use-sessions";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 import {
@@ -67,68 +72,79 @@ export function IssueDetailView({ issue: initial }: Props) {
     if (selectedSessionId === id) setSelectedSession(null);
   }
 
-  return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(280px,360px)_1fr]">
-      <div className="flex min-h-0 flex-col overflow-y-auto border-r border-border/60">
-        <header className="space-y-3 border-b border-border/60 p-5">
-          <InlineTitle
-            value={issue.title}
-            onSave={(title) => save({ title })}
-            className="text-xl font-semibold tracking-tight"
+  const leftPane = (
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <header className="space-y-3 border-b border-border/60 p-5">
+        <InlineTitle
+          value={issue.title}
+          onSave={(title) => save({ title })}
+          className="text-xl font-semibold tracking-tight"
+        />
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <InlineStatus
+            value={issue.status}
+            onSave={(status) => save({ status })}
           />
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <InlineStatus
-              value={issue.status}
-              onSave={(status) => save({ status })}
-            />
-            <InlinePriority
-              value={issue.priority}
-              onSave={(priority) => save({ priority })}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Updated {dateFormat.format(new Date(issue.updatedAt))}
-          </p>
-        </header>
-
-        <section className="space-y-2 border-b border-border/60 p-5">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Description
-          </h2>
-          <InlineDescription
-            value={issue.description}
-            onSave={(description) => save({ description })}
-            rows={6}
-          />
-        </section>
-
-        <div className="p-5">
-          <SessionsList
-            sessions={sessions}
-            loading={loading}
-            busy={busy}
-            error={sessionsError}
-            selectedSessionId={selectedSessionId}
-            onStart={handleStart}
-            onSelect={setSelectedSession}
+          <InlinePriority
+            value={issue.priority}
+            onSave={(priority) => save({ priority })}
           />
         </div>
+        <p className="text-xs text-muted-foreground">
+          Updated {dateFormat.format(new Date(issue.updatedAt))}
+        </p>
+      </header>
 
-        {error ? (
-          <p className="px-5 pb-5 text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
+      <section className="space-y-2 border-b border-border/60 p-5">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Description
+        </h2>
+        <InlineDescription
+          value={issue.description}
+          onSave={(description) => save({ description })}
+          rows={6}
+        />
+      </section>
+
+      <div className="p-5">
+        <SessionsList
+          sessions={sessions}
+          loading={loading}
+          busy={busy}
+          error={sessionsError}
+          selectedSessionId={selectedSessionId}
+          onStart={handleStart}
+          onSelect={setSelectedSession}
+        />
       </div>
 
-      <div className="min-h-0 min-w-0">
+      {error ? (
+        <p className="px-5 pb-5 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+
+  if (!selectedSession) {
+    return <div className="h-full min-h-0">{leftPane}</div>;
+  }
+
+  return (
+    <ResizablePanelGroup direction="horizontal" className="h-full min-h-0">
+      <ResizablePanel defaultSize={32} minSize={20} maxSize={60}>
+        {leftPane}
+      </ResizablePanel>
+      <ResizableHandle withHandle />
+      <ResizablePanel defaultSize={68} minSize={30}>
         <SessionTerminalPane
           session={selectedSession}
           busy={busy}
           onStop={stop}
           onDelete={handleDelete}
+          onClose={() => setSelectedSession(null)}
         />
-      </div>
-    </div>
+      </ResizablePanel>
+    </ResizablePanelGroup>
   );
 }

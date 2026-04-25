@@ -1,6 +1,6 @@
 "use client";
 
-import { Square, Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import { Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
 
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
@@ -10,22 +10,20 @@ import type { SessionDTO } from "@/lib/validations/session-schema";
 import { statusBadgeVariant } from "./status";
 
 type Props = {
-  session: SessionDTO | null;
+  session: SessionDTO;
   busy: boolean;
   onStop: (id: string) => Promise<void> | void;
   onDelete: (id: string) => Promise<void> | void;
+  onClose?: () => void;
 };
 
-export function SessionTerminalPane({ session, busy, onStop, onDelete }: Props) {
-  if (!session) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#0b0b0c] text-muted-foreground">
-        <TerminalIcon className="size-8 opacity-50" />
-        <p className="text-sm">Select a session to view its terminal</p>
-      </div>
-    );
-  }
-
+export function SessionTerminalPane({
+  session,
+  busy,
+  onStop,
+  onDelete,
+  onClose,
+}: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-background px-4 py-2">
@@ -57,6 +55,18 @@ export function SessionTerminalPane({ session, busy, onStop, onDelete }: Props) 
           >
             <Trash2 className="size-3.5" /> Delete
           </Button>
+          {onClose ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              title="Close terminal"
+            >
+              <X className="size-4" />
+              <span className="sr-only">Close terminal</span>
+            </Button>
+          ) : null}
         </div>
       </div>
       <div className="min-h-0 flex-1">
