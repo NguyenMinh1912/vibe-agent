@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowDown,
   Bot,
   ChevronDown,
   CircleDot,
@@ -8,10 +9,8 @@ import {
   Send,
   Sparkles,
   Square,
-  User,
-  Wrench,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getSessionRequest } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -25,14 +24,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import type { TranscriptItem } from "@/lib/sessions/agent-mapper";
-import { cn } from "@/lib/utils";
 import type {
   AgentMode,
   AgentModel,
   SessionDTO,
 } from "@/lib/validations/session-schema";
 
+import { TranscriptRow } from "./agent-message";
 import { useAgent } from "./use-agent";
 
 const MODELS: Array<{ value: AgentModel; label: string; hint: string }> = [
@@ -67,13 +65,27 @@ export function AgentPanel({
   const [mode, setMode] = useState<AgentMode>(session.agentMode ?? "ask");
   const [draft, setDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const prevRunStatusRef = useRef(runStatus);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = distanceFromBottom < 64;
+    stickToBottomRef.current = atBottom;
+    setShowJumpToBottom(!atBottom && el.scrollHeight > el.clientHeight + 200);
+  }, []);
 
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [transcript.length]);
+    if (stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [transcript]);
 
   useEffect(() => {
     const wasRunning = prevRunStatusRef.current === "running";
@@ -95,10 +107,19 @@ export function AgentPanel({
 
   const isRunning = runStatus === "running";
 
+  const jumpToBottom = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    stickToBottomRef.current = true;
+    setShowJumpToBottom(false);
+  }, []);
+
   async function handleSend() {
     const prompt = draft.trim();
     if (!prompt || isRunning || busy) return;
     setDraft("");
+    stickToBottomRef.current = true;
     await send(prompt, model, mode);
   }
 
@@ -128,17 +149,33 @@ export function AgentPanel({
         </div>
       </div>
 
-      <div
-        ref={scrollerRef}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4"
-      >
-        {transcript.length === 0 ? (
-          <EmptyState />
-        ) : (
-          transcript.map((item) => (
-            <TranscriptRow key={item.id} item={item} />
-          ))
-        )}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollerRef}
+          onScroll={handleScroll}
+          className="absolute inset-0 space-y-2 overflow-y-auto px-4 py-4"
+        >
+          {transcript.length === 0 ? (
+            <EmptyState />
+          ) : (
+            transcript.map((item) => (
+              <TranscriptRow key={item.id} item={item} />
+            ))
+          )}
+          {isRunning ? <ThinkingIndicator /> : null}
+        </div>
+        {showJumpToBottom ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={jumpToBottom}
+            className="absolute bottom-3 left-1/2 h-7 -translate-x-1/2 gap-1.5 rounded-full px-3 text-xs shadow-md"
+          >
+            <ArrowDown className="size-3.5" />
+            Jump to latest
+          </Button>
+        ) : null}
       </div>
 
       {error ? (
@@ -206,6 +243,15 @@ function EmptyState() {
         Pick a model and mode, then send a message to run Claude in headless
         mode against this session&apos;s worktree.
       </p>
+    </div>
+  );
+}
+
+function ThinkingIndicator() {
+  return (
+    <div className="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground">
+      <Loader2 className="size-3 animate-spin" />
+      <span>Thinking…</span>
     </div>
   );
 }
@@ -313,157 +359,4 @@ function ModePicker({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-function TranscriptRow({ item }: { item: TranscriptItem }) {
-  switch (item.kind) {
-    case "system":
-      return (
-        <div className="rounded-md border border-dashed border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <CircleDot className="size-3" />
-            <span className="font-medium">Session started</span>
-          </div>
-          {item.model ? (
-            <div className="mt-1 font-mono">model: {item.model}</div>
-          ) : null}
-          {item.cwd ? (
-            <div className="font-mono">cwd: {item.cwd}</div>
-          ) : null}
-        </div>
-      );
-    case "user_text":
-      return (
-        <Bubble role="user">
-          <div className="whitespace-pre-wrap break-words">{item.text}</div>
-        </Bubble>
-      );
-    case "assistant_text":
-      return (
-        <Bubble role="assistant">
-          <div className="whitespace-pre-wrap break-words">{item.text}</div>
-        </Bubble>
-      );
-    case "tool_use":
-      return (
-        <div className="ml-8 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Wrench className="size-3" />
-            <span className="font-medium text-foreground">{item.name}</span>
-            <span className="font-mono opacity-60">
-              {item.toolUseId.slice(0, 8)}
-            </span>
-          </div>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
-            {formatToolInput(item.input)}
-          </pre>
-        </div>
-      );
-    case "tool_result":
-      return (
-        <div
-          className={cn(
-            "ml-8 rounded-md border px-3 py-2 text-xs",
-            item.isError
-              ? "border-destructive/40 bg-destructive/10"
-              : "border-border/60 bg-muted/10",
-          )}
-        >
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <span className="font-medium">
-              {item.isError ? "tool error" : "tool result"}
-            </span>
-            <span className="font-mono opacity-60">
-              {item.toolUseId.slice(0, 8)}
-            </span>
-          </div>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
-            {item.content}
-          </pre>
-        </div>
-      );
-    case "result":
-      return (
-        <div
-          className={cn(
-            "rounded-md border px-3 py-2 text-xs",
-            item.isError
-              ? "border-destructive/40 bg-destructive/10 text-destructive"
-              : "border-[color:var(--success)]/30 bg-[color:var(--success)]/5",
-          )}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Run {item.subtype}</span>
-            {typeof item.durationMs === "number" ? (
-              <span className="text-muted-foreground">
-                {(item.durationMs / 1000).toFixed(1)}s
-              </span>
-            ) : null}
-            {typeof item.totalCostUsd === "number" ? (
-              <span className="text-muted-foreground">
-                ${item.totalCostUsd.toFixed(4)}
-              </span>
-            ) : null}
-            {typeof item.numTurns === "number" ? (
-              <span className="text-muted-foreground">
-                {item.numTurns} turns
-              </span>
-            ) : null}
-          </div>
-          {item.text ? (
-            <div className="mt-1 whitespace-pre-wrap break-words text-foreground">
-              {item.text}
-            </div>
-          ) : null}
-        </div>
-      );
-    case "error":
-      return (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {item.message}
-        </div>
-      );
-  }
-}
-
-function Bubble({
-  role,
-  children,
-}: {
-  role: "user" | "assistant";
-  children: React.ReactNode;
-}) {
-  const isUser = role === "user";
-  return (
-    <div className={cn("flex gap-2", isUser && "flex-row-reverse")}>
-      <div
-        className={cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground",
-          isUser ? "bg-primary/10" : "bg-muted",
-        )}
-      >
-        {isUser ? <User className="size-3.5" /> : <Bot className="size-3.5" />}
-      </div>
-      <div
-        className={cn(
-          "max-w-[85%] rounded-lg px-3 py-2 text-sm",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : "bg-muted text-foreground",
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function formatToolInput(input: unknown): string {
-  if (input == null) return "";
-  if (typeof input === "string") return input;
-  try {
-    return JSON.stringify(input, null, 2);
-  } catch {
-    return String(input);
-  }
 }

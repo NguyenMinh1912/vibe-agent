@@ -6,7 +6,14 @@
 //   { type: "result", subtype: "success"|"error_*", result, total_cost_usd, duration_ms, ... }
 //
 // We turn each event into one or more transcript items so the UI can render
-// them as chat-style bubbles, tool-call cards, and run summaries.
+// them as chat-style bubbles, tool-call cards, and run summaries. Tool calls
+// and their results are merged into a single `tool_call` item so the UI can
+// show them as one collapsible card.
+
+export type ToolResult = {
+  content: string;
+  isError: boolean;
+};
 
 export type TranscriptItem =
   | {
@@ -28,18 +35,19 @@ export type TranscriptItem =
       text: string;
     }
   | {
-      kind: "tool_use";
+      kind: "tool_call";
       id: string;
       toolUseId: string;
       name: string;
       input: unknown;
+      result?: ToolResult;
     }
   | {
-      kind: "tool_result";
+      kind: "tool_result_orphan";
       id: string;
       toolUseId: string;
       content: string;
-      isError?: boolean;
+      isError: boolean;
     }
   | {
       kind: "result";
@@ -55,6 +63,23 @@ export type TranscriptItem =
       kind: "error";
       id: string;
       message: string;
+    };
+
+type RawItem =
+  | TranscriptItem
+  | {
+      kind: "_tool_use";
+      id: string;
+      toolUseId: string;
+      name: string;
+      input: unknown;
+    }
+  | {
+      kind: "_tool_result";
+      id: string;
+      toolUseId: string;
+      content: string;
+      isError: boolean;
     };
 
 type Json = Record<string, unknown> | unknown[] | string | number | boolean | null;
@@ -80,11 +105,11 @@ function flattenContent(
 }
 
 /**
- * Map a single stream-json event into zero or more transcript items.
- * `seq` is the persisted sequence number — it's used to derive stable
- * React keys, so the same input always produces the same item ids.
+ * Map a single stream-json event into zero or more raw items. Tool uses and
+ * results are emitted as private kinds (`_tool_use`, `_tool_result`) so the
+ * pairing pass can merge them.
  */
-export function mapAgentEvent(raw: unknown, seq: number): TranscriptItem[] {
+function mapAgentEventRaw(raw: unknown, seq: number): RawItem[] {
   if (!raw || typeof raw !== "object") return [];
   const ev = raw as { type?: string; subtype?: string } & Record<string, Json>;
   const baseId = `ev-${seq}`;
@@ -107,7 +132,7 @@ export function mapAgentEvent(raw: unknown, seq: number): TranscriptItem[] {
   if (ev.type === "user" || ev.type === "assistant") {
     const msg = (ev as { message?: { content?: unknown } }).message;
     const blocks = flattenContent(msg?.content);
-    const items: TranscriptItem[] = [];
+    const items: RawItem[] = [];
     blocks.forEach((b, i) => {
       const id = `${baseId}-${i}`;
       if (b.type === "text" && typeof b.text === "string") {
@@ -118,7 +143,7 @@ export function mapAgentEvent(raw: unknown, seq: number): TranscriptItem[] {
         });
       } else if (b.type === "tool_use") {
         items.push({
-          kind: "tool_use",
+          kind: "_tool_use",
           id,
           toolUseId: typeof b.id === "string" ? b.id : id,
           name: typeof b.name === "string" ? b.name : "tool",
@@ -126,10 +151,9 @@ export function mapAgentEvent(raw: unknown, seq: number): TranscriptItem[] {
         });
       } else if (b.type === "tool_result") {
         items.push({
-          kind: "tool_result",
+          kind: "_tool_result",
           id,
-          toolUseId:
-            typeof b.tool_use_id === "string" ? b.tool_use_id : id,
+          toolUseId: typeof b.tool_use_id === "string" ? b.tool_use_id : id,
           content: asString(b.content),
           isError: b.is_error === true,
         });
@@ -175,7 +199,44 @@ export function mapAgentEvent(raw: unknown, seq: number): TranscriptItem[] {
 export function mapAgentEvents(
   events: Array<{ seq: number; event: unknown }>,
 ): TranscriptItem[] {
+  const raw: RawItem[] = [];
+  for (const e of events) raw.push(...mapAgentEventRaw(e.event, e.seq));
+
+  // Merge tool_results into preceding tool_uses with the same toolUseId.
+  // Walk backwards once we hit a result so resumed sessions still pair up.
+  const toolIndex = new Map<string, number>();
   const out: TranscriptItem[] = [];
-  for (const e of events) out.push(...mapAgentEvent(e.event, e.seq));
+  for (const item of raw) {
+    if (item.kind === "_tool_use") {
+      const callItem: TranscriptItem = {
+        kind: "tool_call",
+        id: item.id,
+        toolUseId: item.toolUseId,
+        name: item.name,
+        input: item.input,
+      };
+      toolIndex.set(item.toolUseId, out.length);
+      out.push(callItem);
+      continue;
+    }
+    if (item.kind === "_tool_result") {
+      const idx = toolIndex.get(item.toolUseId);
+      const target = idx != null ? out[idx] : undefined;
+      if (target && target.kind === "tool_call") {
+        target.result = { content: item.content, isError: item.isError };
+        toolIndex.delete(item.toolUseId);
+        continue;
+      }
+      out.push({
+        kind: "tool_result_orphan",
+        id: item.id,
+        toolUseId: item.toolUseId,
+        content: item.content,
+        isError: item.isError,
+      });
+      continue;
+    }
+    out.push(item);
+  }
   return out;
 }
