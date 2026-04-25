@@ -23,6 +23,13 @@ export async function middleware(req: NextRequest) {
   const token = req.cookies.get(env.AUTH_SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
+  if (pathname === "/") {
+    const url = req.nextUrl.clone();
+    url.pathname = session ? DEFAULT_AUTHED_REDIRECT : DEFAULT_UNAUTHED_REDIRECT;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   if (isProtected(pathname) && !session) {
     const url = req.nextUrl.clone();
     url.pathname = DEFAULT_UNAUTHED_REDIRECT;
@@ -42,6 +49,7 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/home/:path*",
     "/projects/:path*",
     "/issues/:path*",
