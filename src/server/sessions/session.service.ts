@@ -32,7 +32,11 @@ import {
 } from "./tmux";
 import { createWorktree, removeWorktree, worktreePathFor } from "./worktree";
 
-const CLAUDE_COMMAND = "claude";
+// Run claude inside a shell so that when it exits (e.g. Ctrl+C), an
+// interactive login shell takes over instead of letting tmux destroy the
+// pane. The user can then re-run `claude` or use git/cli tools in the
+// worktree without losing the session.
+const CLAUDE_COMMAND = 'claude; exec "${SHELL:-bash}" -l';
 
 function toSessionDTO(row: Session): SessionDTO {
   return {
