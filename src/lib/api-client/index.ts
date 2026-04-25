@@ -32,3 +32,9 @@ export {
   startSessionRequest,
   stopSessionRequest,
 } from "./sessions";
+export {
+  createCommentRequest,
+  deleteCommentRequest,
+  listCommentsRequest,
+  updateCommentRequest,
+} from "./comments";

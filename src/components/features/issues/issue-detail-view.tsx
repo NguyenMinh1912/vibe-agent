@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/resizable";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
+import { CommentsSection } from "./comments/comments-section";
 import {
   InlineDescription,
   InlinePriority,
@@ -138,6 +139,10 @@ export function IssueDetailView({ issue: initial }: Props) {
           onStart={handleStart}
           onSelect={setSelectedSession}
         />
+      </div>
+
+      <div className="border-t border-border/60 p-5">
+        <CommentsSection issueId={issue.id} />
       </div>
 
       {error ? (

@@ -1,0 +1,175 @@
+"use client";
+
+import { CornerDownRight, MoreHorizontal, Pencil, Reply, Trash2 } from "lucide-react";
+import { useState } from "react";
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import type { CommentDTO } from "@/lib/validations/comment-schema";
+
+import { CommentForm } from "./comment-form";
+
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
+}
+
+function snippet(text: string, max = 80): string {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
+}
+
+type Props = {
+  comment: CommentDTO;
+  parent?: CommentDTO;
+  currentUserId: string;
+  isAdmin: boolean;
+  replying: boolean;
+  busy: boolean;
+  onStartReply: () => void;
+  onCancelReply: () => void;
+  onSubmitReply: (content: string) => Promise<boolean>;
+  onEdit: (content: string) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+  className?: string;
+};
+
+export function CommentItem({
+  comment,
+  parent,
+  currentUserId,
+  isAdmin,
+  replying,
+  busy,
+  onStartReply,
+  onCancelReply,
+  onSubmitReply,
+  onEdit,
+  onDelete,
+  className,
+}: Props) {
+  const [editing, setEditing] = useState(false);
+  const isAuthor = comment.author.id === currentUserId;
+  const canEdit = isAuthor;
+  const canDelete = isAuthor || isAdmin;
+  const edited = comment.updatedAt !== comment.createdAt;
+
+  return (
+    <div className={cn("space-y-2", className)}>
+      <div className="flex gap-3">
+        <Avatar className="size-7 shrink-0">
+          <AvatarFallback>{initialsOf(comment.author.name)}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1 space-y-1">
+          {parent ? (
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <CornerDownRight className="size-3" />
+              <span>Replying to</span>
+              <span className="font-medium text-foreground/80">
+                {parent.author.name}
+              </span>
+              <span className="truncate">— “{snippet(parent.content)}”</span>
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-sm font-medium">{comment.author.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {dateFormat.format(new Date(comment.createdAt))}
+              {edited ? " · edited" : null}
+            </span>
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onStartReply}
+                disabled={replying}
+                className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+              >
+                <Reply className="size-3.5" />
+                Reply
+              </Button>
+              {canEdit || canDelete ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-7"
+                      aria-label="Comment actions"
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {canEdit ? (
+                      <DropdownMenuItem
+                        onSelect={() => setEditing(true)}
+                        className="gap-2"
+                      >
+                        <Pencil className="size-3.5" />
+                        Edit
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canDelete ? (
+                      <DropdownMenuItem
+                        onSelect={() => void onDelete()}
+                        className="gap-2 text-destructive focus:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                        Delete
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+            </div>
+          </div>
+          {editing ? (
+            <CommentForm
+              initialValue={comment.content}
+              submitLabel="Save"
+              autoFocus
+              onSubmit={async (next) => {
+                const ok = await onEdit(next);
+                if (ok) setEditing(false);
+                return ok;
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+              {comment.content}
+            </p>
+          )}
+        </div>
+      </div>
+      {replying ? (
+        <div className="ml-10">
+          <CommentForm
+            autoFocus
+            rows={2}
+            placeholder={`Reply to ${comment.author.name}…`}
+            submitLabel="Reply"
+            busy={busy}
+            onSubmit={onSubmitReply}
+            onCancel={onCancelReply}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
