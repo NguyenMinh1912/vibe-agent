@@ -1,11 +1,13 @@
 "use client";
 
 import { Bot, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { useState } from "react";
 
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { sendSessionInputRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { AgentPanel } from "./agent-panel";
@@ -26,11 +28,31 @@ export function SessionTerminalPane({
   onDelete,
   onClose,
 }: Props) {
+  const [tab, setTab] = useState<"agent" | "terminal">("agent");
+  const [prevSessionId, setPrevSessionId] = useState(session.id);
+  if (prevSessionId !== session.id) {
+    setPrevSessionId(session.id);
+    setTab("agent");
+  }
+
+  async function handleResumeInTerminal() {
+    if (!session.agentClaudeSessionId || !session.tmuxSessionName) return;
+    setTab("terminal");
+    // Drop into the headless session inside the existing shell. Carriage
+    // return at the end submits the line just as if the user had typed it.
+    const cmd = `claude --resume ${session.agentClaudeSessionId}\r`;
+    try {
+      await sendSessionInputRequest(session.id, cmd);
+    } catch {
+      // surface nothing — the user can re-click or type manually.
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <Tabs
-        key={session.id}
-        defaultValue="agent"
+        value={tab}
+        onValueChange={(v) => setTab(v as "agent" | "terminal")}
         className="flex h-full min-h-0 flex-col"
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-3 py-2">
@@ -85,7 +107,10 @@ export function SessionTerminalPane({
         </div>
 
         <TabsContent value="agent" forceMount className="overflow-hidden">
-          <AgentPanel session={session} />
+          <AgentPanel
+            session={session}
+            onResumeInTerminal={handleResumeInTerminal}
+          />
         </TabsContent>
         <TabsContent value="terminal" forceMount className="overflow-hidden">
           <div className="relative h-full min-h-0 overflow-hidden">

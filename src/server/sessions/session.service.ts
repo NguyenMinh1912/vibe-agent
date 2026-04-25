@@ -32,11 +32,11 @@ import {
 } from "./tmux";
 import { createWorktree, removeWorktree, worktreePathFor } from "./worktree";
 
-// Run claude inside a shell so that when it exits (e.g. Ctrl+C), an
-// interactive login shell takes over instead of letting tmux destroy the
-// pane. The user can then re-run `claude` or use git/cli tools in the
-// worktree without losing the session.
-const CLAUDE_COMMAND = 'claude; exec "${SHELL:-bash}" -l';
+// Sessions start as a plain interactive login shell in the worktree. The
+// headless agent runs out-of-band; the terminal tab is for the user to drop
+// into a shell or manually resume the headless claude session via
+// `claude --resume <id>` if they want.
+const SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
 
 function toSessionDTO(row: Session): SessionDTO {
   return {
@@ -46,6 +46,7 @@ function toSessionDTO(row: Session): SessionDTO {
     branchName: row.branchName,
     tmuxSessionName: row.tmuxSessionName,
     status: row.status,
+    agentClaudeSessionId: row.agentClaudeSessionId,
     agentModel: (row.agentModel as AgentModel | null) ?? null,
     agentMode: (row.agentMode as AgentMode | null) ?? null,
     agentRunStatus: row.agentRunStatus as AgentRunStatus,
@@ -86,9 +87,6 @@ export async function startSession(
   if (await tmuxHasSession(name)) {
     name = `vibe-${created.id}`;
   }
-  const initialPrompt = [issue.title, issue.description ?? ""]
-    .filter(Boolean)
-    .join("\n\n");
 
   try {
     await createWorktree({
@@ -99,8 +97,8 @@ export async function startSession(
     await tmuxBootstrap({
       name,
       cwd: worktreePath,
-      command: CLAUDE_COMMAND,
-      initialPrompt,
+      command: SHELL_COMMAND,
+      initialPrompt: "",
       outputPath: logPath(created.id),
     });
   } catch (err) {

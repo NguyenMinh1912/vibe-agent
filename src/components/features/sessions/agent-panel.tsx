@@ -6,6 +6,7 @@ import {
   CircleDot,
   Loader2,
   Send,
+  Sparkles,
   Square,
   User,
   Wrench,
@@ -47,9 +48,10 @@ const MODES: Array<{ value: AgentMode; label: string; hint: string }> = [
 
 type Props = {
   session: SessionDTO;
+  onResumeInTerminal?: () => void | Promise<void>;
 };
 
-export function AgentPanel({ session }: Props) {
+export function AgentPanel({ session, onResumeInTerminal }: Props) {
   const { transcript, runStatus, error, busy, send, cancel } = useAgent(
     session.id,
   );
@@ -80,7 +82,23 @@ export function AgentPanel({ session }: Props) {
       <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
         <ModelPicker value={model} onChange={setModel} disabled={isRunning} />
         <ModePicker value={mode} onChange={setMode} disabled={isRunning} />
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!session.agentClaudeSessionId || !onResumeInTerminal}
+            onClick={() => void onResumeInTerminal?.()}
+            title={
+              session.agentClaudeSessionId
+                ? "Resume this headless session in the terminal"
+                : "Send a message first to create a headless session"
+            }
+            className="h-7 gap-1.5 px-2 text-xs"
+          >
+            <Sparkles className="size-3.5" />
+            Open in terminal
+          </Button>
           <RunStatusBadge status={runStatus} />
         </div>
       </div>
