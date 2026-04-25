@@ -10,3 +10,10 @@ export {
   getProjectRequest,
   listProjectsRequest,
 } from "./projects";
+export {
+  createIssueRequest,
+  deleteIssueRequest,
+  getIssueRequest,
+  listIssuesRequest,
+  updateIssueRequest,
+} from "./issues";

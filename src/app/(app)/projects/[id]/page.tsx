@@ -2,8 +2,12 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { IssueDrawer } from "@/components/features/issues/issue-drawer";
+import { IssueList } from "@/components/features/issues/issue-list";
+import { NewIssueButton } from "@/components/features/issues/new-issue-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -28,6 +32,12 @@ export default async function ProjectDetailPage({
     throw err;
   }
 
+  const { items: issues, total } = await listIssues({
+    projectId: parsed.data.id,
+    page: 1,
+    pageSize: 50,
+  });
+
   return (
     <div className="space-y-6 p-6">
       <Link
@@ -50,9 +60,17 @@ export default async function ProjectDetailPage({
         </p>
       </header>
 
-      <section className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-        Issues and sessions for this project will appear here.
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium text-muted-foreground">
+            {total} {total === 1 ? "issue" : "issues"}
+          </h2>
+          <NewIssueButton projectId={parsed.data.id} size="sm" />
+        </div>
+        <IssueList issues={issues} />
       </section>
+
+      <IssueDrawer projectId={parsed.data.id} issues={issues} />
     </div>
   );
 }
