@@ -3,6 +3,7 @@ import "server-only";
 import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { agents, type Agent } from "@/lib/db/schema/agents";
 import {
   comments,
   type Comment,
@@ -11,71 +12,88 @@ import {
 import { users, type User } from "@/lib/db/schema/users";
 
 export type CommentWithAuthor = Comment & {
-  author: Pick<User, "id" | "name" | "email">;
+  user: Pick<User, "id" | "name" | "email"> | null;
+  agent: Pick<Agent, "id" | "name"> | null;
 };
+
+const SELECT_FIELDS = {
+  id: comments.id,
+  issueId: comments.issueId,
+  actorType: comments.actorType,
+  authorId: comments.authorId,
+  agentId: comments.agentId,
+  parentId: comments.parentId,
+  content: comments.content,
+  createdAt: comments.createdAt,
+  updatedAt: comments.updatedAt,
+  userName: users.name,
+  userEmail: users.email,
+  agentName: agents.name,
+} as const;
+
+type Row = {
+  id: string;
+  issueId: string;
+  actorType: "user" | "agent";
+  authorId: string | null;
+  agentId: string | null;
+  parentId: string | null;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+  userName: string | null;
+  userEmail: string | null;
+  agentName: string | null;
+};
+
+function toCommentWithAuthor(row: Row): CommentWithAuthor {
+  return {
+    id: row.id,
+    issueId: row.issueId,
+    actorType: row.actorType,
+    authorId: row.authorId,
+    agentId: row.agentId,
+    parentId: row.parentId,
+    content: row.content,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    user:
+      row.authorId && row.userName !== null && row.userEmail !== null
+        ? { id: row.authorId, name: row.userName, email: row.userEmail }
+        : null,
+    agent:
+      row.agentId && row.agentName !== null
+        ? { id: row.agentId, name: row.agentName }
+        : null,
+  };
+}
 
 export async function listCommentsByIssue(
   issueId: string,
 ): Promise<CommentWithAuthor[]> {
   const rows = await db
-    .select({
-      id: comments.id,
-      issueId: comments.issueId,
-      authorId: comments.authorId,
-      parentId: comments.parentId,
-      content: comments.content,
-      createdAt: comments.createdAt,
-      updatedAt: comments.updatedAt,
-      authorName: users.name,
-      authorEmail: users.email,
-    })
+    .select(SELECT_FIELDS)
     .from(comments)
-    .innerJoin(users, eq(comments.authorId, users.id))
+    .leftJoin(users, eq(comments.authorId, users.id))
+    .leftJoin(agents, eq(comments.agentId, agents.id))
     .where(eq(comments.issueId, issueId))
     .orderBy(asc(comments.createdAt));
 
-  return rows.map((r) => ({
-    id: r.id,
-    issueId: r.issueId,
-    authorId: r.authorId,
-    parentId: r.parentId,
-    content: r.content,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    author: { id: r.authorId, name: r.authorName, email: r.authorEmail },
-  }));
+  return rows.map(toCommentWithAuthor);
 }
 
 export async function findCommentWithAuthorById(
   id: string,
 ): Promise<CommentWithAuthor | null> {
   const [row] = await db
-    .select({
-      id: comments.id,
-      issueId: comments.issueId,
-      authorId: comments.authorId,
-      parentId: comments.parentId,
-      content: comments.content,
-      createdAt: comments.createdAt,
-      updatedAt: comments.updatedAt,
-      authorName: users.name,
-      authorEmail: users.email,
-    })
+    .select(SELECT_FIELDS)
     .from(comments)
-    .innerJoin(users, eq(comments.authorId, users.id))
+    .leftJoin(users, eq(comments.authorId, users.id))
+    .leftJoin(agents, eq(comments.agentId, agents.id))
     .where(eq(comments.id, id))
     .limit(1);
   if (!row) return null;
-  return {
-    id: row.id,
-    issueId: row.issueId,
-    authorId: row.authorId,
-    parentId: row.parentId,
-    content: row.content,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    author: { id: row.authorId, name: row.authorName, email: row.authorEmail },
-  };
+  return toCommentWithAuthor(row);
 }
 
 export async function findCommentById(id: string): Promise<Comment | null> {

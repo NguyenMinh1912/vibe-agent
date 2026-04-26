@@ -1,22 +1,33 @@
 import {
   type AnyPgColumn,
+  pgEnum,
   pgTable,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { agents } from "./agents";
 import { issues } from "./issues";
 import { users } from "./users";
+
+export const commentActorTypeEnum = pgEnum("comment_actor_type", [
+  "user",
+  "agent",
+]);
 
 export const comments = pgTable("comments", {
   id: uuid("id").primaryKey().defaultRandom(),
   issueId: uuid("issue_id")
     .notNull()
     .references(() => issues.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
+  actorType: commentActorTypeEnum("actor_type").notNull().default("user"),
+  authorId: uuid("author_id").references(() => users.id, {
+    onDelete: "restrict",
+  }),
+  agentId: uuid("agent_id").references(() => agents.id, {
+    onDelete: "set null",
+  }),
   parentId: uuid("parent_id").references((): AnyPgColumn => comments.id, {
     onDelete: "cascade",
   }),

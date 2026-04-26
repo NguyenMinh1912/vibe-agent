@@ -19,10 +19,13 @@ export const UpdateCommentSchema = z.object({
 });
 export type UpdateCommentInput = z.infer<typeof UpdateCommentSchema>;
 
+export type CommentActorType = "user" | "agent";
+
 export type CommentAuthorDTO = {
+  type: CommentActorType;
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 };
 
 export type CommentDTO = {
@@ -32,5 +35,6 @@ export type CommentDTO = {
   content: string;
   createdAt: string;
   updatedAt: string;
+  actorType: CommentActorType;
   author: CommentAuthorDTO;
 };
