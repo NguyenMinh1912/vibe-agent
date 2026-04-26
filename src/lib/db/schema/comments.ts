@@ -9,6 +9,7 @@ import {
 
 import { agents } from "./agents";
 import { issues } from "./issues";
+import { sessions } from "./sessions";
 import { users } from "./users";
 
 export const commentActorTypeEnum = pgEnum("comment_actor_type", [
@@ -26,6 +27,12 @@ export const comments = pgTable("comments", {
     onDelete: "restrict",
   }),
   agentId: uuid("agent_id").references(() => agents.id, {
+    onDelete: "set null",
+  }),
+  // Set when an agent run posts a comment, and copied onto user replies
+  // to that comment so the API can forward the reply to the same Claude
+  // Code session.
+  sessionId: uuid("session_id").references(() => sessions.id, {
     onDelete: "set null",
   }),
   parentId: uuid("parent_id").references((): AnyPgColumn => comments.id, {

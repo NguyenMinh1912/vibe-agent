@@ -180,12 +180,21 @@ export function CommentItem({
         </div>
       </div>
       {replying ? (
-        <div className="ml-10">
+        <div className="ml-10 space-y-1">
+          {isAgent ? (
+            <p className="text-xs text-muted-foreground">
+              Sends your reply back to the agent in this session.
+            </p>
+          ) : null}
           <CommentForm
             autoFocus
             rows={2}
-            placeholder={`Reply to ${comment.author.name}…`}
-            submitLabel="Reply"
+            placeholder={
+              isAgent
+                ? `Send a follow-up to ${comment.author.name}…`
+                : `Reply to ${comment.author.name}…`
+            }
+            submitLabel={isAgent ? "Send to agent" : "Reply"}
             busy={busy}
             onSubmit={onSubmitReply}
             onCancel={onCancelReply}

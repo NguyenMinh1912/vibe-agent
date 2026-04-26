@@ -270,7 +270,12 @@ export async function sendAgentMessage(
       });
       if (commentBody) {
         try {
-          await createAgentIssueComment(row.issueId, row.agentId, commentBody);
+          await createAgentIssueComment(
+            row.issueId,
+            row.agentId,
+            sessionId,
+            commentBody,
+          );
         } catch (err) {
           // Don't fail the run if commenting fails.
           console.error("Failed to post agent-finish comment", err);

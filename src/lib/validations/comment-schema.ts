@@ -32,6 +32,10 @@ export type CommentDTO = {
   id: string;
   issueId: string;
   parentId: string | null;
+  // For agent comments: the session that produced them. For user replies
+  // to an agent comment: the session the reply was forwarded to. Null
+  // otherwise.
+  sessionId: string | null;
   content: string;
   createdAt: string;
   updatedAt: string;
