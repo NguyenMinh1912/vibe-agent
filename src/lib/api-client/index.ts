@@ -25,6 +25,7 @@ export {
 export {
   cancelAgentRunRequest,
   deleteSessionRequest,
+  getSessionDiffRequest,
   getSessionRequest,
   listSessionsRequest,
   sendAgentMessageRequest,
