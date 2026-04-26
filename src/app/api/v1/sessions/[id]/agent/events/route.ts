@@ -12,7 +12,12 @@ import type { NextRequest } from "next/server";
 
 import { fail, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getAgentHistory, subscribeAgent } from "@/server/sessions";
+import {
+  getAgentHistory,
+  getSessionById,
+  isAgentRunning,
+  subscribeAgent,
+} from "@/server/sessions";
 import type { AgentEventDTO } from "@/lib/validations/session-schema";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +30,7 @@ export async function GET(
     await requireSession(req);
     const { id } = parseParams(await ctx.params, IdSchema);
     const history = await getAgentHistory(id);
+    const session = await getSessionById(id);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -52,6 +58,23 @@ export async function GET(
         };
 
         for (const e of history) send(e);
+
+        // After replay, tell the client the current run state. The synthetic
+        // run_status events emitted on run completion aren't persisted
+        // (seq=-1), so without this a reconnect after a page reload would
+        // leave the UI thinking the agent is idle — hiding the Stop button
+        // and re-enabling the input while the agent is still running.
+        const liveStatus = isAgentRunning(id) ? "running" : session.agentRunStatus;
+        send({
+          id: `run-status-init-${Date.now()}`,
+          seq: -1,
+          event: {
+            type: "run_status",
+            status: liveStatus,
+            exitCode: null,
+          },
+          createdAt: new Date().toISOString(),
+        });
 
         let lastSeq = history.length > 0 ? history[history.length - 1].seq : -1;
         const unsubscribe = subscribeAgent(id, (e) => {
