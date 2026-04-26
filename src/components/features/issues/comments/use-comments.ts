@@ -21,6 +21,39 @@ type State = {
   error: string | null;
 };
 
+type StreamEvent =
+  | { type: "comment.created"; comment: CommentDTO }
+  | { type: "comment.updated"; comment: CommentDTO }
+  | { type: "comment.deleted"; commentId: string };
+
+function applyStreamEvent(
+  comments: CommentDTO[],
+  event: StreamEvent,
+): CommentDTO[] {
+  if (event.type === "comment.created") {
+    if (comments.some((c) => c.id === event.comment.id)) return comments;
+    return [...comments, event.comment];
+  }
+  if (event.type === "comment.updated") {
+    return comments.map((c) =>
+      c.id === event.comment.id ? event.comment : c,
+    );
+  }
+  // deleted — also drop descendants to mirror DB cascade
+  const removed = new Set<string>([event.commentId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of comments) {
+      if (!removed.has(c.id) && c.parentId && removed.has(c.parentId)) {
+        removed.add(c.id);
+        changed = true;
+      }
+    }
+  }
+  return comments.filter((c) => !removed.has(c.id));
+}
+
 export function useComments(issueId: string) {
   const [state, setState] = useState<State>({
     comments: [],
@@ -54,13 +87,37 @@ export function useComments(issueId: string) {
     return () => abortRef.current?.abort();
   }, [refetch]);
 
+  // Subscribe to server-pushed comment events so agent-authored comments
+  // (and edits/deletes from other tabs) appear without a manual refresh.
+  useEffect(() => {
+    const es = new EventSource(`/api/v1/issues/${issueId}/comments/stream`);
+    es.onmessage = (ev) => {
+      let parsed: StreamEvent;
+      try {
+        parsed = JSON.parse(ev.data) as StreamEvent;
+      } catch {
+        return;
+      }
+      setState((s) => ({ ...s, comments: applyStreamEvent(s.comments, parsed) }));
+    };
+    return () => {
+      es.close();
+    };
+  }, [issueId]);
+
   const create = useCallback(
     async (input: CreateCommentInput) => {
       setBusy(true);
       setState((s) => ({ ...s, error: null }));
       try {
         const comment = await createCommentRequest(issueId, input);
-        setState((s) => ({ ...s, comments: [...s.comments, comment] }));
+        // The SSE stream will deliver this same comment; applyStreamEvent
+        // is idempotent so it's safe to also append optimistically here.
+        setState((s) =>
+          s.comments.some((c) => c.id === comment.id)
+            ? s
+            : { ...s, comments: [...s.comments, comment] },
+        );
         return comment;
       } catch (err) {
         setState((s) => ({
@@ -103,25 +160,13 @@ export function useComments(issueId: string) {
     setBusy(true);
     try {
       await deleteCommentRequest(commentId);
-      setState((s) => {
-        // Mirror the DB's ON DELETE CASCADE on parent_id by removing the
-        // comment along with the transitive closure of its descendants.
-        const removed = new Set<string>([commentId]);
-        let changed = true;
-        while (changed) {
-          changed = false;
-          for (const c of s.comments) {
-            if (!removed.has(c.id) && c.parentId && removed.has(c.parentId)) {
-              removed.add(c.id);
-              changed = true;
-            }
-          }
-        }
-        return {
-          ...s,
-          comments: s.comments.filter((c) => !removed.has(c.id)),
-        };
-      });
+      setState((s) => ({
+        ...s,
+        comments: applyStreamEvent(s.comments, {
+          type: "comment.deleted",
+          commentId,
+        }),
+      }));
       return true;
     } catch (err) {
       setState((s) => ({

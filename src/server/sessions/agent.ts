@@ -9,6 +9,7 @@ import type {
   AgentModel,
   SendAgentMessageInput,
 } from "@/lib/validations/session-schema";
+import { createAgentIssueComment } from "@/server/comments";
 
 import {
   insertAgentEvent,
@@ -184,6 +185,8 @@ export async function sendAgentMessage(
   let stdoutBuf = "";
   let stderrBuf = "";
   let claudeSessionId: string | undefined;
+  let resultText: string | undefined;
+  let lastAssistantText: string | undefined;
 
   proc.stdout?.setEncoding("utf8");
   proc.stdout?.on("data", (chunk: string) => {
@@ -200,19 +203,26 @@ export async function sendAgentMessage(
         // not valid JSON — wrap as raw output so it still surfaces in UI
         parsed = { type: "raw", text: line };
       }
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        (parsed as { type?: string }).type === "system" &&
-        typeof (parsed as { session_id?: string }).session_id === "string"
-      ) {
-        const newId = (parsed as { session_id: string }).session_id;
-        if (newId !== claudeSessionId) {
-          claudeSessionId = newId;
-          // Persist as soon as we know the id so reconnecting clients
-          // (and the resume-in-terminal button) can use it before the
-          // run completes.
-          void updateSession(sessionId, { agentClaudeSessionId: newId });
+      if (parsed && typeof parsed === "object") {
+        const obj = parsed as { type?: string };
+        if (
+          obj.type === "system" &&
+          typeof (parsed as { session_id?: string }).session_id === "string"
+        ) {
+          const newId = (parsed as { session_id: string }).session_id;
+          if (newId !== claudeSessionId) {
+            claudeSessionId = newId;
+            // Persist as soon as we know the id so reconnecting clients
+            // (and the resume-in-terminal button) can use it before the
+            // run completes.
+            void updateSession(sessionId, { agentClaudeSessionId: newId });
+          }
+        } else if (obj.type === "assistant") {
+          const text = extractAssistantText(parsed);
+          if (text) lastAssistantText = text;
+        } else if (obj.type === "result") {
+          const r = (parsed as { result?: unknown }).result;
+          if (typeof r === "string" && r.trim()) resultText = r;
         }
       }
       void persistAndBroadcast(sessionId, parsed);
@@ -251,6 +261,21 @@ export async function sendAgentMessage(
           message: stderrBuf.trim().slice(0, 4096),
         });
       }
+      const commentBody = formatAgentFinishComment({
+        status,
+        exitCode: code,
+        stderrBuf,
+        resultText,
+        lastAssistantText,
+      });
+      if (commentBody) {
+        try {
+          await createAgentIssueComment(row.issueId, row.agentId, commentBody);
+        } catch (err) {
+          // Don't fail the run if commenting fails.
+          console.error("Failed to post agent-finish comment", err);
+        }
+      }
       // Emit a synthetic terminal event so SSE listeners can update UI state.
       broadcast(sessionId, {
         id: `run-end-${Date.now()}`,
@@ -264,4 +289,46 @@ export async function sendAgentMessage(
       });
     })();
   });
+}
+
+function extractAssistantText(parsed: unknown): string | undefined {
+  const message = (parsed as { message?: unknown }).message;
+  if (!message || typeof message !== "object") return undefined;
+  const content = (message as { content?: unknown }).content;
+  if (!Array.isArray(content)) return undefined;
+  const parts: string[] = [];
+  for (const block of content) {
+    if (
+      block &&
+      typeof block === "object" &&
+      (block as { type?: string }).type === "text" &&
+      typeof (block as { text?: string }).text === "string"
+    ) {
+      parts.push((block as { text: string }).text);
+    }
+  }
+  const joined = parts.join("\n").trim();
+  return joined || undefined;
+}
+
+function formatAgentFinishComment(args: {
+  status: "succeeded" | "failed" | "cancelled";
+  exitCode: number | null;
+  stderrBuf: string;
+  resultText: string | undefined;
+  lastAssistantText: string | undefined;
+}): string | null {
+  const { status, exitCode, stderrBuf, resultText, lastAssistantText } = args;
+  const body = (resultText ?? lastAssistantText ?? "").trim();
+  if (status === "cancelled") {
+    return body ? `Agent run cancelled.\n\n${body}` : "Agent run cancelled.";
+  }
+  if (status === "failed") {
+    const tail = stderrBuf.trim().slice(-500);
+    const errBlock = tail ? `\n\n\`\`\`\n${tail}\n\`\`\`` : "";
+    const header = `Agent run failed${exitCode != null ? ` (exit code ${exitCode})` : ""}.`;
+    return body ? `${header}\n\n${body}${errBlock}` : `${header}${errBlock}`;
+  }
+  // succeeded — only post if the agent actually produced something.
+  return body || null;
 }

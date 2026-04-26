@@ -18,8 +18,24 @@ import {
   listCommentsByIssue,
   updateCommentRow,
 } from "./comment.repository";
+import { publishCommentEvent } from "./comment.events";
 
 function toCommentDTO(row: CommentWithAuthor): CommentDTO {
+  const author: CommentDTO["author"] =
+    row.actorType === "agent"
+      ? {
+          type: "agent",
+          id: row.agent?.id ?? row.agentId ?? "unknown",
+          name: row.agent?.name ?? "Agent",
+          email: null,
+        }
+      : {
+          type: "user",
+          id: row.user?.id ?? row.authorId ?? "unknown",
+          name: row.user?.name ?? "Unknown user",
+          email: row.user?.email ?? null,
+        };
+
   return {
     id: row.id,
     issueId: row.issueId,
@@ -27,11 +43,8 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
     content: row.content,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    author: {
-      id: row.author.id,
-      name: row.author.name,
-      email: row.author.email,
-    },
+    actorType: row.actorType,
+    author,
   };
 }
 
@@ -61,13 +74,36 @@ export async function createIssueComment(
 
   const inserted = await insertComment({
     issueId,
+    actorType: "user",
     authorId,
     parentId: input.parentId ?? null,
     content: input.content,
   });
   const withAuthor = await findCommentWithAuthorById(inserted.id);
   if (!withAuthor) throw ApiError.internal("Comment vanished after insert");
-  return toCommentDTO(withAuthor);
+  const dto = toCommentDTO(withAuthor);
+  publishCommentEvent(issueId, { type: "comment.created", comment: dto });
+  return dto;
+}
+
+export async function createAgentIssueComment(
+  issueId: string,
+  agentId: string | null,
+  content: string,
+): Promise<CommentDTO> {
+  const inserted = await insertComment({
+    issueId,
+    actorType: "agent",
+    authorId: null,
+    agentId,
+    parentId: null,
+    content,
+  });
+  const withAuthor = await findCommentWithAuthorById(inserted.id);
+  if (!withAuthor) throw new Error("Agent comment vanished after insert");
+  const dto = toCommentDTO(withAuthor);
+  publishCommentEvent(issueId, { type: "comment.created", comment: dto });
+  return dto;
 }
 
 export async function updateComment(
@@ -77,14 +113,19 @@ export async function updateComment(
 ): Promise<CommentDTO> {
   const existing = await findCommentById(id);
   if (!existing) throw ApiError.notFound("Comment not found");
-  if (existing.authorId !== userId) {
+  if (existing.actorType !== "user" || existing.authorId !== userId) {
     throw ApiError.forbidden("You can only edit your own comments");
   }
   const updated = await updateCommentRow(id, { content: input.content });
   if (!updated) throw ApiError.notFound("Comment not found");
   const withAuthor = await findCommentWithAuthorById(updated.id);
   if (!withAuthor) throw ApiError.internal("Comment vanished after update");
-  return toCommentDTO(withAuthor);
+  const dto = toCommentDTO(withAuthor);
+  publishCommentEvent(existing.issueId, {
+    type: "comment.updated",
+    comment: dto,
+  });
+  return dto;
 }
 
 export async function deleteComment(
@@ -94,9 +135,15 @@ export async function deleteComment(
 ): Promise<void> {
   const existing = await findCommentById(id);
   if (!existing) throw ApiError.notFound("Comment not found");
-  if (existing.authorId !== userId && role !== "admin") {
+  const isOwnUserComment =
+    existing.actorType === "user" && existing.authorId === userId;
+  if (!isOwnUserComment && role !== "admin") {
     throw ApiError.forbidden("You can only delete your own comments");
   }
   const ok = await deleteCommentRow(id);
   if (!ok) throw ApiError.notFound("Comment not found");
+  publishCommentEvent(existing.issueId, {
+    type: "comment.deleted",
+    commentId: id,
+  });
 }

@@ -1,9 +1,17 @@
 "use client";
 
-import { CornerDownRight, MoreHorizontal, Pencil, Reply, Trash2 } from "lucide-react";
+import {
+  Bot,
+  CornerDownRight,
+  MoreHorizontal,
+  Pencil,
+  Reply,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -61,7 +69,8 @@ export function CommentItem({
   className,
 }: Props) {
   const [editing, setEditing] = useState(false);
-  const isAuthor = comment.author.id === currentUserId;
+  const isAgent = comment.actorType === "agent";
+  const isAuthor = !isAgent && comment.author.id === currentUserId;
   const canEdit = isAuthor;
   const canDelete = isAuthor || isAdmin;
   const edited = comment.updatedAt !== comment.createdAt;
@@ -70,7 +79,15 @@ export function CommentItem({
     <div className={cn("space-y-2", className)}>
       <div className="flex gap-3">
         <Avatar className="size-7 shrink-0">
-          <AvatarFallback>{initialsOf(comment.author.name)}</AvatarFallback>
+          <AvatarFallback
+            className={isAgent ? "bg-primary/10 text-primary" : undefined}
+          >
+            {isAgent ? (
+              <Bot className="size-4" />
+            ) : (
+              initialsOf(comment.author.name)
+            )}
+          </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1 space-y-1">
           {parent ? (
@@ -85,6 +102,11 @@ export function CommentItem({
           ) : null}
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-medium">{comment.author.name}</span>
+            {isAgent ? (
+              <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                Agent
+              </Badge>
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {dateFormat.format(new Date(comment.createdAt))}
               {edited ? " · edited" : null}
