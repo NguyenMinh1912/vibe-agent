@@ -14,6 +14,7 @@ export type SessionKind = z.infer<typeof SessionKindSchema>;
 export const CreateSessionSchema = z.object({
   issueId: z.string().uuid(),
   kind: SessionKindSchema.optional(),
+  agentId: z.string().uuid().optional(),
 });
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 
@@ -69,6 +70,7 @@ export type SessionDTO = {
   agentModel: AgentModel | null;
   agentMode: AgentMode | null;
   agentRunStatus: AgentRunStatus;
+  agentId: string | null;
   createdAt: string;
   updatedAt: string;
 };

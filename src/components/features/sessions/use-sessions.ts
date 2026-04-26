@@ -50,24 +50,30 @@ export function useSessions(issueId: string) {
     return () => abortRef.current?.abort();
   }, [refetch]);
 
-  const start = useCallback(async () => {
-    setBusy(true);
-    setState((s) => ({ ...s, error: null }));
-    try {
-      const session = await startSessionRequest({ issueId });
-      setState((s) => ({ ...s, sessions: [session, ...s.sessions] }));
-      return session;
-    } catch (err) {
-      setState((s) => ({
-        ...s,
-        error:
-          err instanceof ApiClientError ? err.message : "Failed to start",
-      }));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }, [issueId]);
+  const start = useCallback(
+    async (opts?: { agentId?: string }) => {
+      setBusy(true);
+      setState((s) => ({ ...s, error: null }));
+      try {
+        const session = await startSessionRequest({
+          issueId,
+          agentId: opts?.agentId,
+        });
+        setState((s) => ({ ...s, sessions: [session, ...s.sessions] }));
+        return session;
+      } catch (err) {
+        setState((s) => ({
+          ...s,
+          error:
+            err instanceof ApiClientError ? err.message : "Failed to start",
+        }));
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [issueId],
+  );
 
   const stop = useCallback(async (id: string) => {
     setBusy(true);

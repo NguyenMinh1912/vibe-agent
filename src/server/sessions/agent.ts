@@ -82,7 +82,7 @@ export async function getAgentHistory(
   }));
 }
 
-async function persistAndBroadcast(
+export async function persistAndBroadcast(
   sessionId: string,
   rawEvent: unknown,
 ): Promise<void> {

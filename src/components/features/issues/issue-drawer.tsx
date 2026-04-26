@@ -160,7 +160,7 @@ function DrawerBody({
           onSave={(description) => save({ description })}
         />
       </div>
-      <SessionsSection issueId={issue.id} onOpenSession={onOpenSession} />
+      <SessionsSection issue={issue} onOpenSession={onOpenSession} />
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
