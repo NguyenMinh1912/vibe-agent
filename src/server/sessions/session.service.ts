@@ -12,9 +12,12 @@ import type {
   SessionDTO,
   SessionKind,
 } from "@/lib/validations/session-schema";
+import { getAgentById } from "@/server/agents/agent.service";
 import { findIssueById } from "@/server/issues/issue.repository";
 import { findProjectById } from "@/server/projects/project.repository";
 
+import { persistAndBroadcast, sendAgentMessage } from "./agent";
+import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
 import {
   deleteSession as deleteSessionRow,
   findPreviewSessionByIssue,
@@ -58,6 +61,7 @@ function toSessionDTO(row: Session): SessionDTO {
     agentModel: (row.agentModel as AgentModel | null) ?? null,
     agentMode: (row.agentMode as AgentMode | null) ?? null,
     agentRunStatus: row.agentRunStatus as AgentRunStatus,
+    agentId: row.agentId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -129,6 +133,36 @@ export async function startSession(
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
+
+  if (input.agentId) {
+    // Look up the agent and auto-fire the first headless message. Failures
+    // here don't fail the session creation — the row already has a worktree
+    // and a terminal; we just surface the error as an agent event so the UI
+    // can show it.
+    try {
+      const agent = await getAgentById(input.agentId);
+      await updateSession(created.id, { agentId: agent.id });
+      const prompt = buildAgentPrompt(
+        agent.promptTemplate,
+        issue.title,
+        issue.description,
+      );
+      await sendAgentMessage(created.id, {
+        prompt,
+        model: agent.model,
+        mode: executionModeToAgentMode(agent.executionMode),
+      });
+      const reread = await findSessionById(created.id);
+      if (reread) return toSessionDTO(reread);
+    } catch (err) {
+      await persistAndBroadcast(created.id, {
+        type: "error",
+        message:
+          err instanceof Error ? err.message : "Failed to start agent",
+      });
+    }
+  }
+
   return toSessionDTO(updated);
 }
 

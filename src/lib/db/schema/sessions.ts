@@ -7,6 +7,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { agents } from "./agents";
 import { issues } from "./issues";
 
 export const sessionStatusEnum = pgEnum("session_status", [
@@ -42,6 +43,9 @@ export const sessions = pgTable("sessions", {
   agentRunStatus: agentRunStatusEnum("agent_run_status")
     .notNull()
     .default("idle"),
+  agentId: uuid("agent_id").references(() => agents.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { SessionTerminalPane } from "@/components/features/sessions/session-terminal-pane";
 import { SessionsList } from "@/components/features/sessions/sessions-list";
+import { StartBuildingDialog } from "@/components/features/sessions/start-building-dialog";
 import { useSessions } from "@/components/features/sessions/use-sessions";
 import {
   ResizableHandle,
@@ -49,6 +50,8 @@ export function IssueDetailView({ issue: initial }: Props) {
     replaceSession,
   } = useSessions(issue.id);
 
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   const selectedSessionId = searchParams.get("session");
   const selectedSession = selectedSessionId
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
@@ -85,9 +88,8 @@ export function IssueDetailView({ issue: initial }: Props) {
     [pathname, router, searchParams],
   );
 
-  async function handleStart() {
-    const s = await start();
-    if (s) setSelectedSession(s.id);
+  function handleStart() {
+    setPickerOpen(true);
   }
 
   async function handleDelete(id: string) {
@@ -140,6 +142,15 @@ export function IssueDetailView({ issue: initial }: Props) {
           onSelect={setSelectedSession}
         />
       </div>
+
+      <StartBuildingDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        issue={issue}
+        start={start}
+        busy={busy}
+        onCreated={(s) => setSelectedSession(s.id)}
+      />
 
       <div className="border-t border-border/60 p-5">
         <CommentsSection issueId={issue.id} />

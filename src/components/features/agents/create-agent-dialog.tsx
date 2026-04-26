@@ -156,13 +156,20 @@ export function CreateAgentDialog({ open, onOpenChange }: Props) {
             <Label htmlFor="agent-prompt">Prompt template</Label>
             <Textarea
               id="agent-prompt"
-              placeholder="You are a senior reviewer. Review the diff for…"
+              placeholder={
+                "You are a senior engineer.\n\n# Task: {{title}}\n\n{{description}}"
+              }
               value={promptTemplate}
               onChange={(e) => setPromptTemplate(e.target.value)}
               required
               maxLength={10_000}
               rows={8}
             />
+            <p className="text-xs text-muted-foreground">
+              Variables: <code>{"{{title}}"}</code>,{" "}
+              <code>{"{{description}}"}</code>. If omitted, the issue is
+              appended after the template.
+            </p>
           </div>
           {error ? (
             <p className="text-sm text-destructive" role="alert">
