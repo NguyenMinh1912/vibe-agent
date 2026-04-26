@@ -40,6 +40,8 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
     id: row.id,
     issueId: row.issueId,
     parentId: row.parentId,
+    sessionId: row.sessionId,
+    sessionStatus: row.sessionStatus,
     content: row.content,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -65,10 +67,17 @@ export async function createIssueComment(
   const issue = await findIssueById(issueId);
   if (!issue) throw ApiError.notFound("Issue not found");
 
+  // If the reply targets an agent comment, inherit the session_id so the
+  // API layer can forward this comment back into the same Claude Code
+  // session. Plain user-to-user replies leave session_id null.
+  let sessionId: string | null = null;
   if (input.parentId) {
     const parent = await findCommentById(input.parentId);
     if (!parent || parent.issueId !== issueId) {
       throw ApiError.notFound("Parent comment not found");
+    }
+    if (parent.actorType === "agent") {
+      sessionId = parent.sessionId;
     }
   }
 
@@ -76,6 +85,7 @@ export async function createIssueComment(
     issueId,
     actorType: "user",
     authorId,
+    sessionId,
     parentId: input.parentId ?? null,
     content: input.content,
   });
@@ -89,14 +99,17 @@ export async function createIssueComment(
 export async function createAgentIssueComment(
   issueId: string,
   agentId: string | null,
+  sessionId: string | null,
   content: string,
+  parentId: string | null = null,
 ): Promise<CommentDTO> {
   const inserted = await insertComment({
     issueId,
     actorType: "agent",
     authorId: null,
     agentId,
-    parentId: null,
+    sessionId,
+    parentId,
     content,
   });
   const withAuthor = await findCommentWithAuthorById(inserted.id);

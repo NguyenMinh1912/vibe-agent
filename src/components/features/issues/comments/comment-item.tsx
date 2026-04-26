@@ -2,16 +2,20 @@
 
 import {
   Bot,
+  CheckCircle2,
   CornerDownRight,
+  Loader2,
   MoreHorizontal,
+  OctagonX,
   Pencil,
   Reply,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,6 +25,28 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
+import type { AgentRunStatus } from "@/lib/validations/session-schema";
+
+const STATUS_BADGE: Record<
+  AgentRunStatus,
+  {
+    label: string;
+    variant: NonNullable<BadgeProps["variant"]>;
+    Icon: typeof CheckCircle2;
+    iconClass?: string;
+  }
+> = {
+  idle: { label: "Idle", variant: "muted", Icon: CheckCircle2 },
+  running: {
+    label: "Running",
+    variant: "info",
+    Icon: Loader2,
+    iconClass: "animate-spin",
+  },
+  succeeded: { label: "Done", variant: "success", Icon: CheckCircle2 },
+  failed: { label: "Failed", variant: "destructive", Icon: XCircle },
+  cancelled: { label: "Cancelled", variant: "muted", Icon: OctagonX },
+};
 
 import { CommentForm } from "./comment-form";
 
@@ -107,6 +133,20 @@ export function CommentItem({
                 Agent
               </Badge>
             ) : null}
+            {isAgent && comment.sessionStatus ? (
+              (() => {
+                const s = STATUS_BADGE[comment.sessionStatus];
+                return (
+                  <Badge
+                    variant={s.variant}
+                    className="h-5 px-1.5 text-[10px]"
+                  >
+                    <s.Icon className={s.iconClass} />
+                    {s.label}
+                  </Badge>
+                );
+              })()
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {dateFormat.format(new Date(comment.createdAt))}
               {edited ? " · edited" : null}
@@ -180,12 +220,21 @@ export function CommentItem({
         </div>
       </div>
       {replying ? (
-        <div className="ml-10">
+        <div className="ml-10 space-y-1">
+          {isAgent ? (
+            <p className="text-xs text-muted-foreground">
+              Sends your reply back to the agent in this session.
+            </p>
+          ) : null}
           <CommentForm
             autoFocus
             rows={2}
-            placeholder={`Reply to ${comment.author.name}…`}
-            submitLabel="Reply"
+            placeholder={
+              isAgent
+                ? `Send a follow-up to ${comment.author.name}…`
+                : `Reply to ${comment.author.name}…`
+            }
+            submitLabel={isAgent ? "Send to agent" : "Reply"}
             busy={busy}
             onSubmit={onSubmitReply}
             onCancel={onCancelReply}
