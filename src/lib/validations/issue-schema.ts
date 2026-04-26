@@ -58,3 +58,26 @@ export type IssueDTO = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type DiffFileStatus =
+  | "added"
+  | "modified"
+  | "deleted"
+  | "renamed"
+  | "copied"
+  | "type-changed";
+
+export type IssueDiffFileDTO = {
+  path: string;
+  oldPath: string | null;
+  status: DiffFileStatus;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+  patch: string;
+};
+
+export type IssueDiffDTO = {
+  baseRef: string | null;
+  files: IssueDiffFileDTO[];
+};

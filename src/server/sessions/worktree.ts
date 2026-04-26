@@ -22,6 +22,44 @@ export function worktreePathFor(
   return path.join(dir, `${base}.worktrees`, issueId, sessionId);
 }
 
+// One worktree per issue, shared by every session for that issue. Lives
+// directly under the project's `.worktrees` dir keyed by issue id.
+export function issueWorktreePath(repoPath: string, issueId: string): string {
+  const dir = path.dirname(repoPath);
+  const base = path.basename(repoPath);
+  return path.join(dir, `${base}.worktrees`, issueId);
+}
+
+export function issueBranchName(issueId: string): string {
+  return `vibe/${issueId.slice(0, 8)}-editor`;
+}
+
+export async function ensureIssueWorktree({
+  repoPath,
+  issueId,
+}: {
+  repoPath: string;
+  issueId: string;
+}): Promise<string> {
+  const worktreePath = issueWorktreePath(repoPath, issueId);
+  const branchName = issueBranchName(issueId);
+  await ensureWorktree({ repoPath, worktreePath, branchName });
+  return worktreePath;
+}
+
+export async function removeIssueWorktree({
+  repoPath,
+  issueId,
+}: {
+  repoPath: string;
+  issueId: string;
+}): Promise<void> {
+  await removeWorktree({
+    repoPath,
+    worktreePath: issueWorktreePath(repoPath, issueId),
+  });
+}
+
 export async function createWorktree({
   repoPath,
   worktreePath,

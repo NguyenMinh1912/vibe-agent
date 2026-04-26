@@ -1,11 +1,14 @@
 import "server-only";
 
 import { execFile } from "node:child_process";
+import { stat } from "node:fs/promises";
 import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
+import { findProjectById } from "@/server/projects/project.repository";
+import { issueWorktreePath } from "@/server/sessions/worktree";
 
-import { findSessionById } from "./session.repository";
+import { findIssueById } from "./issue.repository";
 
 const execFileP = promisify(execFile);
 
@@ -29,7 +32,7 @@ export type DiffFile = {
   patch: string;
 };
 
-export type SessionDiff = {
+export type IssueDiff = {
   baseRef: string | null;
   files: DiffFile[];
 };
@@ -178,13 +181,21 @@ function splitPatchByFile(patch: string): Map<string, string> {
   return out;
 }
 
-export async function getSessionDiff(sessionId: string): Promise<SessionDiff> {
-  const session = await findSessionById(sessionId);
-  if (!session) throw ApiError.notFound("Session not found");
-  if (!session.worktreePath) {
-    throw ApiError.unprocessable("Session has no worktree to diff");
-  }
-  const wt = session.worktreePath;
+export async function getIssueDiff(issueId: string): Promise<IssueDiff> {
+  const issue = await findIssueById(issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+  const project = await findProjectById(issue.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  const wt = issueWorktreePath(project.repoPath, issueId);
+
+  // The worktree is created lazily (first session start or "open in editor").
+  // Before any session has run there's nothing to diff — return empty rather
+  // than failing.
+  const exists = await stat(wt)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
+  if (!exists) return { baseRef: null, files: [] };
 
   const base = await resolveBaseSha(wt);
   const refArgs = base ? [base] : [];

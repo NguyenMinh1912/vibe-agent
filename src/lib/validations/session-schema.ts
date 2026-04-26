@@ -81,26 +81,3 @@ export type AgentEventDTO = {
   event: unknown;
   createdAt: string;
 };
-
-export type DiffFileStatus =
-  | "added"
-  | "modified"
-  | "deleted"
-  | "renamed"
-  | "copied"
-  | "type-changed";
-
-export type SessionDiffFileDTO = {
-  path: string;
-  oldPath: string | null;
-  status: DiffFileStatus;
-  additions: number;
-  deletions: number;
-  isBinary: boolean;
-  patch: string;
-};
-
-export type SessionDiffDTO = {
-  baseRef: string | null;
-  files: SessionDiffFileDTO[];
-};

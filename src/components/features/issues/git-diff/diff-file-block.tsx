@@ -3,12 +3,12 @@
 import { forwardRef, memo, useMemo } from "react";
 
 import { cn } from "@/lib/utils";
-import type { SessionDiffFileDTO } from "@/lib/validations/session-schema";
+import type { IssueDiffFileDTO } from "@/lib/validations/issue-schema";
 
 import { parsePatch, type DiffLine } from "./parse-patch";
 
 type Props = {
-  file: SessionDiffFileDTO;
+  file: IssueDiffFileDTO;
 };
 
 function DiffFileBlockImpl({ file }: Props, ref: React.Ref<HTMLDivElement>) {
@@ -125,7 +125,7 @@ function DiffStats({
   );
 }
 
-const STATUS_LABEL: Record<SessionDiffFileDTO["status"], string> = {
+const STATUS_LABEL: Record<IssueDiffFileDTO["status"], string> = {
   added: "A",
   modified: "M",
   deleted: "D",
@@ -134,7 +134,7 @@ const STATUS_LABEL: Record<SessionDiffFileDTO["status"], string> = {
   "type-changed": "T",
 };
 
-const STATUS_COLOR: Record<SessionDiffFileDTO["status"], string> = {
+const STATUS_COLOR: Record<IssueDiffFileDTO["status"], string> = {
   added: "bg-[color:var(--success)]/15 text-[color:var(--success)]",
   modified: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   deleted: "bg-destructive/15 text-destructive",
@@ -143,7 +143,7 @@ const STATUS_COLOR: Record<SessionDiffFileDTO["status"], string> = {
   "type-changed": "bg-purple-500/15 text-purple-600 dark:text-purple-400",
 };
 
-function StatusBadge({ status }: { status: SessionDiffFileDTO["status"] }) {
+function StatusBadge({ status }: { status: IssueDiffFileDTO["status"] }) {
   return (
     <span
       className={cn(

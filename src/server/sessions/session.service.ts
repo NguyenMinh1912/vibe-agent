@@ -36,10 +36,9 @@ import {
   tmuxSendKeysLiteral,
 } from "./tmux";
 import {
-  createWorktree,
-  ensureWorktree,
-  removeWorktree,
-  worktreePathFor,
+  ensureIssueWorktree,
+  issueBranchName,
+  issueWorktreePath,
 } from "./worktree";
 
 // Sessions start as a plain interactive login shell in the worktree. The
@@ -99,18 +98,18 @@ export async function startSession(
     status: "pending",
   });
 
-  const worktreePath = worktreePathFor(project.repoPath, issue.id, created.id);
-  const branchName = `vibe/${issue.id.slice(0, 8)}-${created.id.slice(0, 8)}`;
+  // All sessions for an issue share a single worktree + branch.
+  const worktreePath = issueWorktreePath(project.repoPath, issue.id);
+  const branchName = issueBranchName(issue.id);
   let name = tmuxName(created.id);
   if (await tmuxHasSession(name)) {
     name = `vibe-${created.id}`;
   }
 
   try {
-    await createWorktree({
+    await ensureIssueWorktree({
       repoPath: project.repoPath,
-      worktreePath,
-      branchName,
+      issueId: issue.id,
     });
     await tmuxBootstrap({
       name,
@@ -121,7 +120,7 @@ export async function startSession(
     });
   } catch (err) {
     await tmuxKillSession(name);
-    await removeWorktree({ repoPath: project.repoPath, worktreePath });
+    // Worktree is shared across sessions for this issue — leave it intact.
     await updateSession(created.id, { status: "stopped" });
     throw err;
   }
@@ -199,12 +198,9 @@ export async function startOrRestartPreviewSession(
       status: "pending",
     }));
 
-  const worktreePath =
-    sessionRow.worktreePath ??
-    worktreePathFor(project.repoPath, issue.id, sessionRow.id);
-  const branchName =
-    sessionRow.branchName ??
-    `vibe/${issue.id.slice(0, 8)}-${sessionRow.id.slice(0, 8)}`;
+  // All sessions for an issue (including preview) share one worktree.
+  const worktreePath = issueWorktreePath(project.repoPath, issue.id);
+  const branchName = issueBranchName(issue.id);
 
   // Always tear down any prior tmux process for this session before
   // re-bootstrapping, to avoid attaching a stale pane.
@@ -220,19 +216,10 @@ export async function startOrRestartPreviewSession(
   }
 
   try {
-    if (existing && existing.worktreePath) {
-      await ensureWorktree({
-        repoPath: project.repoPath,
-        worktreePath,
-        branchName,
-      });
-    } else {
-      await createWorktree({
-        repoPath: project.repoPath,
-        worktreePath,
-        branchName,
-      });
-    }
+    await ensureIssueWorktree({
+      repoPath: project.repoPath,
+      issueId: issue.id,
+    });
     await tmuxBootstrap({
       name,
       cwd: worktreePath,
@@ -242,11 +229,7 @@ export async function startOrRestartPreviewSession(
     });
   } catch (err) {
     await tmuxKillSession(name);
-    if (!existing) {
-      // Only clean up the worktree on first-time failures; for restarts we
-      // want to keep the user's work intact.
-      await removeWorktree({ repoPath: project.repoPath, worktreePath });
-    }
+    // Worktree is shared across this issue's sessions — never remove it here.
     await updateSession(sessionRow.id, { status: "stopped" });
     throw err;
   }
@@ -296,15 +279,9 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   if (row.tmuxSessionName) {
     await tmuxKillSession(row.tmuxSessionName);
   }
-  if (row.worktreePath) {
-    const project = await findProjectById((await findIssueById(row.issueId))!.projectId);
-    if (project) {
-      await removeWorktree({
-        repoPath: project.repoPath,
-        worktreePath: row.worktreePath,
-      });
-    }
-  }
+  // The worktree is shared across all sessions for this issue, so stopping a
+  // single session must not remove it. Worktrees are torn down when the
+  // owning issue is deleted.
 
   const updated = await updateSession(id, { status: "stopped" });
   return toSessionDTO(updated ?? row);

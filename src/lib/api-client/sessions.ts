@@ -1,7 +1,6 @@
 import type {
   CreateSessionInput,
   SendAgentMessageInput,
-  SessionDiffDTO,
   SessionDTO,
 } from "@/lib/validations/session-schema";
 
@@ -60,11 +59,5 @@ export function sendAgentMessageRequest(
 export function cancelAgentRunRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/sessions/${id}/agent/cancel`, {
     method: "POST",
-  });
-}
-
-export function getSessionDiffRequest(id: string): Promise<SessionDiffDTO> {
-  return apiFetch<SessionDiffDTO>(`/api/v1/sessions/${id}/diff`, {
-    method: "GET",
   });
 }

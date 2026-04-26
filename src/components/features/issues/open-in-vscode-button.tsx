@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,6 @@ type Props = {
 };
 
 export function OpenInVSCodeButton({ issueId }: Props) {
-  const searchParams = useSearchParams();
-  const sessionId = searchParams.get("session") ?? undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +27,7 @@ export function OpenInVSCodeButton({ issueId }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await openIssueWorktreeInEditorRequest(issueId, sessionId);
+      await openIssueWorktreeInEditorRequest(issueId);
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to open VS Code",
@@ -38,6 +36,12 @@ export function OpenInVSCodeButton({ issueId }: Props) {
       setBusy(false);
     }
   }
+
+  const tooltip = error
+    ? error
+    : busy
+      ? "Preparing worktree…"
+      : "Open worktree in VS Code";
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -51,12 +55,10 @@ export function OpenInVSCodeButton({ issueId }: Props) {
             disabled={busy}
             aria-label="Open worktree in VS Code"
           >
-            <VSCodeIcon />
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <VSCodeIcon />}
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
-          {error ?? "Open worktree in VS Code"}
-        </TooltipContent>
+        <TooltipContent side="bottom">{tooltip}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

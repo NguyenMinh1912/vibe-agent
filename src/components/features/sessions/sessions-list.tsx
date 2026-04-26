@@ -118,21 +118,31 @@ function SessionRow({
           active && "bg-muted/60",
         )}
       >
-        <Icon className="size-4 text-muted-foreground" />
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-xs",
-            isPreview ? "font-medium" : "font-mono",
-          )}
-        >
-          {isPreview
-            ? "Preview"
-            : (session.branchName ?? session.id.slice(0, 8))}
-        </span>
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <span
+            className={cn(
+              "block truncate text-xs",
+              isPreview ? "font-medium" : "font-mono",
+            )}
+          >
+            {isPreview
+              ? "Preview"
+              : (session.branchName ?? session.id.slice(0, 8))}
+          </span>
+          {session.worktreePath ? (
+            <span
+              className="block truncate font-mono text-[10px] text-muted-foreground"
+              title={session.worktreePath}
+            >
+              {session.worktreePath}
+            </span>
+          ) : null}
+        </div>
         <Badge variant={statusBadgeVariant(session.status)}>
           {session.status}
         </Badge>
-        <span className="text-xs text-muted-foreground">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {dateFormat.format(new Date(session.createdAt))}
         </span>
       </button>

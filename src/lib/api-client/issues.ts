@@ -1,5 +1,6 @@
 import type {
   CreateIssueInput,
+  IssueDiffDTO,
   IssueDTO,
   ListIssuesQuery,
   UpdateIssueInput,
@@ -51,10 +52,8 @@ export function deleteIssueRequest(id: string): Promise<void> {
 
 export function openIssueWorktreeInEditorRequest(
   issueId: string,
-  sessionId?: string,
 ): Promise<void> {
-  const qs = sessionId ? `?session=${encodeURIComponent(sessionId)}` : "";
-  return apiFetch<void>(`/api/v1/issues/${issueId}/open-editor${qs}`, {
+  return apiFetch<void>(`/api/v1/issues/${issueId}/open-editor`, {
     method: "POST",
   });
 }
@@ -77,5 +76,11 @@ export function startPreviewRequest(issueId: string): Promise<SessionDTO> {
 export function stopPreviewRequest(issueId: string): Promise<void> {
   return apiFetch<void>(`/api/v1/issues/${issueId}/preview`, {
     method: "DELETE",
+  });
+}
+
+export function getIssueDiffRequest(issueId: string): Promise<IssueDiffDTO> {
+  return apiFetch<IssueDiffDTO>(`/api/v1/issues/${issueId}/diff`, {
+    method: "GET",
   });
 }

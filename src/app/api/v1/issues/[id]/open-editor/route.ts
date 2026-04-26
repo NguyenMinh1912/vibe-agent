@@ -1,44 +1,28 @@
-import { z } from "zod";
-
 import {
-  ApiError,
   handler,
   noContent,
   parseParams,
-  parseQuery,
   requireSession,
 } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { openInVSCode } from "@/server/editor";
-import {
-  getSessionById,
-  listSessionsByIssue,
-} from "@/server/sessions";
-
-const QuerySchema = z.object({
-  session: z.string().uuid().optional(),
-});
+import { getIssueById } from "@/server/issues";
+import { getProjectById } from "@/server/projects";
+import { ensureIssueWorktree } from "@/server/sessions/worktree";
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-  const { session: sessionId } = parseQuery(req, QuerySchema);
 
-  let target;
-  if (sessionId) {
-    target = await getSessionById(sessionId);
-    if (target.issueId !== issueId) {
-      throw ApiError.notFound("Session not found");
-    }
-  } else {
-    const sessions = await listSessionsByIssue(issueId);
-    target = sessions[0];
-  }
+  // Each issue has a single worktree shared by all of its sessions. Make
+  // sure it exists, then open it.
+  const issue = await getIssueById(issueId);
+  const project = await getProjectById(issue.projectId);
+  const pathToOpen = await ensureIssueWorktree({
+    repoPath: project.repoPath,
+    issueId,
+  });
 
-  if (!target?.worktreePath) {
-    throw ApiError.unprocessable("No session worktree available for this issue");
-  }
-
-  await openInVSCode(target.worktreePath);
+  await openInVSCode(pathToOpen);
   return noContent();
 });

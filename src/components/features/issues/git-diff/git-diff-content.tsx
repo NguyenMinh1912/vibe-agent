@@ -8,24 +8,24 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { ApiClientError, getSessionDiffRequest } from "@/lib/api-client";
+import { ApiClientError, getIssueDiffRequest } from "@/lib/api-client";
 import type {
-  SessionDiffDTO,
-  SessionDiffFileDTO,
-} from "@/lib/validations/session-schema";
+  IssueDiffDTO,
+  IssueDiffFileDTO,
+} from "@/lib/validations/issue-schema";
 
 import { DiffFileBlock } from "./diff-file-block";
 import { FileTree } from "./file-tree";
 
 const POLL_INTERVAL_MS = 2000;
-const EMPTY_FILES: SessionDiffFileDTO[] = [];
+const EMPTY_FILES: IssueDiffFileDTO[] = [];
 
 type Props = {
-  sessionId: string;
+  issueId: string;
 };
 
-export function GitDiffContent({ sessionId }: Props) {
-  const [diff, setDiff] = useState<SessionDiffDTO | null>(null);
+export function GitDiffContent({ issueId }: Props) {
+  const [diff, setDiff] = useState<IssueDiffDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // User-pinned selection. The effective `selectedPath` derived below
@@ -46,7 +46,7 @@ export function GitDiffContent({ sessionId }: Props) {
 
     async function tick() {
       try {
-        const next = await getSessionDiffRequest(sessionId);
+        const next = await getIssueDiffRequest(issueId);
         if (cancelled) return;
         setDiff((prev) => mergeDiff(prev, next));
         setError(null);
@@ -67,7 +67,7 @@ export function GitDiffContent({ sessionId }: Props) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId]);
+  }, [issueId]);
 
   const files = diff?.files ?? EMPTY_FILES;
 
@@ -203,13 +203,13 @@ export function GitDiffContent({ sessionId }: Props) {
 // Reuse previous file objects when nothing about that file changed, so
 // React.memo on DiffFileBlock can short-circuit and avoid jitter.
 function mergeDiff(
-  prev: SessionDiffDTO | null,
-  next: SessionDiffDTO,
-): SessionDiffDTO {
+  prev: IssueDiffDTO | null,
+  next: IssueDiffDTO,
+): IssueDiffDTO {
   if (!prev) return next;
   const prevByPath = new Map(prev.files.map((f) => [f.path, f]));
   let identical = prev.files.length === next.files.length;
-  const merged: SessionDiffFileDTO[] = next.files.map((file, idx) => {
+  const merged: IssueDiffFileDTO[] = next.files.map((file, idx) => {
     const old = prevByPath.get(file.path);
     if (
       old &&

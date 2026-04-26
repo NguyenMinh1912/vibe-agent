@@ -1,12 +1,26 @@
 "use client";
 
-import { Bot, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Copy,
+  Square,
+  Terminal as TerminalIcon,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { sendSessionInputRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
@@ -85,6 +99,9 @@ export function SessionTerminalPane({
             <Badge variant={statusBadgeVariant(session.status)}>
               {session.status}
             </Badge>
+            {session.worktreePath ? (
+              <WorktreePath path={session.worktreePath} />
+            ) : null}
           </div>
           <div className="flex items-center gap-1">
             <Button
@@ -138,5 +155,44 @@ export function SessionTerminalPane({
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+function WorktreePath({ path }: { path: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard may be unavailable in non-secure contexts; ignore
+    }
+  }
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex min-w-0 flex-1 items-center gap-1 truncate rounded px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Copy worktree path"
+          >
+            <span className="truncate">{path}</span>
+            {copied ? (
+              <Check className="size-3 shrink-0" />
+            ) : (
+              <Copy className="size-3 shrink-0" />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {copied ? "Copied!" : "Copy worktree path"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

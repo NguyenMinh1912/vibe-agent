@@ -15,6 +15,7 @@ export {
   createIssueRequest,
   deleteIssueRequest,
   getActivePreviewRequest,
+  getIssueDiffRequest,
   getIssueRequest,
   listIssuesRequest,
   openIssueWorktreeInEditorRequest,
@@ -25,7 +26,6 @@ export {
 export {
   cancelAgentRunRequest,
   deleteSessionRequest,
-  getSessionDiffRequest,
   getSessionRequest,
   listSessionsRequest,
   sendAgentMessageRequest,

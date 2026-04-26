@@ -4,10 +4,10 @@ import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
-import type { SessionDiffFileDTO } from "@/lib/validations/session-schema";
+import type { IssueDiffFileDTO } from "@/lib/validations/issue-schema";
 
 type Props = {
-  files: SessionDiffFileDTO[];
+  files: IssueDiffFileDTO[];
   selectedPath: string | null;
   onSelect: (path: string) => void;
 };
@@ -16,7 +16,7 @@ type FileNode = {
   kind: "file";
   name: string;
   path: string;
-  file: SessionDiffFileDTO;
+  file: IssueDiffFileDTO;
 };
 type DirNode = {
   kind: "dir";
@@ -26,7 +26,7 @@ type DirNode = {
 };
 type TreeNode = FileNode | DirNode;
 
-function buildTree(files: SessionDiffFileDTO[]): TreeNode[] {
+function buildTree(files: IssueDiffFileDTO[]): TreeNode[] {
   const root: DirNode = { kind: "dir", name: "", path: "", children: [] };
   for (const file of files) {
     const segments = file.path.split("/");

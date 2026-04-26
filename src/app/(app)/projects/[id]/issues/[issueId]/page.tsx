@@ -51,7 +51,7 @@ export default async function IssueDetailPage({
         </Link>
         <div className="flex items-center gap-1">
           <PreviewButton issueId={issue.id} project={project} />
-          <GitDiffButton />
+          <GitDiffButton issueId={issue.id} />
           <OpenInVSCodeButton issueId={issue.id} />
         </div>
       </div>

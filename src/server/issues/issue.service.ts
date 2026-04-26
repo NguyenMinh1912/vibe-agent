@@ -9,6 +9,9 @@ import type {
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
 import { findProjectById } from "@/server/projects/project.repository";
+import { listSessionsByIssue } from "@/server/sessions/session.repository";
+import { tmuxKillSession } from "@/server/sessions/tmux";
+import { removeIssueWorktree } from "@/server/sessions/worktree";
 
 import {
   deleteIssue as deleteIssueRow,
@@ -78,6 +81,25 @@ export async function updateIssue(
 }
 
 export async function deleteIssue(id: string): Promise<void> {
+  const issue = await findIssueById(id);
+  if (!issue) throw ApiError.notFound("Issue not found");
+
+  // Tear down anything still running on disk before removing the row. The
+  // DB cascade will clean up session rows, agent events, and logs.
+  const sessions = await listSessionsByIssue(id);
+  for (const s of sessions) {
+    if (s.tmuxSessionName) {
+      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    }
+  }
+  const project = await findProjectById(issue.projectId);
+  if (project) {
+    await removeIssueWorktree({
+      repoPath: project.repoPath,
+      issueId: id,
+    }).catch(() => undefined);
+  }
+
   const ok = await deleteIssueRow(id);
   if (!ok) throw ApiError.notFound("Issue not found");
 }

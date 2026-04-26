@@ -18,5 +18,3 @@ export {
   sendAgentMessage,
   subscribeAgent,
 } from "./agent";
-export { getSessionDiff } from "./diff";
-export type { DiffFile, DiffFileStatus, SessionDiff } from "./diff";

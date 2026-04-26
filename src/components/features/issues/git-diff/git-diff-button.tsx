@@ -1,7 +1,6 @@
 "use client";
 
 import { GitCompareArrows } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,15 +19,13 @@ import {
 
 import { GitDiffContent } from "./git-diff-content";
 
-export function GitDiffButton() {
-  const searchParams = useSearchParams();
-  const sessionId = searchParams.get("session");
-  const [open, setOpen] = useState(false);
+type Props = {
+  issueId: string;
+};
 
-  const disabled = !sessionId;
-  const tooltip = disabled
-    ? "Select a session to view its diff"
-    : "View git diff";
+export function GitDiffButton({ issueId }: Props) {
+  const [open, setOpen] = useState(false);
+  const tooltip = "View git diff";
 
   return (
     <>
@@ -40,7 +37,6 @@ export function GitDiffButton() {
               variant="ghost"
               size="icon-sm"
               onClick={() => setOpen(true)}
-              disabled={disabled}
               aria-label={tooltip}
             >
               <GitCompareArrows className="size-4" />
@@ -56,9 +52,7 @@ export function GitDiffButton() {
             <DialogTitle>Git diff</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1">
-            {open && sessionId ? (
-              <GitDiffContent sessionId={sessionId} />
-            ) : null}
+            {open ? <GitDiffContent issueId={issueId} /> : null}
           </div>
         </DialogContent>
       </Dialog>

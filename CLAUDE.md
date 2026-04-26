@@ -41,23 +41,22 @@ pnpm typecheck
 ### Core Domain Model
 
 ```
-Project → Issues → Sessions
-                      └── GitWorktree (isolated branch per session)
+Project → Issues → GitWorktree (one per issue)
+                 → Sessions (share the issue's worktree)
                       └── ClaudeCodeProcess (PTY process)
 ```
 
 - **Project:** top-level container (like a Linear team/project)
-- **Issue:** work item with title, description, status, priority
-- **Session:** a Claude Code invocation tied to an issue; each session owns one git worktree and one PTY process
-- A single issue can have multiple sessions (sequential or parallel attempts)
+- **Issue:** work item with title, description, status, priority. Each issue owns one git worktree on a single branch.
+- **Session:** a Claude Code invocation tied to an issue. Sessions for the same issue all share that issue's worktree and branch.
 
 ### Key Architectural Decisions
 
-**Git worktree isolation:** When a session starts, the server runs `git worktree add <path> -b <branch>` under the target repo. The Claude Code CLI is then launched inside that worktree path. On session end/delete, the worktree is removed with `git worktree remove`.
+**One worktree per issue:** When the first session starts (or the user clicks "Open in VS Code") the server runs `git worktree add <path> -b <branch>` under the target repo. Subsequent sessions for the same issue reuse the same checkout. The worktree is torn down with `git worktree remove` when the issue is deleted, not when an individual session stops.
 
 **PTY streaming:** Sessions use `node-pty` to spawn `claude` (or `claude-code`) as a pseudo-terminal process. I/O is streamed to the browser via WebSocket or SSE. The browser renders it with `xterm.js`.
 
-**Session multiplexing:** Multiple concurrent sessions per issue are supported. Each gets its own worktree path (`worktrees/<issue-id>/<session-id>`) and independent PTY.
+**Session multiplexing:** Multiple concurrent sessions per issue are supported. They all run inside the same worktree but each gets its own tmux session/PTY, so concurrent edits are visible to all sessions on the filesystem.
 
 ### Directory Layout
 
@@ -98,12 +97,12 @@ drizzle.config.ts
 ### Session Lifecycle
 
 1. User clicks "New Session" on an issue
-2. API creates a `sessions` row, calls `git worktree add`
+2. API creates a `sessions` row and ensures the issue's worktree exists (calls `git worktree add` only on first use)
 3. API spawns Claude Code via `node-pty`, stores PID in memory (SessionManager)
 4. Browser opens the issue detail page → WebSocket connects to `/api/sessions/[id]/stream`
 5. Server pipes PTY output to WS; browser input is written back to PTY stdin
 6. On disconnect the PTY keeps running; reconnect replays recent `session_logs`
-7. User can stop/delete session → kills PTY, removes worktree
+7. User can stop/delete a session → kills its PTY (the issue's worktree stays put for sibling sessions). Deleting the issue removes the worktree.
 
 ### Environment Variables
 
