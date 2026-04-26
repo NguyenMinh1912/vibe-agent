@@ -2,16 +2,20 @@
 
 import {
   Bot,
+  CheckCircle2,
   CornerDownRight,
+  Loader2,
   MoreHorizontal,
+  OctagonX,
   Pencil,
   Reply,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,6 +25,28 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
+import type { AgentRunStatus } from "@/lib/validations/session-schema";
+
+const STATUS_BADGE: Record<
+  AgentRunStatus,
+  {
+    label: string;
+    variant: NonNullable<BadgeProps["variant"]>;
+    Icon: typeof CheckCircle2;
+    iconClass?: string;
+  }
+> = {
+  idle: { label: "Idle", variant: "muted", Icon: CheckCircle2 },
+  running: {
+    label: "Running",
+    variant: "info",
+    Icon: Loader2,
+    iconClass: "animate-spin",
+  },
+  succeeded: { label: "Done", variant: "success", Icon: CheckCircle2 },
+  failed: { label: "Failed", variant: "destructive", Icon: XCircle },
+  cancelled: { label: "Cancelled", variant: "muted", Icon: OctagonX },
+};
 
 import { CommentForm } from "./comment-form";
 
@@ -106,6 +132,20 @@ export function CommentItem({
               <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
                 Agent
               </Badge>
+            ) : null}
+            {isAgent && comment.sessionStatus ? (
+              (() => {
+                const s = STATUS_BADGE[comment.sessionStatus];
+                return (
+                  <Badge
+                    variant={s.variant}
+                    className="h-5 px-1.5 text-[10px]"
+                  >
+                    <s.Icon className={s.iconClass} />
+                    {s.label}
+                  </Badge>
+                );
+              })()
             ) : null}
             <span className="text-xs text-muted-foreground">
               {dateFormat.format(new Date(comment.createdAt))}

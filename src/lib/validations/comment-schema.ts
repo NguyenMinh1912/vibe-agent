@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { AgentRunStatus } from "./session-schema";
+
 export const CreateCommentSchema = z.object({
   content: z
     .string()
@@ -36,6 +38,9 @@ export type CommentDTO = {
   // to an agent comment: the session the reply was forwarded to. Null
   // otherwise.
   sessionId: string | null;
+  // Live agent run status of the linked session, snapshotted at fetch
+  // time. Null when there is no session or its row was deleted.
+  sessionStatus: AgentRunStatus | null;
   content: string;
   createdAt: string;
   updatedAt: string;

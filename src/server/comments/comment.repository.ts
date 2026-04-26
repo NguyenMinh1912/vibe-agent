@@ -9,11 +9,16 @@ import {
   type Comment,
   type NewComment,
 } from "@/lib/db/schema/comments";
+import { sessions } from "@/lib/db/schema/sessions";
 import { users, type User } from "@/lib/db/schema/users";
+import type { AgentRunStatus } from "@/lib/validations/session-schema";
 
 export type CommentWithAuthor = Comment & {
   user: Pick<User, "id" | "name" | "email"> | null;
   agent: Pick<Agent, "id" | "name"> | null;
+  // Live status of the linked agent session, if any. Null when the
+  // comment isn't tied to a session, or the session row was deleted.
+  sessionStatus: AgentRunStatus | null;
 };
 
 const SELECT_FIELDS = {
@@ -30,6 +35,7 @@ const SELECT_FIELDS = {
   userName: users.name,
   userEmail: users.email,
   agentName: agents.name,
+  sessionStatus: sessions.agentRunStatus,
 } as const;
 
 type Row = {
@@ -46,6 +52,7 @@ type Row = {
   userName: string | null;
   userEmail: string | null;
   agentName: string | null;
+  sessionStatus: AgentRunStatus | null;
 };
 
 function toCommentWithAuthor(row: Row): CommentWithAuthor {
@@ -68,6 +75,7 @@ function toCommentWithAuthor(row: Row): CommentWithAuthor {
       row.agentId && row.agentName !== null
         ? { id: row.agentId, name: row.agentName }
         : null,
+    sessionStatus: row.sessionStatus,
   };
 }
 
@@ -79,6 +87,7 @@ export async function listCommentsByIssue(
     .from(comments)
     .leftJoin(users, eq(comments.authorId, users.id))
     .leftJoin(agents, eq(comments.agentId, agents.id))
+    .leftJoin(sessions, eq(comments.sessionId, sessions.id))
     .where(eq(comments.issueId, issueId))
     .orderBy(asc(comments.createdAt));
 
@@ -93,6 +102,7 @@ export async function findCommentWithAuthorById(
     .from(comments)
     .leftJoin(users, eq(comments.authorId, users.id))
     .leftJoin(agents, eq(comments.agentId, agents.id))
+    .leftJoin(sessions, eq(comments.sessionId, sessions.id))
     .where(eq(comments.id, id))
     .limit(1);
   if (!row) return null;

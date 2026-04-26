@@ -41,6 +41,7 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
     issueId: row.issueId,
     parentId: row.parentId,
     sessionId: row.sessionId,
+    sessionStatus: row.sessionStatus,
     content: row.content,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
