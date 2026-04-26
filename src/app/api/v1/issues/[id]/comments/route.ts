@@ -9,10 +9,17 @@ import {
 } from "@/lib/api";
 import { CreateCommentSchema } from "@/lib/validations/comment-schema";
 import { IdSchema } from "@/lib/validations/common";
-import { createIssueComment, listIssueComments } from "@/server/comments";
+import {
+  createAgentIssueComment,
+  createIssueComment,
+  listIssueComments,
+} from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
 import { isAgentRunning, sendAgentMessage } from "@/server/sessions";
 import { findSessionById } from "@/server/sessions/session.repository";
+
+const SESSION_GONE_NOTICE =
+  "The agent session for this comment is no longer available, so the reply above wasn't forwarded.";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
   await requireSession(req);
@@ -26,31 +33,33 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const { id } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, CreateCommentSchema);
 
-  // If this reply targets an agent comment, we'll forward the same text
-  // back into that agent's Claude Code session via `claude -p --resume`.
-  // Validate the session is reachable and idle before persisting so we
-  // don't leave an orphaned reply when the agent is busy.
+  // Decide what to do once the reply is posted: forward it into the
+  // agent's Claude Code session, or post an explanatory notice when the
+  // session is gone so the user knows their reply won't reach the agent.
   let forwardSessionId: string | null = null;
+  let sessionGoneParentId: string | null = null;
   if (input.parentId) {
     const parent = await findCommentById(input.parentId);
-    if (
-      parent &&
-      parent.issueId === id &&
-      parent.actorType === "agent" &&
-      parent.sessionId
-    ) {
-      const target = await findSessionById(parent.sessionId);
-      if (!target) {
-        throw ApiError.unprocessable(
-          "The agent session for this comment no longer exists",
-        );
+    if (parent && parent.issueId === id && parent.actorType === "agent") {
+      if (!parent.sessionId) {
+        sessionGoneParentId = parent.id;
+      } else {
+        const target = await findSessionById(parent.sessionId);
+        if (!target) {
+          // FK is ON DELETE SET NULL so this normally can't happen, but
+          // guard against races by treating it the same as a null id.
+          sessionGoneParentId = parent.id;
+        } else if (
+          target.agentRunStatus === "running" ||
+          isAgentRunning(target.id)
+        ) {
+          throw ApiError.conflict(
+            "Agent is currently running — wait for it to finish before replying",
+          );
+        } else {
+          forwardSessionId = target.id;
+        }
       }
-      if (target.agentRunStatus === "running" || isAgentRunning(target.id)) {
-        throw ApiError.conflict(
-          "Agent is currently running — wait for it to finish before replying",
-        );
-      }
-      forwardSessionId = target.id;
     }
   }
 
@@ -63,6 +72,18 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
       // Comment is already committed; surface the failure but don't roll
       // back. The user can retry by replying again.
       console.error("Failed to forward reply to agent session", err);
+    }
+  } else if (sessionGoneParentId) {
+    try {
+      await createAgentIssueComment(
+        id,
+        null,
+        null,
+        SESSION_GONE_NOTICE,
+        sessionGoneParentId,
+      );
+    } catch (err) {
+      console.error("Failed to post session-gone notice", err);
     }
   }
 

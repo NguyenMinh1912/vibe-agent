@@ -100,6 +100,7 @@ export async function createAgentIssueComment(
   agentId: string | null,
   sessionId: string | null,
   content: string,
+  parentId: string | null = null,
 ): Promise<CommentDTO> {
   const inserted = await insertComment({
     issueId,
@@ -107,7 +108,7 @@ export async function createAgentIssueComment(
     authorId: null,
     agentId,
     sessionId,
-    parentId: null,
+    parentId,
     content,
   });
   const withAuthor = await findCommentWithAuthorById(inserted.id);
