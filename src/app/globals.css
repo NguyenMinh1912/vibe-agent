@@ -203,3 +203,212 @@
     outline-offset: 2px;
   }
 }
+
+/*
+ * Rich text editor (Tiptap) — Notion-style content styles.
+ * Both the live editor and the read-only view use these classes so that
+ * what you see while editing matches the rendered description.
+ */
+.rte-root {
+  position: relative;
+  width: 100%;
+}
+
+.rte-content {
+  outline: none;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--foreground);
+  word-break: break-word;
+}
+
+.rte-content > * + * {
+  margin-top: 0.5rem;
+}
+
+.rte-content h1,
+.rte-content h2,
+.rte-content h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.rte-content h1 {
+  font-size: 1.5rem;
+  margin-top: 1rem;
+}
+.rte-content h2 {
+  font-size: 1.25rem;
+  margin-top: 0.875rem;
+}
+.rte-content h3 {
+  font-size: 1.075rem;
+  margin-top: 0.75rem;
+}
+
+.rte-content p {
+  min-height: 1.4em;
+}
+
+.rte-content strong {
+  font-weight: 600;
+}
+
+.rte-content em {
+  font-style: italic;
+}
+
+.rte-content u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rte-content s {
+  text-decoration: line-through;
+}
+
+.rte-content a,
+.rte-content .rte-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rte-content code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--muted);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.rte-content pre,
+.rte-content .rte-code-block {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+.rte-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.rte-content blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.875rem;
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.rte-content ul,
+.rte-content ol {
+  padding-left: 1.5rem;
+}
+.rte-content ul {
+  list-style: disc;
+}
+.rte-content ol {
+  list-style: decimal;
+}
+.rte-content li > p {
+  margin: 0;
+}
+.rte-content li + li {
+  margin-top: 0.25rem;
+}
+
+.rte-content hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1rem 0;
+}
+
+/* Task lists (checkboxes) */
+.rte-content ul[data-type="taskList"],
+.rte-content .rte-task-list {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.rte-content ul[data-type="taskList"] li,
+.rte-content .rte-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.rte-content ul[data-type="taskList"] li > label,
+.rte-content .rte-task-item > label {
+  margin-top: 0.2rem;
+  user-select: none;
+}
+.rte-content ul[data-type="taskList"] li > div,
+.rte-content .rte-task-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.rte-content ul[data-type="taskList"] input[type="checkbox"] {
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.rte-content ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Empty placeholder via @tiptap/extensions Placeholder */
+.rte-content p.is-editor-empty:first-child::before,
+.rte-content .is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+  height: 0;
+  float: left;
+}
+
+/* Bubble menu */
+.rte-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px -8px oklch(0 0 0 / 0.25);
+}
+
+/* Slash menu popper */
+.rte-slash-popper {
+  position: fixed;
+  z-index: 60;
+  pointer-events: auto;
+}
+.rte-slash-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  width: 18rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px -12px oklch(0 0 0 / 0.3);
+}
+
+/* Read-only display variant — slightly tighter spacing */
+.rte-readonly .rte-content {
+  cursor: default;
+}
