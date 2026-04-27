@@ -3,6 +3,7 @@ export {
   findActivePreviewSession,
   findPreviewSession,
   getSessionById,
+  listAllSessions,
   listSessionsByIssue,
   sendInput,
   startOrRestartPreviewSession,

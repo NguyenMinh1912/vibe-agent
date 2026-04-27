@@ -2,6 +2,7 @@ import type {
   CreateSessionInput,
   SendAgentMessageInput,
   SessionDTO,
+  SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
 
 import { apiFetch } from "./fetch";
@@ -11,6 +12,10 @@ export function listSessionsRequest(issueId: string): Promise<SessionDTO[]> {
   return apiFetch<SessionDTO[]>(`/api/v1/sessions?${params.toString()}`, {
     method: "GET",
   });
+}
+
+export function listAllSessionsRequest(): Promise<SessionWithIssueDTO[]> {
+  return apiFetch<SessionWithIssueDTO[]>(`/api/v1/sessions`, { method: "GET" });
 }
 
 export function getSessionRequest(id: string): Promise<SessionDTO> {
