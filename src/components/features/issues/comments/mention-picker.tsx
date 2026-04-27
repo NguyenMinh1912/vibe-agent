@@ -3,10 +3,7 @@
 import { Bot } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import {
-  EXECUTION_MODE_LABEL,
-  MODEL_LABEL,
-} from "@/components/features/agents/agent-display";
+import { EXECUTION_MODE_LABEL } from "@/components/features/agents/agent-display";
 import { cn } from "@/lib/utils";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 
@@ -70,8 +67,7 @@ export function MentionPicker({
               <Bot className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate font-medium">{agent.name}</span>
               <span className="ml-auto truncate text-xs text-muted-foreground">
-                {MODEL_LABEL[agent.model]} ·{" "}
-                {EXECUTION_MODE_LABEL[agent.executionMode]}
+                {agent.model} · {EXECUTION_MODE_LABEL[agent.executionMode]}
               </span>
             </li>
           ))}

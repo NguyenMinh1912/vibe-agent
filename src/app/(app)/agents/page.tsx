@@ -1,9 +1,15 @@
 import { AgentList } from "@/components/features/agents/agent-list";
 import { NewAgentButton } from "@/components/features/agents/new-agent-button";
 import { listAgents } from "@/server/agents";
+import { listAllAiProviders } from "@/server/ai-providers";
 
 export default async function AgentsPage() {
-  const { items, total } = await listAgents({ page: 1, pageSize: 50 });
+  const [{ items, total }, providers] = await Promise.all([
+    listAgents({ page: 1, pageSize: 50 }),
+    listAllAiProviders(),
+  ]);
+
+  const noProviders = providers.length === 0;
 
   return (
     <div className="space-y-6 p-6">
@@ -16,19 +22,36 @@ export default async function AgentsPage() {
               : `${total} agent${total === 1 ? "" : "s"}`}
           </p>
         </div>
-        <NewAgentButton size="sm" />
+        <NewAgentButton size="sm" providers={providers} />
       </header>
+
+      {noProviders ? (
+        <div className="rounded-md border border-dashed border-border/60 bg-muted/20 p-4 text-sm text-muted-foreground">
+          You need at least one AI provider before creating agents.{" "}
+          <a
+            href="/ai-providers"
+            className="font-medium text-foreground underline-offset-2 hover:underline"
+          >
+            Add a provider
+          </a>
+          .
+        </div>
+      ) : null}
 
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/60 bg-muted/20 p-12 text-center">
           <p className="text-sm text-muted-foreground">
-            Agents are reusable templates with a model, execution mode, and
-            prompt.
+            Agents are reusable templates with a provider, model, execution
+            mode, and prompt.
           </p>
-          <NewAgentButton size="sm" label="Create your first agent" />
+          <NewAgentButton
+            size="sm"
+            label="Create your first agent"
+            providers={providers}
+          />
         </div>
       ) : (
-        <AgentList agents={items} />
+        <AgentList agents={items} providers={providers} />
       )}
     </div>
   );
