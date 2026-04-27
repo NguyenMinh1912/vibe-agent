@@ -70,7 +70,7 @@ export default async function ProjectDetailPage({
         <IssueList issues={issues} />
       </section>
 
-      <IssueDrawer projectId={parsed.data.id} issues={issues} />
+      <IssueDrawer project={project} issues={issues} />
     </div>
   );
 }
