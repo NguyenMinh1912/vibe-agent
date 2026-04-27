@@ -16,6 +16,7 @@ export {
   cancelAgentRun,
   getAgentHistory,
   isAgentRunning,
+  resumeAgentInTerminal,
   sendAgentMessage,
   subscribeAgent,
 } from "./agent";

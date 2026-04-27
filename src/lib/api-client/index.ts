@@ -29,6 +29,7 @@ export {
   deleteSessionRequest,
   getSessionRequest,
   listSessionsRequest,
+  resumeAgentInTerminalRequest,
   sendAgentMessageRequest,
   sendSessionInputRequest,
   startSessionRequest,
