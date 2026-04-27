@@ -2,36 +2,84 @@
 
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/features/auth";
 import { CommentForm } from "@/components/features/issues/comments/comment-form";
 import { CommentItem } from "@/components/features/issues/comments/comment-item";
 import { useComments } from "@/components/features/issues/comments/use-comments";
+import { CreatePrButton } from "@/components/features/issues/create-pr-button";
+import { GitDiffButton } from "@/components/features/issues/git-diff/git-diff-button";
 import {
-  dbPriorityToIcon,
-  dbStatusToIcon,
-  PRIORITY_LABEL_DB,
-  STATUS_LABEL_DB,
-} from "@/components/features/issues/issue-display";
+  InlinePriority,
+  InlineStatus,
+} from "@/components/features/issues/inline-issue-fields";
+import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
+import { PreviewButton } from "@/components/features/issues/preview-button";
 import { Button } from "@/components/ui/button";
-import { PriorityIcon, StatusIcon } from "@/components/ui";
+import {
+  ApiClientError,
+  getProjectRequest,
+  updateIssueRequest,
+} from "@/lib/api-client";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
-import type { InboxIssueDTO } from "@/lib/validations/issue-schema";
+import type {
+  InboxIssueDTO,
+  IssueDTO,
+  UpdateIssueInput,
+} from "@/lib/validations/issue-schema";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 type Props = {
   issue: InboxIssueDTO;
   onActivity?: (issueId: string, at: string, latest: CommentDTO) => void;
+  onIssueUpdate?: (updated: IssueDTO) => void;
 };
 
-export function InboxThread({ issue, onActivity }: Props) {
+export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
   const { user } = useAuth();
   const { comments, loading, error, busy, create, edit, remove } = useComments(
     issue.id,
   );
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [project, setProject] = useState<ProjectDTO | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const lastReportedRef = useRef<string | null>(null);
+
+  // PreviewButton requires the full project DTO; the inbox list only carries
+  // projectId/projectName, so fetch the project lazily when a thread opens.
+  // The parent keys this component by issue.id, so state resets on switch.
+  useEffect(() => {
+    let cancelled = false;
+    void getProjectRequest(issue.projectId)
+      .then((p) => {
+        if (!cancelled) setProject(p);
+      })
+      .catch(() => {
+        // Swallow — the preview button just won't render until we have it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [issue.projectId]);
+
+  const saveIssue = useCallback(
+    async (patch: UpdateIssueInput) => {
+      setSaveError(null);
+      try {
+        const updated = await updateIssueRequest(issue.id, patch);
+        onIssueUpdate?.(updated);
+        return true;
+      } catch (err) {
+        setSaveError(
+          err instanceof ApiClientError ? err.message : "Failed to save",
+        );
+        return false;
+      }
+    },
+    [issue.id, onIssueUpdate],
+  );
 
   const byId = useMemo(() => {
     const map = new Map<string, CommentDTO>();
@@ -64,32 +112,52 @@ export function InboxThread({ issue, onActivity }: Props) {
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="flex items-start justify-between gap-3 border-b border-border/60 px-5 py-3">
-        <div className="min-w-0 flex-1">
+      <header className="border-b border-border/60">
+        <div className="px-5 pt-3">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
             {issue.projectName}
           </p>
           <h2 className="truncate text-base font-semibold">{issue.title}</h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <StatusIcon status={dbStatusToIcon(issue.status)} />
-              {STATUS_LABEL_DB[issue.status]}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <PriorityIcon priority={dbPriorityToIcon(issue.priority)} />
-              {PRIORITY_LABEL_DB[issue.priority]}
-            </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1 px-3 py-2">
+          <InlineStatus
+            value={issue.status}
+            onSave={(status) => saveIssue({ status })}
+          />
+          <InlinePriority
+            value={issue.priority}
+            onSave={(priority) => saveIssue({ priority })}
+          />
+          <div className="ml-auto flex items-center gap-1">
+            {project ? (
+              <PreviewButton issueId={issue.id} project={project} />
+            ) : null}
+            <GitDiffButton issueId={issue.id} />
+            <CreatePrButton
+              issueId={issue.id}
+              defaultTitle={issue.title}
+              defaultBody={issue.description ?? ""}
+            />
+            <OpenInVSCodeButton issueId={issue.id} />
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link
+                href={`/projects/${issue.projectId}/issues/${issue.id}`}
+                className="gap-1"
+              >
+                Open issue
+                <ExternalLink className="size-3.5" />
+              </Link>
+            </Button>
           </div>
         </div>
-        <Button asChild variant="outline" size="sm" className="shrink-0">
-          <Link
-            href={`/projects/${issue.projectId}/issues/${issue.id}`}
-            className="gap-1"
+        {saveError ? (
+          <p
+            className="px-5 pb-2 text-xs text-destructive"
+            role="alert"
           >
-            Open issue
-            <ExternalLink className="size-3.5" />
-          </Link>
-        </Button>
+            {saveError}
+          </p>
+        ) : null}
       </header>
 
       <div

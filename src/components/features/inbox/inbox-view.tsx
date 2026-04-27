@@ -10,7 +10,10 @@ import {
   listInboxIssuesRequest,
 } from "@/lib/api-client";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
-import type { InboxIssueDTO } from "@/lib/validations/issue-schema";
+import type {
+  InboxIssueDTO,
+  IssueDTO,
+} from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
 import { InboxItem } from "./inbox-item";
@@ -84,6 +87,14 @@ export function InboxView({ initialIssues }: Props) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
+
+  // When the action bar updates an issue field (status/priority/etc.),
+  // patch the matching item so the sidebar reflects it without a refetch.
+  const handleIssueUpdate = useCallback((updated: IssueDTO) => {
+    setIssues((prev) =>
+      prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)),
+    );
+  }, []);
 
   // When the open thread receives a new comment, bump that issue to the
   // top of the list locally without waiting for a full refetch.
@@ -173,6 +184,7 @@ export function InboxView({ initialIssues }: Props) {
               key={selected.id}
               issue={selected}
               onActivity={handleActivity}
+              onIssueUpdate={handleIssueUpdate}
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
