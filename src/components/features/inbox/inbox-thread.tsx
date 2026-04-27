@@ -1,0 +1,159 @@
+"use client";
+
+import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { useAuth } from "@/components/features/auth";
+import { CommentForm } from "@/components/features/issues/comments/comment-form";
+import { CommentItem } from "@/components/features/issues/comments/comment-item";
+import { useComments } from "@/components/features/issues/comments/use-comments";
+import {
+  dbPriorityToIcon,
+  dbStatusToIcon,
+  PRIORITY_LABEL_DB,
+  STATUS_LABEL_DB,
+} from "@/components/features/issues/issue-display";
+import { Button } from "@/components/ui/button";
+import { PriorityIcon, StatusIcon } from "@/components/ui";
+import type { CommentDTO } from "@/lib/validations/comment-schema";
+import type { InboxIssueDTO } from "@/lib/validations/issue-schema";
+
+type Props = {
+  issue: InboxIssueDTO;
+  onActivity?: (issueId: string, at: string, latest: CommentDTO) => void;
+};
+
+export function InboxThread({ issue, onActivity }: Props) {
+  const { user } = useAuth();
+  const { comments, loading, error, busy, create, edit, remove } = useComments(
+    issue.id,
+  );
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const lastReportedRef = useRef<string | null>(null);
+
+  const byId = useMemo(() => {
+    const map = new Map<string, CommentDTO>();
+    for (const c of comments) map.set(c.id, c);
+    return map;
+  }, [comments]);
+
+  // Auto-scroll to the bottom when the comments list grows so the newest
+  // message is always in view, like a chat client.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [comments.length, issue.id]);
+
+  // Notify the parent when a newer comment arrives so the inbox list can
+  // resort and bump this issue to the top.
+  useEffect(() => {
+    if (comments.length === 0) return;
+    const latest = comments[comments.length - 1];
+    if (!latest) return;
+    const key = `${latest.id}:${latest.updatedAt}`;
+    if (lastReportedRef.current === key) return;
+    lastReportedRef.current = key;
+    onActivity?.(issue.id, latest.createdAt, latest);
+  }, [comments, issue.id, onActivity]);
+
+  if (!user) return null;
+  const isAdmin = user.role === "admin";
+
+  return (
+    <section className="flex h-full min-h-0 flex-col">
+      <header className="flex items-start justify-between gap-3 border-b border-border/60 px-5 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            {issue.projectName}
+          </p>
+          <h2 className="truncate text-base font-semibold">{issue.title}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <StatusIcon status={dbStatusToIcon(issue.status)} />
+              {STATUS_LABEL_DB[issue.status]}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <PriorityIcon priority={dbPriorityToIcon(issue.priority)} />
+              {PRIORITY_LABEL_DB[issue.priority]}
+            </span>
+          </div>
+        </div>
+        <Button asChild variant="outline" size="sm" className="shrink-0">
+          <Link
+            href={`/projects/${issue.projectId}/issues/${issue.id}`}
+            className="gap-1"
+          >
+            Open issue
+            <ExternalLink className="size-3.5" />
+          </Link>
+        </Button>
+      </header>
+
+      <div
+        ref={scrollerRef}
+        className="flex-1 min-h-0 overflow-y-auto px-5 py-4"
+      >
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading messages…</p>
+        ) : comments.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
+            <p className="text-sm font-medium">No messages yet</p>
+            <p className="text-xs text-muted-foreground">
+              Start the conversation below.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-5">
+            {comments.map((comment) => (
+              <li key={comment.id}>
+                <CommentItem
+                  comment={comment}
+                  parent={
+                    comment.parentId ? byId.get(comment.parentId) : undefined
+                  }
+                  currentUserId={user.id}
+                  isAdmin={isAdmin}
+                  replying={replyingTo === comment.id}
+                  busy={busy}
+                  onStartReply={() => setReplyingTo(comment.id)}
+                  onCancelReply={() => setReplyingTo(null)}
+                  onSubmitReply={async (content) => {
+                    const created = await create({
+                      content,
+                      parentId: comment.id,
+                    });
+                    if (created) setReplyingTo(null);
+                    return Boolean(created);
+                  }}
+                  onEdit={(content) => edit(comment.id, { content })}
+                  onDelete={() => remove(comment.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="border-t border-border/60 bg-background px-5 py-3">
+        <CommentForm
+          rows={2}
+          busy={busy}
+          placeholder="Send a message… mention an agent with @name"
+          submitLabel="Send"
+          onSubmit={async (content) => {
+            const created = await create({ content });
+            return Boolean(created);
+          }}
+        />
+        {error ? (
+          <p className="mt-2 text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}

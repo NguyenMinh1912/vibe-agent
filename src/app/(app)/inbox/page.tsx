@@ -1,10 +1,7 @@
-export default function InboxPage() {
-  return (
-    <div className="p-6">
-      <h1 className="text-lg font-semibold tracking-tight">Inbox</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Issues assigned to you will appear here.
-      </p>
-    </div>
-  );
+import { InboxView } from "@/components/features/inbox";
+import { listInbox } from "@/server/issues";
+
+export default async function InboxPage() {
+  const items = await listInbox({ limit: 50 });
+  return <InboxView initialIssues={items} />;
 }
