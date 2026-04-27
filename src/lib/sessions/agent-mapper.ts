@@ -196,6 +196,129 @@ function mapAgentEventRaw(raw: unknown, seq: number): RawItem[] {
   return [];
 }
 
+export type AgentTokenUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheCreationInputTokens: number;
+  cacheReadInputTokens: number;
+  // Total prompt processed for the latest assistant turn — what the model
+  // sees as "context" right now. cache_read tokens count: they're still in
+  // context even though the prompt cache covered them.
+  contextTokens: number;
+};
+
+export type AgentTodoItem = {
+  content: string;
+  activeForm?: string;
+  status: string;
+};
+
+export type AgentSummary = {
+  model?: string;
+  tokens: AgentTokenUsage | null;
+  todos: AgentTodoItem[] | null;
+};
+
+// Source: https://platform.claude.com/docs/en/about-claude/models/overview
+const MODEL_CONTEXT_WINDOWS: Record<string, number> = {
+  "claude-opus-4-7": 1_000_000,
+  "claude-opus-4-6": 1_000_000,
+  "claude-opus-4-5": 200_000,
+  "claude-opus-4-1": 200_000,
+  "claude-opus-4-0": 200_000,
+  "claude-sonnet-4-6": 1_000_000,
+  "claude-sonnet-4-5": 200_000,
+  "claude-sonnet-4-0": 200_000,
+  "claude-haiku-4-5": 200_000,
+};
+
+export function getModelContextWindow(model?: string): number {
+  if (!model) return 200_000;
+  if (MODEL_CONTEXT_WINDOWS[model]) return MODEL_CONTEXT_WINDOWS[model];
+  // Stream-json may emit dated suffixes like "claude-opus-4-7-20251231".
+  for (const key of Object.keys(MODEL_CONTEXT_WINDOWS)) {
+    if (model.startsWith(key)) return MODEL_CONTEXT_WINDOWS[key];
+  }
+  return 200_000;
+}
+
+function numberOr(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+function extractTodos(input: unknown): AgentTodoItem[] | null {
+  if (!input || typeof input !== "object") return null;
+  const todosRaw = (input as { todos?: unknown }).todos;
+  if (!Array.isArray(todosRaw)) return null;
+  const out: AgentTodoItem[] = [];
+  for (const raw of todosRaw) {
+    if (!raw || typeof raw !== "object") continue;
+    const t = raw as Record<string, unknown>;
+    const content = typeof t.content === "string" ? t.content : "";
+    const activeForm = typeof t.activeForm === "string" ? t.activeForm : undefined;
+    if (!content && !activeForm) continue;
+    out.push({
+      content,
+      activeForm,
+      status: typeof t.status === "string" ? t.status : "pending",
+    });
+  }
+  return out;
+}
+
+/**
+ * Walk raw stream-json events and pull out a live snapshot: latest model,
+ * latest assistant token usage, and latest TodoWrite todo list. Used by the
+ * agent panel header to surface context-window pressure and task progress.
+ */
+export function computeAgentSummary(
+  events: Array<{ seq: number; event: unknown }>,
+): AgentSummary {
+  let model: string | undefined;
+  let tokens: AgentTokenUsage | null = null;
+  let todos: AgentTodoItem[] | null = null;
+
+  for (const { event } of events) {
+    if (!event || typeof event !== "object") continue;
+    const ev = event as { type?: string } & Record<string, unknown>;
+
+    if (ev.type === "system" && typeof ev.model === "string") {
+      model = ev.model;
+      continue;
+    }
+
+    if (ev.type !== "assistant") continue;
+    const msg = ev.message as
+      | { content?: unknown; usage?: Record<string, unknown> }
+      | undefined;
+
+    if (msg?.usage) {
+      const u = msg.usage;
+      const input = numberOr(u.input_tokens, 0);
+      const output = numberOr(u.output_tokens, 0);
+      const cacheCreate = numberOr(u.cache_creation_input_tokens, 0);
+      const cacheRead = numberOr(u.cache_read_input_tokens, 0);
+      tokens = {
+        inputTokens: input,
+        outputTokens: output,
+        cacheCreationInputTokens: cacheCreate,
+        cacheReadInputTokens: cacheRead,
+        contextTokens: input + cacheCreate + cacheRead,
+      };
+    }
+
+    const blocks = flattenContent(msg?.content);
+    for (const b of blocks) {
+      if (b.type !== "tool_use") continue;
+      if (b.name !== "TodoWrite") continue;
+      const next = extractTodos((b as { input?: unknown }).input);
+      if (next) todos = next;
+    }
+  }
+
+  return { model, tokens, todos };
+}
+
 export function mapAgentEvents(
   events: Array<{ seq: number; event: unknown }>,
 ): TranscriptItem[] {
