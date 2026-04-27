@@ -5,6 +5,8 @@ import {
   Bot,
   ChevronDown,
   CircleDot,
+  Cpu,
+  ListTodo,
   Loader2,
   Send,
   Sparkles,
@@ -23,8 +25,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
-import type { TranscriptItem } from "@/lib/sessions/agent-mapper";
+import { cn } from "@/lib/utils";
+import {
+  getModelContextWindow,
+  type AgentTodoItem,
+  type AgentTokenUsage,
+  type TranscriptItem,
+} from "@/lib/sessions/agent-mapper";
 import type {
   AgentMode,
   AgentModel,
@@ -57,9 +70,8 @@ export function AgentPanel({
   onResumeInTerminal,
   onSessionUpdate,
 }: Props) {
-  const { transcript, runStatus, error, busy, send, cancel } = useAgent(
-    session.id,
-  );
+  const { transcript, summary, runStatus, error, busy, send, cancel } =
+    useAgent(session.id);
   const [model, setModel] = useState<AgentModel>(
     session.agentModel ?? "claude-sonnet-4-6",
   );
@@ -126,10 +138,15 @@ export function AgentPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
         <ModelPicker value={model} onChange={setModel} disabled={isRunning} />
         <ModePicker value={mode} onChange={setMode} disabled={isRunning} />
         <div className="ml-auto flex items-center gap-2">
+          <ContextUsageBadge
+            tokens={summary.tokens}
+            model={summary.model ?? session.agentModel ?? model}
+          />
+          <TodosBadge todos={summary.todos} />
           <Button
             type="button"
             variant="outline"
@@ -306,6 +323,140 @@ function RunStatusBadge({ status }: { status: string }) {
       )}
       {status}
     </Badge>
+  );
+}
+
+function formatTokens(n: number): string {
+  if (n >= 1_000_000) {
+    const v = n / 1_000_000;
+    return `${v >= 10 ? Math.round(v) : v.toFixed(1)}M`;
+  }
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return `${n}`;
+}
+
+function formatBudget(n: number): string {
+  if (n >= 1_000_000) {
+    const v = n / 1_000_000;
+    return `${v >= 10 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)}M`;
+  }
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return `${n}`;
+}
+
+function ContextUsageBadge({
+  tokens,
+  model,
+}: {
+  tokens: AgentTokenUsage | null;
+  model?: string;
+}) {
+  if (!tokens) return null;
+  const budget = getModelContextWindow(model);
+  const ratio = Math.min(1, tokens.contextTokens / budget);
+  const pct = Math.round(ratio * 100);
+  const variant: React.ComponentProps<typeof Badge>["variant"] =
+    ratio >= 0.9 ? "destructive" : ratio >= 0.7 ? "warning" : "muted";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge
+          variant={variant}
+          className="h-7 cursor-default gap-1.5 px-2 font-mono text-[11px]"
+        >
+          <Cpu className="size-3" />
+          <span>
+            {formatTokens(tokens.contextTokens)}/{formatBudget(budget)}
+          </span>
+          <span className="opacity-70">({pct}%)</span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="font-mono text-[11px]">
+        <div className="space-y-0.5">
+          <div>Context window: {formatBudget(budget)} tokens</div>
+          <div className="opacity-80">
+            Input: {tokens.inputTokens.toLocaleString()}
+          </div>
+          <div className="opacity-80">
+            Cache read: {tokens.cacheReadInputTokens.toLocaleString()}
+          </div>
+          <div className="opacity-80">
+            Cache write: {tokens.cacheCreationInputTokens.toLocaleString()}
+          </div>
+          <div className="opacity-80">
+            Output: {tokens.outputTokens.toLocaleString()}
+          </div>
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function TodosBadge({ todos }: { todos: AgentTodoItem[] | null }) {
+  if (!todos || todos.length === 0) return null;
+  const total = todos.length;
+  const done = todos.filter((t) => t.status === "completed").length;
+  const inProgress = todos.find((t) => t.status === "in_progress");
+  const allDone = done === total;
+  const variant: React.ComponentProps<typeof Badge>["variant"] = allDone
+    ? "success"
+    : "info";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+          title={
+            inProgress
+              ? `In progress: ${inProgress.activeForm || inProgress.content}`
+              : `${done}/${total} todos done`
+          }
+        >
+          <Badge variant={variant} className="h-7 gap-1.5 px-2 text-[11px]">
+            <ListTodo className="size-3" />
+            <span>
+              {done}/{total} todos
+            </span>
+            <ChevronDown className="size-3 opacity-60" />
+          </Badge>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-w-[420px] p-2">
+        <DropdownMenuLabel className="px-1 pb-1.5">
+          Tasks ({done}/{total} done)
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <ul className="mt-1.5 space-y-1 px-1">
+          {todos.map((t, i) => {
+            const text =
+              t.status === "in_progress" && t.activeForm
+                ? t.activeForm
+                : t.content || t.activeForm || "(unnamed)";
+            return (
+              <li
+                key={i}
+                className={cn(
+                  "flex items-start gap-2 text-xs leading-snug",
+                  t.status === "completed" &&
+                    "text-muted-foreground line-through",
+                  t.status === "in_progress" && "font-medium text-foreground",
+                )}
+              >
+                <span className="mt-0.5 w-3 shrink-0 text-center">
+                  {t.status === "completed"
+                    ? "☑"
+                    : t.status === "in_progress"
+                      ? "▸"
+                      : "☐"}
+                </span>
+                <span className="flex-1 break-words">{text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

@@ -7,7 +7,12 @@ import {
   cancelAgentRunRequest,
   sendAgentMessageRequest,
 } from "@/lib/api-client";
-import { mapAgentEvents, type TranscriptItem } from "@/lib/sessions/agent-mapper";
+import {
+  computeAgentSummary,
+  mapAgentEvents,
+  type AgentSummary,
+  type TranscriptItem,
+} from "@/lib/sessions/agent-mapper";
 import type {
   AgentEventDTO,
   AgentMode,
@@ -18,14 +23,18 @@ import type {
 type State = {
   events: AgentEventDTO[];
   transcript: TranscriptItem[];
+  summary: AgentSummary;
   runStatus: AgentRunStatus;
   error: string | null;
   connected: boolean;
 };
 
+const emptySummary: AgentSummary = { tokens: null, todos: null };
+
 const initial: State = {
   events: [],
   transcript: [],
+  summary: emptySummary,
   runStatus: "idle",
   error: null,
   connected: false,
@@ -74,12 +83,14 @@ export function useAgent(sessionId: string) {
       }
       eventsRef.current = [...eventsRef.current, parsed];
       const transcript = mapAgentEvents(eventsRef.current);
+      const summary = computeAgentSummary(eventsRef.current);
       // If we just received a user/assistant/result event, the run is at
       // least "running" until close. Only the close event flips it back.
       setState((s) => ({
         ...s,
         events: eventsRef.current,
         transcript,
+        summary,
       }));
     };
 
@@ -129,6 +140,7 @@ export function useAgent(sessionId: string) {
 
   return {
     transcript: state.transcript,
+    summary: state.summary,
     runStatus: state.runStatus,
     error: state.error,
     connected: state.connected,
