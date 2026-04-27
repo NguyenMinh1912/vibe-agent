@@ -6,6 +6,7 @@ export const IssueStatusSchema = z.enum([
   "backlog",
   "todo",
   "in_progress",
+  "in_review",
   "done",
   "cancelled",
 ]);
