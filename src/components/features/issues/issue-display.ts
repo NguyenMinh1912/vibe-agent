@@ -21,6 +21,7 @@ export const STATUS_LABEL_DB: Record<IssueStatus, string> = {
   backlog: "Backlog",
   todo: "Todo",
   in_progress: "In Progress",
+  in_review: "In Review",
   done: "Done",
   cancelled: "Cancelled",
 };
@@ -37,6 +38,7 @@ export const STATUS_OPTIONS: IssueStatus[] = [
   "backlog",
   "todo",
   "in_progress",
+  "in_review",
   "done",
   "cancelled",
 ];

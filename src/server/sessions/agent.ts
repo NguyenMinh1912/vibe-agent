@@ -10,6 +10,10 @@ import type {
   SendAgentMessageInput,
 } from "@/lib/validations/session-schema";
 import { createAgentIssueComment } from "@/server/comments";
+import {
+  findIssueById,
+  updateIssue as updateIssueRow,
+} from "@/server/issues/issue.repository";
 
 import {
   insertAgentEvent,
@@ -276,6 +280,16 @@ export async function sendAgentMessage(
             sessionId,
             commentBody,
           );
+          // A successful run that produced a comment is the "ready for
+          // review" signal — bump in_progress issues to in_review. We
+          // re-read the issue here so a concurrent user edit (e.g.
+          // someone manually moved it to "done") wins over the bump.
+          if (status === "succeeded") {
+            const issue = await findIssueById(row.issueId);
+            if (issue && issue.status === "in_progress") {
+              await updateIssueRow(row.issueId, { status: "in_review" });
+            }
+          }
         } catch (err) {
           // Don't fail the run if commenting fails.
           console.error("Failed to post agent-finish comment", err);

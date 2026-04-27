@@ -13,7 +13,10 @@ import type {
   SessionKind,
 } from "@/lib/validations/session-schema";
 import { getAgentById } from "@/server/agents/agent.service";
-import { findIssueById } from "@/server/issues/issue.repository";
+import {
+  findIssueById,
+  updateIssue as updateIssueRow,
+} from "@/server/issues/issue.repository";
 import { findProjectById } from "@/server/projects/project.repository";
 
 import { persistAndBroadcast, sendAgentMessage } from "./agent";
@@ -151,6 +154,12 @@ export async function startSession(
         model: agent.model,
         mode: executionModeToAgentMode(agent.executionMode),
       });
+      // Picking an agent and dispatching the first run flips a fresh
+      // backlog issue into "in_progress". Other statuses are user-driven,
+      // so we leave them alone.
+      if (issue.status === "backlog") {
+        await updateIssueRow(issue.id, { status: "in_progress" });
+      }
       const reread = await findSessionById(created.id);
       if (reread) return toSessionDTO(reread);
     } catch (err) {
