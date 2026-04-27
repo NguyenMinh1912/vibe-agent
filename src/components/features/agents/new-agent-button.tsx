@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { CreateAgentDialog } from "./create-agent-dialog";
+import { AgentFormDialog } from "./agent-form-dialog";
 
 type Props = {
   variant?: "default" | "secondary" | "outline" | "ghost";
@@ -30,7 +30,9 @@ export function NewAgentButton({
         <Plus className="size-4" />
         {label}
       </Button>
-      <CreateAgentDialog open={open} onOpenChange={setOpen} />
+      {open ? (
+        <AgentFormDialog open onOpenChange={setOpen} />
+      ) : null}
     </>
   );
 }

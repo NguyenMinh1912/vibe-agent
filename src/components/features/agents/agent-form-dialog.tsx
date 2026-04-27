@@ -15,10 +15,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiClientError, createAgentRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  createAgentRequest,
+  updateAgentRequest,
+} from "@/lib/api-client";
 import {
   CreateAgentSchema,
+  UpdateAgentSchema,
+  type AgentDTO,
   type AgentExecutionMode,
+  type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
 import type { AgentModel } from "@/lib/validations/session-schema";
 import { cn } from "@/lib/utils";
@@ -33,6 +40,8 @@ import {
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** When provided, the dialog edits this agent. Otherwise, it creates a new one. */
+  agent?: AgentDTO;
 };
 
 const selectClass = cn(
@@ -41,28 +50,25 @@ const selectClass = cn(
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
 
-export function CreateAgentDialog({ open, onOpenChange }: Props) {
+export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [model, setModel] = useState<AgentModel>("claude-sonnet-4-6");
-  const [executionMode, setExecutionMode] =
-    useState<AgentExecutionMode>("execute");
-  const [promptTemplate, setPromptTemplate] = useState("");
+  const isEdit = Boolean(agent);
+
+  const [name, setName] = useState(agent?.name ?? "");
+  const [model, setModel] = useState<AgentModel>(
+    agent?.model ?? "claude-sonnet-4-6",
+  );
+  const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
+    agent?.executionMode ?? "execute",
+  );
+  const [promptTemplate, setPromptTemplate] = useState(
+    agent?.promptTemplate ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  function reset() {
-    setName("");
-    setModel("claude-sonnet-4-6");
-    setExecutionMode("execute");
-    setPromptTemplate("");
-    setError(null);
-    setSubmitting(false);
-  }
-
   function handleOpenChange(next: boolean) {
     if (submitting) return;
-    if (!next) reset();
     onOpenChange(next);
   }
 
@@ -70,22 +76,44 @@ export function CreateAgentDialog({ open, onOpenChange }: Props) {
     e.preventDefault();
     setError(null);
 
-    const parsed = CreateAgentSchema.safeParse({
-      name,
-      model,
-      executionMode,
-      promptTemplate,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Invalid input");
-      return;
-    }
-
     setSubmitting(true);
     try {
-      await createAgentRequest(parsed.data);
+      if (isEdit && agent) {
+        const patch: UpdateAgentInput = {};
+        if (name !== agent.name) patch.name = name;
+        if (model !== agent.model) patch.model = model;
+        if (executionMode !== agent.executionMode)
+          patch.executionMode = executionMode;
+        if (promptTemplate !== agent.promptTemplate)
+          patch.promptTemplate = promptTemplate;
+
+        if (Object.keys(patch).length === 0) {
+          onOpenChange(false);
+          return;
+        }
+
+        const parsed = UpdateAgentSchema.safeParse(patch);
+        if (!parsed.success) {
+          setError(parsed.error.issues[0]?.message ?? "Invalid input");
+          setSubmitting(false);
+          return;
+        }
+        await updateAgentRequest(agent.id, parsed.data);
+      } else {
+        const parsed = CreateAgentSchema.safeParse({
+          name,
+          model,
+          executionMode,
+          promptTemplate,
+        });
+        if (!parsed.success) {
+          setError(parsed.error.issues[0]?.message ?? "Invalid input");
+          setSubmitting(false);
+          return;
+        }
+        await createAgentRequest(parsed.data);
+      }
       onOpenChange(false);
-      reset();
       router.refresh();
     } catch (err) {
       setError(
@@ -99,10 +127,11 @@ export function CreateAgentDialog({ open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New agent</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit agent" : "New agent"}</DialogTitle>
           <DialogDescription>
-            Define a reusable agent with a model, execution mode, and prompt
-            template.
+            {isEdit
+              ? "Update the agent's name, model, execution mode, or prompt template."
+              : "Define a reusable agent with a model, execution mode, and prompt template."}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -186,7 +215,13 @@ export function CreateAgentDialog({ open, onOpenChange }: Props) {
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Creating…" : "Create agent"}
+              {submitting
+                ? isEdit
+                  ? "Saving…"
+                  : "Creating…"
+                : isEdit
+                  ? "Save changes"
+                  : "Create agent"}
             </Button>
           </DialogFooter>
         </form>
