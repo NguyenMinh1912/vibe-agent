@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ApiClientError, createIssueRequest } from "@/lib/api-client";
 import {
   CreateIssueSchema,
@@ -47,7 +47,7 @@ export function CreateIssueDialog({ projectId, open, onOpenChange }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState<string | null>(null);
   const [status, setStatus] = useState<IssueStatus>("backlog");
   const [priority, setPriority] = useState<IssuePriority>("no_priority");
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function CreateIssueDialog({ projectId, open, onOpenChange }: Props) {
 
   function reset() {
     setTitle("");
-    setDescription("");
+    setDescription(null);
     setStatus("backlog");
     setPriority("no_priority");
     setError(null);
@@ -75,7 +75,7 @@ export function CreateIssueDialog({ projectId, open, onOpenChange }: Props) {
     const parsed = CreateIssueSchema.safeParse({
       projectId,
       title,
-      description: description.trim() ? description : undefined,
+      description: description ?? undefined,
       status,
       priority,
     });
@@ -125,14 +125,16 @@ export function CreateIssueDialog({ projectId, open, onOpenChange }: Props) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="issue-description">Description</Label>
-            <Textarea
+            <div
               id="issue-description"
-              placeholder="Add more context (optional)"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={5000}
-              rows={4}
-            />
+              className="min-h-[7rem] rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
+            >
+              <RichTextEditor
+                value={description}
+                placeholder="Add more context… Press / for commands"
+                onChange={setDescription}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">

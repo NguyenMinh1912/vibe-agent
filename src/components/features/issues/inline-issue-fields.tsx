@@ -13,7 +13,7 @@ import {
   StatusIcon,
 } from "@/components/ui";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ApiClientError, updateIssueRequest } from "@/lib/api-client";
 import {
   type IssueDTO,
@@ -138,27 +138,22 @@ export function InlineTitle({ value, onSave, className }: InlineTitleProps) {
 type InlineDescriptionProps = {
   value: string | null;
   onSave: (next: string | null) => Promise<boolean> | void;
-  rows?: number;
 };
 
-export function InlineDescription({
-  value,
-  onSave,
-  rows = 4,
-}: InlineDescriptionProps) {
+export function InlineDescription({ value, onSave }: InlineDescriptionProps) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value ?? "");
+  const [draft, setDraft] = useState<string | null>(value);
   const [saving, setSaving] = useState(false);
 
   function start() {
-    setDraft(value ?? "");
+    setDraft(value);
     setEditing(true);
   }
 
   async function commit() {
-    const trimmed = draft.trim();
-    const next = trimmed === "" ? null : trimmed;
-    if (next === (value ?? null) || (next === null && !value)) {
+    if (saving) return;
+    const next = draft;
+    if ((next ?? null) === (value ?? null)) {
       setEditing(false);
       return;
     }
@@ -166,36 +161,39 @@ export function InlineDescription({
     const ok = await onSave(next);
     setSaving(false);
     setEditing(false);
-    if (!ok) setDraft(value ?? "");
+    if (!ok) setDraft(value);
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setDraft(value ?? "");
+  const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDraft(value);
       setEditing(false);
-    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      void commit();
+      return true;
     }
-  }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void commit();
+      return true;
+    }
+    return false;
+  };
 
   if (editing) {
     return (
       <div className="space-y-1">
-        <Textarea
-          autoFocus
-          value={draft}
-          disabled={saving}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={onKeyDown}
-          rows={rows}
-          maxLength={5000}
-          placeholder="Add a description"
-        />
+        <div className="rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+          <RichTextEditor
+            value={draft}
+            autoFocus
+            placeholder="Add a description…  Press / for commands"
+            onChange={(html) => setDraft(html)}
+            onBlur={commit}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
         <p className="text-xs text-muted-foreground">
-          ⌘/Ctrl+Enter to save · Esc to cancel
+          ⌘/Ctrl+Enter to save · Esc to cancel · / for blocks
         </p>
       </div>
     );
@@ -208,7 +206,7 @@ export function InlineDescription({
       className="block w-full rounded-sm p-2 -mx-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {value ? (
-        <p className="whitespace-pre-wrap text-sm leading-relaxed">{value}</p>
+        <RichTextEditor value={value} editable={false} hideBubbleMenu />
       ) : (
         <p className="text-sm text-muted-foreground">Add a description…</p>
       )}

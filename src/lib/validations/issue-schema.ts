@@ -20,10 +20,14 @@ export const IssuePrioritySchema = z.enum([
 ]);
 export type IssuePriority = z.infer<typeof IssuePrioritySchema>;
 
+// Description is stored as HTML produced by the rich-text editor.
+// Cap is generous to leave room for markup overhead.
+const DESCRIPTION_MAX = 50_000;
+
 export const CreateIssueSchema = z.object({
   projectId: z.string().uuid(),
   title: z.string().trim().min(1, { message: "Title is required" }).max(200),
-  description: z.string().trim().max(5000).optional(),
+  description: z.string().trim().max(DESCRIPTION_MAX).optional(),
   status: IssueStatusSchema.optional(),
   priority: IssuePrioritySchema.optional(),
 });
@@ -32,7 +36,7 @@ export type CreateIssueInput = z.infer<typeof CreateIssueSchema>;
 export const UpdateIssueSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    description: z.string().trim().max(5000).nullable().optional(),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable().optional(),
     status: IssueStatusSchema.optional(),
     priority: IssuePrioritySchema.optional(),
   })

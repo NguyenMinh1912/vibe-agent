@@ -127,7 +127,6 @@ export function IssueDetailView({ issue: initial }: Props) {
         <InlineDescription
           value={issue.description}
           onSave={(description) => save({ description })}
-          rows={6}
         />
       </section>
 
