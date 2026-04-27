@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/components/features/auth";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
 
+import { CommentAgentDrawer } from "./comment-agent-drawer";
 import { CommentForm } from "./comment-form";
 import { CommentItem } from "./comment-item";
 import { useComments } from "./use-comments";
@@ -18,6 +19,7 @@ export function CommentsSection({ issueId }: Props) {
   const { comments, loading, error, busy, create, edit, remove } =
     useComments(issueId);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [openSessionId, setOpenSessionId] = useState<string | null>(null);
 
   const byId = useMemo(() => {
     const map = new Map<string, CommentDTO>();
@@ -72,6 +74,7 @@ export function CommentsSection({ issueId }: Props) {
                 }}
                 onEdit={(content) => edit(comment.id, { content })}
                 onDelete={() => remove(comment.id)}
+                onOpenSession={setOpenSessionId}
               />
             </li>
           ))}
@@ -92,6 +95,11 @@ export function CommentsSection({ issueId }: Props) {
           {error}
         </p>
       ) : null}
+
+      <CommentAgentDrawer
+        sessionId={openSessionId}
+        onClose={() => setOpenSessionId(null)}
+      />
     </section>
   );
 }
