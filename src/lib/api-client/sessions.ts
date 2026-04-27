@@ -66,3 +66,9 @@ export function cancelAgentRunRequest(id: string): Promise<void> {
     method: "POST",
   });
 }
+
+export function resumeAgentInTerminalRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/sessions/${id}/agent/resume-terminal`, {
+    method: "POST",
+  });
+}

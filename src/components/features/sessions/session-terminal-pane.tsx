@@ -21,7 +21,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { sendSessionInputRequest } from "@/lib/api-client";
+import { resumeAgentInTerminalRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { AgentPanel } from "./agent-panel";
@@ -56,11 +56,11 @@ export function SessionTerminalPane({
   async function handleResumeInTerminal() {
     if (!session.agentClaudeSessionId || !session.tmuxSessionName) return;
     setTab("terminal");
-    // Drop into the headless session inside the existing shell. Carriage
-    // return at the end submits the line just as if the user had typed it.
-    const cmd = `claude --resume ${session.agentClaudeSessionId}\r`;
+    // Server builds the resume command so it can prefix CLAUDE_CONFIG_DIR
+    // for custom-provider agents — without it the resumed CLI loses the
+    // provider's config dir and falls back to the default account.
     try {
-      await sendSessionInputRequest(session.id, cmd);
+      await resumeAgentInTerminalRequest(session.id);
     } catch {
       // surface nothing — the user can re-click or type manually.
     }

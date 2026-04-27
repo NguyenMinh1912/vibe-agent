@@ -25,6 +25,7 @@ import {
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import { findSessionById, updateSession } from "./session.repository";
+import { tmuxSendKeysLiteral } from "./tmux";
 
 // Wrapper that updates the session row and pushes a `session.updated`
 // event to any issue-scoped subscribers, so the sessions list can show
@@ -167,6 +168,39 @@ export async function cancelAgentRun(sessionId: string): Promise<void> {
       resolve();
     }, 3000);
   });
+}
+
+// Drop the user into `claude --resume <id>` inside the session's tmux pane.
+// Mirrors the env that `sendAgentMessage` uses for the headless run, so a
+// custom-provider agent keeps its CLAUDE_CONFIG_DIR when the user takes the
+// session interactive — without it the resumed CLI would fall back to the
+// default config and lose the provider's auth.
+export async function resumeAgentInTerminal(sessionId: string): Promise<void> {
+  const row = await findSessionById(sessionId);
+  if (!row) throw ApiError.notFound("Session not found");
+  if (!row.tmuxSessionName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+  if (!row.agentClaudeSessionId) {
+    throw ApiError.unprocessable("Session has no headless run to resume");
+  }
+
+  const agent = row.agentId
+    ? await findAgentWithProviderById(row.agentId)
+    : null;
+  const configDir = agent?.provider?.claudeConfigDir ?? null;
+
+  const prefix = configDir
+    ? `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} `
+    : "";
+  const cmd = `${prefix}${CLAUDE_BIN} --resume ${row.agentClaudeSessionId}\r`;
+  await tmuxSendKeysLiteral(row.tmuxSessionName, cmd);
+}
+
+// POSIX single-quote escape: wrap in single quotes and replace any embedded
+// single quote with the standard '\'' sequence. Safe for arbitrary paths.
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 export async function sendAgentMessage(
