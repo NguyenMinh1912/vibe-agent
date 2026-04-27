@@ -119,6 +119,30 @@ export async function createAgentIssueComment(
   return dto;
 }
 
+const PROCESSING_ACK = "Got it — processing your message…";
+
+// Posts a quick agent acknowledgment so the user sees immediate feedback
+// that their reply/mention was received before the agent run produces
+// any real output. Failures are swallowed: the dispatch already happened.
+export async function postAgentProcessingAck(
+  issueId: string,
+  parentCommentId: string,
+  agentId: string | null,
+  sessionId: string | null,
+): Promise<void> {
+  try {
+    await createAgentIssueComment(
+      issueId,
+      agentId,
+      sessionId,
+      PROCESSING_ACK,
+      parentCommentId,
+    );
+  } catch (err) {
+    console.error("Failed to post agent processing ack", err);
+  }
+}
+
 export async function updateComment(
   id: string,
   userId: string,
