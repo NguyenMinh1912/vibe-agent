@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Filter, Plus, SlidersHorizontal } from "lucide-react";
+import { Filter, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -35,10 +35,6 @@ export function AppHeader() {
         </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Display options">
           <SlidersHorizontal />
-        </Button>
-        <Button size="sm" className="ml-1">
-          <Plus />
-          New issue
         </Button>
       </div>
     </header>
