@@ -1,10 +1,11 @@
 "use client";
 
-import { Inbox as InboxIcon, RefreshCw } from "lucide-react";
+import { Inbox as InboxIcon, Plus, RefreshCw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CreateIssueDialog } from "@/components/features/issues/create-issue-dialog";
 import {
   ApiClientError,
   listInboxIssuesRequest,
@@ -14,6 +15,7 @@ import type {
   InboxIssueDTO,
   IssueDTO,
 } from "@/lib/validations/issue-schema";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { cn } from "@/lib/utils";
 
 import { InboxItem } from "./inbox-item";
@@ -21,6 +23,7 @@ import { InboxThread } from "./inbox-thread";
 
 type Props = {
   initialIssues: InboxIssueDTO[];
+  projects: ProjectDTO[];
 };
 
 function sortByActivity(items: InboxIssueDTO[]): InboxIssueDTO[] {
@@ -31,7 +34,7 @@ function sortByActivity(items: InboxIssueDTO[]): InboxIssueDTO[] {
   );
 }
 
-export function InboxView({ initialIssues }: Props) {
+export function InboxView({ initialIssues, projects }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -40,6 +43,11 @@ export function InboxView({ initialIssues }: Props) {
   );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // When localStorage hasn't recorded a previous project pick yet, fall
+  // back to the project of the most recent issue in the inbox.
+  const fallbackProjectId = issues[0]?.projectId ?? null;
 
   const queryIssueId = searchParams.get("issue");
   const selectedId = useMemo(() => {
@@ -96,6 +104,30 @@ export function InboxView({ initialIssues }: Props) {
     );
   }, []);
 
+  // When the create dialog produces a new issue, prepend it to the local
+  // list so it shows up immediately without waiting for a server refetch.
+  const handleCreated = useCallback(
+    (issue: IssueDTO) => {
+      const projectName =
+        projects.find((p) => p.id === issue.projectId)?.name ?? "";
+      const newItem: InboxIssueDTO = {
+        ...issue,
+        projectName,
+        lastActivityAt: issue.updatedAt,
+        lastCommentAt: null,
+        lastCommentPreview: null,
+        lastCommentAuthor: null,
+        lastCommentActorType: null,
+        commentCount: 0,
+      };
+      setIssues((prev) => [
+        newItem,
+        ...prev.filter((i) => i.id !== issue.id),
+      ]);
+    },
+    [projects],
+  );
+
   // When the open thread receives a new comment, bump that issue to the
   // top of the list locally without waiting for a full refetch.
   const handleActivity = useCallback(
@@ -133,20 +165,40 @@ export function InboxView({ initialIssues }: Props) {
             Active issues, sorted by latest activity.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => void refresh()}
-          disabled={refreshing}
-          className="gap-1"
-        >
-          <RefreshCw
-            className={cn("size-3.5", refreshing && "animate-spin")}
-          />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void refresh()}
+            disabled={refreshing}
+            className="gap-1"
+          >
+            <RefreshCw
+              className={cn("size-3.5", refreshing && "animate-spin")}
+            />
+            Refresh
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setCreateOpen(true)}
+            disabled={projects.length === 0}
+            className="gap-1"
+          >
+            <Plus className="size-3.5" />
+            New issue
+          </Button>
+        </div>
       </header>
+
+      <CreateIssueDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        projects={projects}
+        defaultProjectId={fallbackProjectId}
+        onCreated={handleCreated}
+      />
 
       {error ? (
         <p className="border-b border-destructive/40 bg-destructive/10 px-6 py-2 text-xs text-destructive">
