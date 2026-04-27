@@ -7,6 +7,7 @@ import type {
   CreateSessionInput,
   SessionDTO,
   SessionKind,
+  SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
 import { getAgentById } from "@/server/agents/agent.service";
 import {
@@ -24,6 +25,7 @@ import {
   findPreviewSessionByIssue,
   findSessionById,
   insertSession,
+  listAllSessions as listAllRows,
   listSessionsByIssue as listRows,
   updateSession,
 } from "./session.repository";
@@ -53,6 +55,16 @@ export async function listSessionsByIssue(
 ): Promise<SessionDTO[]> {
   const rows = await listRows(issueId);
   return rows.map(toSessionDTO);
+}
+
+export async function listAllSessions(): Promise<SessionWithIssueDTO[]> {
+  const rows = await listAllRows();
+  return rows.map(({ session, issueTitle, issueStatus, issueProjectId }) => ({
+    ...toSessionDTO(session),
+    issueTitle,
+    issueStatus,
+    issueProjectId,
+  }));
 }
 
 export async function getSessionById(id: string): Promise<SessionDTO> {

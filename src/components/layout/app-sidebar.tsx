@@ -8,6 +8,7 @@ import {
   Inbox,
   Search,
   Star,
+  Terminal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -27,6 +28,7 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
+  { href: "/sessions", label: "Sessions", icon: Terminal },
   { href: "/agents", label: "Agents", icon: Bot },
 ];
 

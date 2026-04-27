@@ -75,6 +75,12 @@ export type SessionDTO = {
   updatedAt: string;
 };
 
+export type SessionWithIssueDTO = SessionDTO & {
+  issueTitle: string;
+  issueStatus: string;
+  issueProjectId: string;
+};
+
 export type AgentEventDTO = {
   id: string;
   seq: number;

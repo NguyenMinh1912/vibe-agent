@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { issues } from "@/lib/db/schema/issues";
 import {
   sessions,
   type NewSession,
@@ -86,4 +87,25 @@ export async function deleteSession(id: string): Promise<boolean> {
     .where(eq(sessions.id, id))
     .returning({ id: sessions.id });
   return rows.length > 0;
+}
+
+export async function listAllSessions(): Promise<
+  Array<{
+    session: Session;
+    issueTitle: string;
+    issueStatus: string;
+    issueProjectId: string;
+  }>
+> {
+  const rows = await db
+    .select({
+      session: sessions,
+      issueTitle: issues.title,
+      issueStatus: issues.status,
+      issueProjectId: issues.projectId,
+    })
+    .from(sessions)
+    .innerJoin(issues, eq(sessions.issueId, issues.id))
+    .orderBy(desc(sessions.createdAt));
+  return rows;
 }
