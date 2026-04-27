@@ -152,13 +152,12 @@ function DrawerBody({
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-5">
-      <SheetTitle asChild>
-        <InlineTitle
-          value={issue.title}
-          onSave={(title) => save({ title })}
-          className="text-lg font-semibold leading-tight"
-        />
-      </SheetTitle>
+      <SheetTitle className="sr-only">{issue.title}</SheetTitle>
+      <InlineTitle
+        value={issue.title}
+        onSave={(title) => save({ title })}
+        className="text-lg font-semibold leading-tight"
+      />
       <dl className="grid grid-cols-[6rem_1fr] items-center gap-y-2 text-sm">
         <dt className="text-muted-foreground">Status</dt>
         <dd>
