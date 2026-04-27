@@ -13,6 +13,7 @@ export {
 } from "./projects";
 export {
   createIssueRequest,
+  createPullRequestRequest,
   deleteIssueRequest,
   getActivePreviewRequest,
   getIssueDiffRequest,

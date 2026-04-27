@@ -85,3 +85,21 @@ export type IssueDiffDTO = {
   baseRef: string | null;
   files: IssueDiffFileDTO[];
 };
+
+export const CreatePrSchema = z.object({
+  title: z.string().trim().min(1, { message: "Title is required" }).max(200),
+  body: z.string().trim().max(20000).optional(),
+  draft: z.boolean().optional(),
+  base: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(/^[^\s]+$/, { message: "Base must not contain whitespace" })
+    .optional(),
+});
+export type CreatePrInput = z.infer<typeof CreatePrSchema>;
+
+export type PullRequestDTO = {
+  url: string;
+};

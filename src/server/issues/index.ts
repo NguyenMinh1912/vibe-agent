@@ -7,3 +7,5 @@ export {
 } from "./issue.service";
 export { getIssueDiff } from "./diff";
 export type { DiffFile, DiffFileStatus, IssueDiff } from "./diff";
+export { createPullRequest } from "./pr";
+export type { CreatePullRequestResult } from "./pr";

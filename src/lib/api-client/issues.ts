@@ -1,8 +1,10 @@
 import type {
   CreateIssueInput,
+  CreatePrInput,
   IssueDiffDTO,
   IssueDTO,
   ListIssuesQuery,
+  PullRequestDTO,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
 import type { SessionDTO } from "@/lib/validations/session-schema";
@@ -82,5 +84,15 @@ export function stopPreviewRequest(issueId: string): Promise<void> {
 export function getIssueDiffRequest(issueId: string): Promise<IssueDiffDTO> {
   return apiFetch<IssueDiffDTO>(`/api/v1/issues/${issueId}/diff`, {
     method: "GET",
+  });
+}
+
+export function createPullRequestRequest(
+  issueId: string,
+  input: CreatePrInput,
+): Promise<PullRequestDTO> {
+  return apiFetch<PullRequestDTO>(`/api/v1/issues/${issueId}/pr`, {
+    method: "POST",
+    json: input,
   });
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { CreatePrButton } from "@/components/features/issues/create-pr-button";
 import { GitDiffButton } from "@/components/features/issues/git-diff/git-diff-button";
 import { IssueDetailView } from "@/components/features/issues/issue-detail-view";
 import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
@@ -52,6 +53,11 @@ export default async function IssueDetailPage({
         <div className="flex items-center gap-1">
           <PreviewButton issueId={issue.id} project={project} />
           <GitDiffButton issueId={issue.id} />
+          <CreatePrButton
+            issueId={issue.id}
+            defaultTitle={issue.title}
+            defaultBody={issue.description ?? ""}
+          />
           <OpenInVSCodeButton issueId={issue.id} />
         </div>
       </div>
