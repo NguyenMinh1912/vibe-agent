@@ -48,6 +48,7 @@ const STATUS_BADGE: Record<
   cancelled: { label: "Cancelled", variant: "muted", Icon: OctagonX },
 };
 
+import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -213,9 +214,7 @@ export function CommentItem({
               onCancel={() => setEditing(false)}
             />
           ) : (
-            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-              {comment.content}
-            </p>
+            <CommentContent content={comment.content} />
           )}
         </div>
       </div>
