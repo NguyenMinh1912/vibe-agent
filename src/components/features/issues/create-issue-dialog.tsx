@@ -127,7 +127,7 @@ export function CreateIssueDialog({ projectId, open, onOpenChange }: Props) {
             <Label htmlFor="issue-description">Description</Label>
             <div
               id="issue-description"
-              className="min-h-[7rem] rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
+              className="min-h-[7rem] max-h-[16rem] overflow-y-auto rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
             >
               <RichTextEditor
                 value={description}
