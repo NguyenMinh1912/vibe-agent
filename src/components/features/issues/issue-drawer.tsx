@@ -1,9 +1,9 @@
 "use client";
 
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import {
   Sheet,
@@ -11,9 +11,20 @@ import {
   SheetTitle,
 } from "@/components/ui";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { SessionsSection } from "@/components/features/sessions";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 
+import { CommentsSection } from "./comments/comments-section";
+import { CreatePrButton } from "./create-pr-button";
+import { DeleteIssueDialog } from "./delete-issue-dialog";
+import { GitDiffButton } from "./git-diff/git-diff-button";
 import {
   InlineDescription,
   InlinePriority,
@@ -21,6 +32,8 @@ import {
   InlineTitle,
   useInlineIssue,
 } from "./inline-issue-fields";
+import { OpenInVSCodeButton } from "./open-in-vscode-button";
+import { PreviewButton } from "./preview-button";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -28,11 +41,11 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 type Props = {
-  projectId: string;
+  project: ProjectDTO;
   issues: IssueDTO[];
 };
 
-export function IssueDrawer({ projectId, issues }: Props) {
+export function IssueDrawer({ project, issues }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -40,21 +53,21 @@ export function IssueDrawer({ projectId, issues }: Props) {
   const issue = issueId ? issues.find((i) => i.id === issueId) ?? null : null;
   const open = Boolean(issueId);
 
-  function close() {
+  const close = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("issue");
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }
+  }, [pathname, router, searchParams]);
 
   const openSessionInDetail = useCallback(
     (sessionId: string) => {
       if (!issue) return;
       router.push(
-        `/projects/${projectId}/issues/${issue.id}?session=${sessionId}`,
+        `/projects/${project.id}/issues/${issue.id}?session=${sessionId}`,
       );
     },
-    [issue, projectId, router],
+    [issue, project.id, router],
   );
 
   return (
@@ -75,17 +88,32 @@ export function IssueDrawer({ projectId, issues }: Props) {
           </p>
           <div className="flex items-center gap-1">
             {issue ? (
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                title="Open full detail"
-              >
-                <Link href={`/projects/${projectId}/issues/${issue.id}`}>
-                  <Maximize2 className="size-4" />
-                  <span className="sr-only">Open full detail</span>
-                </Link>
-              </Button>
+              <>
+                <PreviewButton issueId={issue.id} project={project} />
+                <GitDiffButton issueId={issue.id} />
+                <CreatePrButton
+                  issueId={issue.id}
+                  defaultTitle={issue.title}
+                  defaultBody={issue.description ?? ""}
+                />
+                <OpenInVSCodeButton issueId={issue.id} />
+                <DeleteIssueAction issue={issue} onDeleted={close} />
+                <span
+                  aria-hidden
+                  className="mx-1 h-4 w-px bg-border/60"
+                />
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Open full detail"
+                >
+                  <Link href={`/projects/${project.id}/issues/${issue.id}`}>
+                    <Maximize2 className="size-4" />
+                    <span className="sr-only">Open full detail</span>
+                  </Link>
+                </Button>
+              </>
             ) : null}
             <Button
               type="button"
@@ -161,11 +189,59 @@ function DrawerBody({
         />
       </div>
       <SessionsSection issue={issue} onOpenSession={onOpenSession} />
+      <div className="border-t border-border/60 pt-5">
+        <CommentsSection issueId={issue.id} />
+      </div>
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}
     </div>
+  );
+}
+
+function DeleteIssueAction({
+  issue,
+  onDeleted,
+}: {
+  issue: IssueDTO;
+  onDeleted: () => void;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const tooltip = "Delete issue";
+
+  return (
+    <>
+      <TooltipProvider delayDuration={200}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setOpen(true)}
+              aria-label={tooltip}
+              className="text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{tooltip}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+
+      <DeleteIssueDialog
+        open={open}
+        onOpenChange={setOpen}
+        issueIds={[issue.id]}
+        issueTitle={issue.title}
+        onDeleted={() => {
+          onDeleted();
+          router.refresh();
+        }}
+      />
+    </>
   );
 }
