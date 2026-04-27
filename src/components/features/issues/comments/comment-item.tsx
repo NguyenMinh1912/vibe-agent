@@ -78,6 +78,7 @@ type Props = {
   onSubmitReply: (content: string) => Promise<boolean>;
   onEdit: (content: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
+  onOpenSession?: (sessionId: string) => void;
   className?: string;
 };
 
@@ -93,6 +94,7 @@ export function CommentItem({
   onSubmitReply,
   onEdit,
   onDelete,
+  onOpenSession,
   className,
 }: Props) {
   const [editing, setEditing] = useState(false);
@@ -137,14 +139,32 @@ export function CommentItem({
             {isAgent && comment.sessionStatus ? (
               (() => {
                 const s = STATUS_BADGE[comment.sessionStatus];
-                return (
+                const sessionId = comment.sessionId;
+                const clickable = Boolean(sessionId && onOpenSession);
+                const badge = (
                   <Badge
                     variant={s.variant}
-                    className="h-5 px-1.5 text-[10px]"
+                    className={cn(
+                      "h-5 px-1.5 text-[10px]",
+                      clickable &&
+                        "cursor-pointer transition-opacity hover:opacity-80",
+                    )}
                   >
                     <s.Icon className={s.iconClass} />
                     {s.label}
                   </Badge>
+                );
+                if (!clickable || !sessionId) return badge;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSession?.(sessionId)}
+                    className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    title="Open agent session"
+                    aria-label="Open agent session"
+                  >
+                    {badge}
+                  </button>
                 );
               })()
             ) : null}
