@@ -3,6 +3,7 @@ export {
   createIssueComment,
   deleteComment,
   listIssueComments,
+  postAgentProcessingAck,
   updateComment,
 } from "./comment.service";
 export {

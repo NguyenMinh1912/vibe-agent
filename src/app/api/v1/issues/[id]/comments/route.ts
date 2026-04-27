@@ -13,6 +13,7 @@ import {
   createAgentIssueComment,
   createIssueComment,
   listIssueComments,
+  postAgentProcessingAck,
   triggerCommentMentions,
 } from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
@@ -38,6 +39,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   // agent's Claude Code session, or post an explanatory notice when the
   // session is gone so the user knows their reply won't reach the agent.
   let forwardSessionId: string | null = null;
+  let forwardAgentId: string | null = null;
   let sessionGoneParentId: string | null = null;
   if (input.parentId) {
     const parent = await findCommentById(input.parentId);
@@ -59,6 +61,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
           );
         } else {
           forwardSessionId = target.id;
+          forwardAgentId = parent.agentId ?? target.agentId ?? null;
         }
       }
     }
@@ -69,6 +72,12 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   if (forwardSessionId) {
     try {
       await sendAgentMessage(forwardSessionId, { prompt: input.content });
+      await postAgentProcessingAck(
+        id,
+        comment.id,
+        forwardAgentId,
+        forwardSessionId,
+      );
     } catch (err) {
       // Comment is already committed; surface the failure but don't roll
       // back. The user can retry by replying again.

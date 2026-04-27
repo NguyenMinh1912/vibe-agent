@@ -6,7 +6,10 @@ import { findAgentsByNames } from "@/server/agents/agent.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
-import { createAgentIssueComment } from "./comment.service";
+import {
+  createAgentIssueComment,
+  postAgentProcessingAck,
+} from "./comment.service";
 
 const RUNNING_NOTICE = (name: string) =>
   `@${name} is currently running — wait for it to finish before mentioning it again.`;
@@ -78,7 +81,17 @@ async function dispatchToAgent(args: {
     // No session yet — start the standard build flow. startSession
     // auto-fires the first message using the agent's prompt template +
     // issue title/description.
-    await startSession({ issueId, kind: "agent", agentId: agent.id });
+    const started = await startSession({
+      issueId,
+      kind: "agent",
+      agentId: agent.id,
+    });
+    await postAgentProcessingAck(
+      issueId,
+      parentCommentId,
+      agent.id,
+      started.id,
+    );
     return;
   }
 
@@ -106,6 +119,12 @@ async function dispatchToAgent(args: {
   }
 
   await sendAgentMessage(existing.id, { prompt: contentWithoutMentions });
+  await postAgentProcessingAck(
+    issueId,
+    parentCommentId,
+    agent.id,
+    existing.id,
+  );
 }
 
 async function postNotice(
