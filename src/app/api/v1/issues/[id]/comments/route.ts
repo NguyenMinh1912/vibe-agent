@@ -13,6 +13,7 @@ import {
   createAgentIssueComment,
   createIssueComment,
   listIssueComments,
+  triggerCommentMentions,
 } from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
 import { isAgentRunning, sendAgentMessage } from "@/server/sessions";
@@ -86,6 +87,16 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
       console.error("Failed to post session-gone notice", err);
     }
   }
+
+  // @mention triggering: any `@<agent-name>` in the comment fans out into
+  // session sends (or new sessions). We skip whichever session was already
+  // handled by the parent-reply forward above so the same agent doesn't
+  // receive the message twice.
+  await triggerCommentMentions(id, comment.id, input.content, {
+    skipSessionIds: forwardSessionId
+      ? new Set([forwardSessionId])
+      : undefined,
+  });
 
   return created(comment);
 });

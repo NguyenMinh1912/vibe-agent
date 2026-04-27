@@ -3,11 +3,7 @@ import "server-only";
 import { spawn } from "node:child_process";
 
 import { ApiError } from "@/lib/api";
-import type { Session } from "@/lib/db/schema/sessions";
 import type {
-  AgentMode,
-  AgentModel,
-  AgentRunStatus,
   CreateSessionInput,
   SessionDTO,
   SessionKind,
@@ -21,6 +17,8 @@ import { findProjectById } from "@/server/projects/project.repository";
 
 import { persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
+import { toSessionDTO } from "./session.dto";
+import { publishSessionEvent } from "./session.events";
 import {
   deleteSession as deleteSessionRow,
   findPreviewSessionByIssue,
@@ -49,25 +47,6 @@ import {
 // into a shell or manually resume the headless claude session via
 // `claude --resume <id>` if they want.
 const SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
-
-function toSessionDTO(row: Session): SessionDTO {
-  return {
-    id: row.id,
-    issueId: row.issueId,
-    kind: row.kind as SessionKind,
-    worktreePath: row.worktreePath,
-    branchName: row.branchName,
-    tmuxSessionName: row.tmuxSessionName,
-    status: row.status,
-    agentClaudeSessionId: row.agentClaudeSessionId,
-    agentModel: (row.agentModel as AgentModel | null) ?? null,
-    agentMode: (row.agentMode as AgentMode | null) ?? null,
-    agentRunStatus: row.agentRunStatus as AgentRunStatus,
-    agentId: row.agentId,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
 
 export async function listSessionsByIssue(
   issueId: string,
@@ -161,7 +140,11 @@ export async function startSession(
         await updateIssueRow(issue.id, { status: "in_progress" });
       }
       const reread = await findSessionById(created.id);
-      if (reread) return toSessionDTO(reread);
+      if (reread) {
+        const dto = toSessionDTO(reread);
+        publishSessionEvent(issue.id, { type: "session.created", session: dto });
+        return dto;
+      }
     } catch (err) {
       await persistAndBroadcast(created.id, {
         type: "error",
@@ -171,7 +154,9 @@ export async function startSession(
     }
   }
 
-  return toSessionDTO(updated);
+  const dto = toSessionDTO(updated);
+  publishSessionEvent(issue.id, { type: "session.created", session: dto });
+  return dto;
 }
 
 // Each issue has at most one preview session row that lives across runs:
@@ -250,7 +235,12 @@ export async function startOrRestartPreviewSession(
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
-  return toSessionDTO(updated);
+  const dto = toSessionDTO(updated);
+  publishSessionEvent(issueId, {
+    type: existing ? "session.updated" : "session.created",
+    session: dto,
+  });
+  return dto;
 }
 
 export async function findPreviewSession(
@@ -278,7 +268,9 @@ export async function stopPreviewSession(
     await tmuxKillSession(row.tmuxSessionName);
   }
   const updated = await updateSession(row.id, { status: "stopped" });
-  return toSessionDTO(updated ?? row);
+  const dto = toSessionDTO(updated ?? row);
+  publishSessionEvent(issueId, { type: "session.updated", session: dto });
+  return dto;
 }
 
 export async function stopSession(id: string): Promise<SessionDTO> {
@@ -293,13 +285,22 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   // owning issue is deleted.
 
   const updated = await updateSession(id, { status: "stopped" });
-  return toSessionDTO(updated ?? row);
+  const dto = toSessionDTO(updated ?? row);
+  publishSessionEvent(row.issueId, { type: "session.updated", session: dto });
+  return dto;
 }
 
 export async function deleteSession(id: string): Promise<void> {
+  const row = await findSessionById(id);
   await stopSession(id).catch(() => undefined);
   const ok = await deleteSessionRow(id);
   if (!ok) throw ApiError.notFound("Session not found");
+  if (row) {
+    publishSessionEvent(row.issueId, {
+      type: "session.deleted",
+      sessionId: id,
+    });
+  }
 }
 
 export async function sendInput(id: string, data: string): Promise<void> {

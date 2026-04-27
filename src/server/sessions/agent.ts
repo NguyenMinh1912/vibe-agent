@@ -3,6 +3,7 @@ import "server-only";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import { ApiError } from "@/lib/api";
+import type { NewSession } from "@/lib/db/schema/sessions";
 import type {
   AgentEventDTO,
   AgentMode,
@@ -20,7 +21,24 @@ import {
   listAgentEvents,
   nextAgentSeq,
 } from "./agent.repository";
+import { toSessionDTO } from "./session.dto";
+import { publishSessionEvent } from "./session.events";
 import { findSessionById, updateSession } from "./session.repository";
+
+// Wrapper that updates the session row and pushes a `session.updated`
+// event to any issue-scoped subscribers, so the sessions list can show
+// run-status badges in realtime.
+async function updateSessionAndPublish(
+  sessionId: string,
+  patch: Partial<NewSession>,
+): Promise<void> {
+  const updated = await updateSession(sessionId, patch);
+  if (!updated) return;
+  publishSessionEvent(updated.issueId, {
+    type: "session.updated",
+    session: toSessionDTO(updated),
+  });
+}
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 
@@ -136,7 +154,7 @@ export async function sendAgentMessage(
   const model = (input.model ?? row.agentModel ?? "claude-sonnet-4-6") as AgentModel;
   const mode = (input.mode ?? row.agentMode ?? "ask") as AgentMode;
 
-  await updateSession(sessionId, {
+  await updateSessionAndPublish(sessionId, {
     agentModel: model,
     agentMode: mode,
     agentRunStatus: "running",
@@ -175,7 +193,7 @@ export async function sendAgentMessage(
       env: process.env,
     });
   } catch (err) {
-    await updateSession(sessionId, { agentRunStatus: "failed" });
+    await updateSessionAndPublish(sessionId, { agentRunStatus: "failed" });
     await persistAndBroadcast(sessionId, {
       type: "error",
       message: err instanceof Error ? err.message : "Failed to spawn agent",
@@ -253,7 +271,7 @@ export async function sendAgentMessage(
         : code === 0
           ? "succeeded"
           : "failed";
-      await updateSession(sessionId, {
+      await updateSessionAndPublish(sessionId, {
         agentRunStatus: status,
         ...(claudeSessionId
           ? { agentClaudeSessionId: claudeSessionId }

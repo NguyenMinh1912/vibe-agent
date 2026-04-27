@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agents, type Agent, type NewAgent } from "@/lib/db/schema/agents";
@@ -32,6 +32,17 @@ export async function findAgentById(id: string): Promise<Agent | null> {
     .where(eq(agents.id, id))
     .limit(1);
   return row ?? null;
+}
+
+// Look up agents by mention handles (case-insensitive). Used by the
+// comment @mention trigger to resolve `@<name>` tokens into agent rows.
+export async function findAgentsByNames(names: string[]): Promise<Agent[]> {
+  if (names.length === 0) return [];
+  const lowered = names.map((n) => n.toLowerCase());
+  return db
+    .select()
+    .from(agents)
+    .where(inArray(sql`lower(${agents.name})`, lowered));
 }
 
 export async function insertAgent(data: NewAgent): Promise<Agent> {

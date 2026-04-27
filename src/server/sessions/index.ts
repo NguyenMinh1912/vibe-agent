@@ -18,3 +18,7 @@ export {
   sendAgentMessage,
   subscribeAgent,
 } from "./agent";
+export {
+  type SessionEvent,
+  subscribeIssueSessions,
+} from "./session.events";

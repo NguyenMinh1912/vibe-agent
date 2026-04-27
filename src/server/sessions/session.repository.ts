@@ -40,6 +40,28 @@ export async function findSessionById(id: string): Promise<Session | null> {
   return row ?? null;
 }
 
+// Most recent agent session on the given issue for the given agent. Used
+// by the comment @mention trigger to decide between resuming an existing
+// session and starting a fresh one.
+export async function findLatestAgentSessionByAgent(
+  issueId: string,
+  agentId: string,
+): Promise<Session | null> {
+  const [row] = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.issueId, issueId),
+        eq(sessions.agentId, agentId),
+        eq(sessions.kind, "agent"),
+      ),
+    )
+    .orderBy(desc(sessions.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function insertSession(data: NewSession): Promise<Session> {
   const [row] = await db.insert(sessions).values(data).returning();
   if (!row) throw new Error("Failed to insert session");
