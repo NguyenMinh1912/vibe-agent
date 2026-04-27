@@ -167,6 +167,8 @@ function buildSlashSuggestion() {
       let component: ReactRenderer<SlashMenuHandle> | null = null;
       let popup: HTMLDivElement | null = null;
       let scrollHandler: (() => void) | null = null;
+      let pointerGuard: ((e: PointerEvent) => void) | null = null;
+      let keyGuard: ((e: KeyboardEvent) => void) | null = null;
 
       function position(props: SuggestionProps<SlashItem>) {
         if (!popup) return;
@@ -206,6 +208,21 @@ function buildSlashSuggestion() {
           scrollHandler = () => position(props);
           window.addEventListener("scroll", scrollHandler, true);
           window.addEventListener("resize", scrollHandler);
+
+          // Popup is in document.body, so a containing Radix Dialog/Sheet would
+          // otherwise dismiss on clicks here and on Escape before ProseMirror.
+          pointerGuard = (e) => {
+            if (popup && e.target instanceof Node && popup.contains(e.target)) {
+              e.stopPropagation();
+            }
+          };
+          keyGuard = (e) => {
+            if (e.key === "Escape" || e.key === "Esc") {
+              e.preventDefault();
+            }
+          };
+          window.addEventListener("pointerdown", pointerGuard, true);
+          window.addEventListener("keydown", keyGuard, true);
         },
         onUpdate: (props: SuggestionProps<SlashItem>) => {
           component?.updateProps({
@@ -226,6 +243,14 @@ function buildSlashSuggestion() {
             window.removeEventListener("scroll", scrollHandler, true);
             window.removeEventListener("resize", scrollHandler);
             scrollHandler = null;
+          }
+          if (pointerGuard) {
+            window.removeEventListener("pointerdown", pointerGuard, true);
+            pointerGuard = null;
+          }
+          if (keyGuard) {
+            window.removeEventListener("keydown", keyGuard, true);
+            keyGuard = null;
           }
           popup?.remove();
           popup = null;
