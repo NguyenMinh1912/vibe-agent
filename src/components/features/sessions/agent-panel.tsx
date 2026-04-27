@@ -14,7 +14,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getSessionRequest } from "@/lib/api-client";
+import {
+  getAgentRequest,
+  getAiProviderRequest,
+  getSessionRequest,
+} from "@/lib/api-client";
+import type { ProviderModelDTO } from "@/lib/validations/ai-provider-schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,12 +52,6 @@ import type {
 import { TranscriptRow } from "./agent-message";
 import { useAgent } from "./use-agent";
 
-const MODELS: Array<{ value: AgentModel; label: string; hint: string }> = [
-  { value: "claude-opus-4-7", label: "Opus 4.7", hint: "Most capable" },
-  { value: "claude-sonnet-4-6", label: "Sonnet 4.6", hint: "Balanced" },
-  { value: "claude-haiku-4-5", label: "Haiku 4.5", hint: "Fastest" },
-];
-
 const MODES: Array<{ value: AgentMode; label: string; hint: string }> = [
   { value: "plan", label: "Plan", hint: "Read-only, propose a plan" },
   { value: "auto-edit", label: "Auto edit", hint: "Apply edits automatically" },
@@ -76,6 +75,49 @@ export function AgentPanel({
     session.agentModel ?? "claude-sonnet-4-6",
   );
   const [mode, setMode] = useState<AgentMode>(session.agentMode ?? "ask");
+  // Map of agentId → that agent's provider models. Cached so swapping
+  // sessions doesn't refetch, and a session without an agent simply has
+  // no entry. Driven by the async loader below; never mutated synchronously
+  // in render or the effect body.
+  const [modelsByAgent, setModelsByAgent] = useState<
+    Record<string, ProviderModelDTO[]>
+  >({});
+  const availableModels = session.agentId
+    ? (modelsByAgent[session.agentId] ?? [])
+    : [];
+
+  // Resolve the picker options from the agent's provider. With user-defined
+  // providers the old hardcoded list is gone, so the picker only offers
+  // models that exist on the chosen provider.
+  useEffect(() => {
+    const agentId = session.agentId;
+    if (!agentId) return;
+    if (modelsByAgent[agentId]) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const agent = await getAgentRequest(agentId);
+        if (cancelled) return;
+        const provider = await getAiProviderRequest(agent.aiProviderId);
+        if (cancelled) return;
+        setModelsByAgent((prev) => ({ ...prev, [agentId]: provider.models }));
+        if (
+          provider.models.length > 0 &&
+          !provider.models.some((m) => m.name === model)
+        ) {
+          setModel(provider.models[0].name);
+        }
+      } catch {
+        if (cancelled) return;
+        setModelsByAgent((prev) => ({ ...prev, [agentId]: [] }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // intentionally only re-run when the agent identity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.agentId]);
   const [draft, setDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -139,7 +181,12 @@ export function AgentPanel({
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
-        <ModelPicker value={model} onChange={setModel} disabled={isRunning} />
+        <ModelPicker
+          value={model}
+          onChange={setModel}
+          options={availableModels}
+          disabled={isRunning}
+        />
         <ModePicker value={mode} onChange={setMode} disabled={isRunning} />
         <div className="ml-auto flex items-center gap-2">
           <ContextUsageBadge
@@ -463,13 +510,17 @@ function TodosBadge({ todos }: { todos: AgentTodoItem[] | null }) {
 function ModelPicker({
   value,
   onChange,
+  options,
   disabled,
 }: {
   value: AgentModel;
   onChange: (v: AgentModel) => void;
+  options: ProviderModelDTO[];
   disabled?: boolean;
 }) {
-  const current = MODELS.find((m) => m.value === value) ?? MODELS[1];
+  const current = options.find((m) => m.name === value);
+  const label = current?.displayName ?? value ?? "Model";
+  const hasOptions = options.length > 0;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -477,22 +528,24 @@ function ModelPicker({
           type="button"
           variant="outline"
           size="sm"
-          disabled={disabled}
+          disabled={disabled || !hasOptions}
           className="h-7 gap-1.5 px-2 text-xs"
         >
           <span className="text-muted-foreground">Model:</span>
-          <span>{current.label}</span>
+          <span>{label}</span>
           <ChevronDown className="size-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>Model</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {MODELS.map((m) => (
-          <DropdownMenuItem key={m.value} onSelect={() => onChange(m.value)}>
+        {options.map((m) => (
+          <DropdownMenuItem key={m.id} onSelect={() => onChange(m.name)}>
             <div className="flex flex-col">
-              <span>{m.label}</span>
-              <span className="text-xs text-muted-foreground">{m.hint}</span>
+              <span>{m.displayName}</span>
+              <span className="text-xs text-muted-foreground">
+                {m.contextWindow.toLocaleString()} tokens
+              </span>
             </div>
           </DropdownMenuItem>
         ))}

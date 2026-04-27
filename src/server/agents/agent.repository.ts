@@ -4,6 +4,10 @@ import { count, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agents, type Agent, type NewAgent } from "@/lib/db/schema/agents";
+import {
+  aiProviders,
+  type AiProvider,
+} from "@/lib/db/schema/ai-providers";
 
 export async function listAgentsPage({
   page,
@@ -32,6 +36,23 @@ export async function findAgentById(id: string): Promise<Agent | null> {
     .where(eq(agents.id, id))
     .limit(1);
   return row ?? null;
+}
+
+export type AgentWithProvider = Agent & { provider: AiProvider };
+
+// Used by the PTY runner so it can read the provider's claudeConfigDir
+// in a single round-trip instead of two.
+export async function findAgentWithProviderById(
+  id: string,
+): Promise<AgentWithProvider | null> {
+  const [row] = await db
+    .select({ agent: agents, provider: aiProviders })
+    .from(agents)
+    .innerJoin(aiProviders, eq(agents.aiProviderId, aiProviders.id))
+    .where(eq(agents.id, id))
+    .limit(1);
+  if (!row) return null;
+  return { ...row.agent, provider: row.provider };
 }
 
 // Look up agents by mention handles (case-insensitive). Used by the

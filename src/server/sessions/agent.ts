@@ -15,7 +15,7 @@ import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
-import { findAgentById as findAgentByIdRow } from "@/server/agents/agent.repository";
+import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 
 import {
   insertAgentEvent,
@@ -185,7 +185,9 @@ export async function sendAgentMessage(
   const issue = await findIssueById(row.issueId);
   if (!issue) { throw ApiError.notFound("Issue not found"); }
 
-  const agent = row.agentId ? await findAgentByIdRow(row.agentId) : null;
+  const agent = row.agentId
+    ? await findAgentWithProviderById(row.agentId)
+    : null;
 
   const model = (input.model ?? row.agentModel ?? "claude-sonnet-4-6") as AgentModel;
   const mode = (input.mode ?? row.agentMode ?? "ask") as AgentMode;
@@ -225,8 +227,8 @@ export async function sendAgentMessage(
   try {
     const env = {
       ...process.env,
-      ...(agent?.claudeConfigDir
-        ? { CLAUDE_CONFIG_DIR: agent.claudeConfigDir }
+      ...(agent?.provider?.claudeConfigDir
+        ? { CLAUDE_CONFIG_DIR: agent.provider.claudeConfigDir }
         : {}),
     };
     proc = spawn(CLAUDE_BIN, args, {

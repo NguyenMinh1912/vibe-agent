@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
-import {
-  EXECUTION_MODE_LABEL,
-  MODEL_LABEL,
-} from "@/components/features/agents/agent-display";
+import { EXECUTION_MODE_LABEL } from "@/components/features/agents/agent-display";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -139,7 +136,7 @@ export function StartBuildingDialog({
                 >
                   {agents!.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name} · {MODEL_LABEL[a.model]} ·{" "}
+                      {a.name} · {a.model} ·{" "}
                       {EXECUTION_MODE_LABEL[a.executionMode]}
                     </option>
                   ))}

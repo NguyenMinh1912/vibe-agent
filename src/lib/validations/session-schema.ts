@@ -32,11 +32,10 @@ export const InputSchema = z.object({
 });
 export type SessionInputPayload = z.infer<typeof InputSchema>;
 
-export const AgentModelSchema = z.enum([
-  "claude-opus-4-7",
-  "claude-sonnet-4-6",
-  "claude-haiku-4-5",
-]);
+// Models are now user-defined per AI provider, so this schema is just a
+// shape constraint. The route layer is responsible for validating the model
+// belongs to the agent's selected provider.
+export const AgentModelSchema = z.string().trim().min(1).max(100);
 export type AgentModel = z.infer<typeof AgentModelSchema>;
 
 export const AgentModeSchema = z.enum(["plan", "auto-edit", "ask"]);

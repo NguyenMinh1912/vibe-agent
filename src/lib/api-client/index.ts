@@ -48,3 +48,10 @@ export {
   listAgentsRequest,
   updateAgentRequest,
 } from "./agents";
+export {
+  createAiProviderRequest,
+  deleteAiProviderRequest,
+  getAiProviderRequest,
+  listAiProvidersRequest,
+  updateAiProviderRequest,
+} from "./ai-providers";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,19 +27,19 @@ import {
   type AgentExecutionMode,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
-import type { AgentModel } from "@/lib/validations/session-schema";
+import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import {
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
-  MODEL_LABEL,
-  MODEL_OPTIONS,
 } from "./agent-display";
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** All providers available for the picker. Required. */
+  providers: AiProviderDTO[];
   /** When provided, the dialog edits this agent. Otherwise, it creates a new one. */
   agent?: AgentDTO;
 };
@@ -50,13 +50,51 @@ const selectClass = cn(
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
 
-export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
+const tokenFormat = new Intl.NumberFormat(undefined, {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+function pickInitialProviderId(
+  agent: AgentDTO | undefined,
+  providers: AiProviderDTO[],
+): string {
+  if (agent && providers.some((p) => p.id === agent.aiProviderId)) {
+    return agent.aiProviderId;
+  }
+  return providers[0]?.id ?? "";
+}
+
+function pickInitialModel(
+  agent: AgentDTO | undefined,
+  provider: AiProviderDTO | undefined,
+): string {
+  if (!provider) return "";
+  if (agent && provider.models.some((m) => m.name === agent.model)) {
+    return agent.model;
+  }
+  return provider.models[0]?.name ?? "";
+}
+
+export function AgentFormDialog({
+  open,
+  onOpenChange,
+  providers,
+  agent,
+}: Props) {
   const router = useRouter();
   const isEdit = Boolean(agent);
 
   const [name, setName] = useState(agent?.name ?? "");
-  const [model, setModel] = useState<AgentModel>(
-    agent?.model ?? "claude-sonnet-4-6",
+  const [aiProviderId, setAiProviderId] = useState(() =>
+    pickInitialProviderId(agent, providers),
+  );
+  const selectedProvider = useMemo(
+    () => providers.find((p) => p.id === aiProviderId),
+    [providers, aiProviderId],
+  );
+  const [model, setModel] = useState(() =>
+    pickInitialModel(agent, selectedProvider),
   );
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     agent?.executionMode ?? "execute",
@@ -64,11 +102,20 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
   const [promptTemplate, setPromptTemplate] = useState(
     agent?.promptTemplate ?? "",
   );
-  const [claudeConfigDir, setClaudeConfigDir] = useState(
-    agent?.claudeConfigDir ?? "",
-  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // When the provider changes, clamp the model to one this provider exposes.
+  // Done in the onChange handler (not an effect) so we set both bits of state
+  // in one render pass and avoid cascading updates.
+  function handleProviderChange(nextId: string) {
+    setAiProviderId(nextId);
+    const nextProvider = providers.find((p) => p.id === nextId);
+    const nextModels = nextProvider?.models ?? [];
+    if (!nextModels.some((m) => m.name === model)) {
+      setModel(nextModels[0]?.name ?? "");
+    }
+  }
 
   function handleOpenChange(next: boolean) {
     if (submitting) return;
@@ -78,26 +125,24 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-
     setSubmitting(true);
+
     try {
       if (isEdit && agent) {
         const patch: UpdateAgentInput = {};
         if (name !== agent.name) patch.name = name;
+        if (aiProviderId !== agent.aiProviderId)
+          patch.aiProviderId = aiProviderId;
         if (model !== agent.model) patch.model = model;
         if (executionMode !== agent.executionMode)
           patch.executionMode = executionMode;
         if (promptTemplate !== agent.promptTemplate)
           patch.promptTemplate = promptTemplate;
-        if (claudeConfigDir !== (agent.claudeConfigDir ?? ""))
-          patch.claudeConfigDir =
-            claudeConfigDir.trim().length > 0 ? claudeConfigDir : null;
 
         if (Object.keys(patch).length === 0) {
           onOpenChange(false);
           return;
         }
-
         const parsed = UpdateAgentSchema.safeParse(patch);
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -108,11 +153,10 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
       } else {
         const parsed = CreateAgentSchema.safeParse({
           name,
+          aiProviderId,
           model,
           executionMode,
           promptTemplate,
-          claudeConfigDir:
-            claudeConfigDir.trim().length > 0 ? claudeConfigDir : null,
         });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -131,6 +175,12 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
     }
   }
 
+  const noProviders = providers.length === 0;
+  const providerHasNoModels =
+    Boolean(selectedProvider) && selectedProvider!.models.length === 0;
+  const submitDisabled =
+    submitting || noProviders || providerHasNoModels || !model;
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
@@ -138,8 +188,8 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
           <DialogTitle>{isEdit ? "Edit agent" : "New agent"}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "Update the agent's name, model, execution mode, or prompt template."
-              : "Define a reusable agent with a model, execution mode, and prompt template."}
+              ? "Update the agent's name, provider, model, execution mode, or prompt template."
+              : "Define a reusable agent with a provider, model, execution mode, and prompt template."}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -155,6 +205,32 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
               maxLength={100}
             />
           </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="agent-provider">AI provider</Label>
+            <select
+              id="agent-provider"
+              className={selectClass}
+              value={aiProviderId}
+              onChange={(e) => handleProviderChange(e.target.value)}
+              disabled={noProviders}
+            >
+              {noProviders ? (
+                <option value="">No providers — create one first</option>
+              ) : null}
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            {noProviders ? (
+              <p className="text-xs text-destructive">
+                Create an AI provider before adding agents.
+              </p>
+            ) : null}
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="agent-model">Model</Label>
@@ -162,14 +238,24 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
                 id="agent-model"
                 className={selectClass}
                 value={model}
-                onChange={(e) => setModel(e.target.value as AgentModel)}
+                onChange={(e) => setModel(e.target.value)}
+                disabled={!selectedProvider || providerHasNoModels}
               >
-                {MODEL_OPTIONS.map((m) => (
-                  <option key={m} value={m}>
-                    {MODEL_LABEL[m]}
+                {providerHasNoModels ? (
+                  <option value="">No models on this provider</option>
+                ) : null}
+                {selectedProvider?.models.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.displayName} —{" "}
+                    {tokenFormat.format(m.contextWindow)} ctx
                   </option>
                 ))}
               </select>
+              {providerHasNoModels ? (
+                <p className="text-xs text-destructive">
+                  Add a model to this provider first.
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="agent-execution-mode">Execution mode</Label>
@@ -189,6 +275,7 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
               </select>
             </div>
           </div>
+
           <div className="space-y-2">
             <Label htmlFor="agent-prompt">Prompt template</Label>
             <Textarea
@@ -209,23 +296,6 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
             </p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="agent-claude-config-dir">Claude config directory</Label>
-            <Input
-              id="agent-claude-config-dir"
-              value={claudeConfigDir}
-              onChange={(e) => setClaudeConfigDir(e.target.value)}
-              maxLength={1024}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="/home/user/.config/claude"
-            />
-            <p className="text-xs text-muted-foreground">
-              Absolute path to the Claude Code configuration directory. Leave
-              empty to use the default. This allows using different API keys
-              or custom MCP servers per agent.
-            </p>
-          </div>
           {error ? (
             <p className="text-sm text-destructive" role="alert">
               {error}
@@ -240,7 +310,7 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitDisabled}>
               {submitting
                 ? isEdit
                   ? "Saving…"

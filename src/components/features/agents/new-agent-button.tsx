@@ -4,16 +4,19 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 
 import { AgentFormDialog } from "./agent-form-dialog";
 
 type Props = {
+  providers: AiProviderDTO[];
   variant?: "default" | "secondary" | "outline" | "ghost";
   size?: "default" | "sm" | "lg";
   label?: string;
 };
 
 export function NewAgentButton({
+  providers,
   variant = "default",
   size = "default",
   label = "New agent",
@@ -31,7 +34,11 @@ export function NewAgentButton({
         {label}
       </Button>
       {open ? (
-        <AgentFormDialog open onOpenChange={setOpen} />
+        <AgentFormDialog
+          open
+          onOpenChange={setOpen}
+          providers={providers}
+        />
       ) : null}
     </>
   );
