@@ -103,7 +103,13 @@ export function useSessions(issueId: string) {
           issueId,
           agentId: opts?.agentId,
         });
-        setState((s) => ({ ...s, sessions: [session, ...s.sessions] }));
+        setState((s) => ({
+          ...s,
+          sessions: applyStreamEvent(s.sessions, {
+            type: "session.created",
+            session,
+          }),
+        }));
         return session;
       } catch (err) {
         setState((s) => ({
