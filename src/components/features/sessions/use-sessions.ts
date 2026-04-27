@@ -17,6 +17,31 @@ type State = {
   error: string | null;
 };
 
+type StreamEvent =
+  | { type: "session.created"; session: SessionDTO }
+  | { type: "session.updated"; session: SessionDTO }
+  | { type: "session.deleted"; sessionId: string };
+
+function applyStreamEvent(
+  sessions: SessionDTO[],
+  event: StreamEvent,
+): SessionDTO[] {
+  if (event.type === "session.deleted") {
+    return sessions.filter((s) => s.id !== event.sessionId);
+  }
+  // created / updated — both upsert. The newest creation goes to the
+  // front; an update preserves position.
+  const idx = sessions.findIndex((s) => s.id === event.session.id);
+  if (idx === -1) {
+    return event.type === "session.created"
+      ? [event.session, ...sessions]
+      : sessions;
+  }
+  const next = sessions.slice();
+  next[idx] = event.session;
+  return next;
+}
+
 export function useSessions(issueId: string) {
   const [state, setState] = useState<State>({
     sessions: [],
@@ -49,6 +74,25 @@ export function useSessions(issueId: string) {
     void refetch();
     return () => abortRef.current?.abort();
   }, [refetch]);
+
+  // Subscribe to server-pushed session events so sessions spawned by other
+  // entry points (e.g. comment @mention triggers) appear without a manual
+  // refresh, and run-status badges stay live.
+  useEffect(() => {
+    const es = new EventSource(`/api/v1/issues/${issueId}/sessions/stream`);
+    es.onmessage = (ev) => {
+      let parsed: StreamEvent;
+      try {
+        parsed = JSON.parse(ev.data) as StreamEvent;
+      } catch {
+        return;
+      }
+      setState((s) => ({ ...s, sessions: applyStreamEvent(s.sessions, parsed) }));
+    };
+    return () => {
+      es.close();
+    };
+  }, [issueId]);
 
   const start = useCallback(
     async (opts?: { agentId?: string }) => {
