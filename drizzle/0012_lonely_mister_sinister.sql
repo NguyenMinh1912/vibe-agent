@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "claude_config_dir" text;

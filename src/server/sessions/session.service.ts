@@ -193,12 +193,11 @@ export async function startOrRestartPreviewSession(
   // up. After the script exits we drop back to an interactive login shell so
   // the user can see the exit code and re-run.
   const escaped = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
-  const command = `exec "\${SHELL:-bash}" -lc '${escaped}'`;
+  const command = `exec "\${SHELL:-bash}" -lc '${escaped.replace(/'/g, "'\\''")}'`;
 
   const existing = await findPreviewSessionByIssue(issueId);
   const sessionRow =
-    existing ??
-    (await insertSession({
+    existing ?? (await insertSession({
       issueId: issue.id,
       kind: "preview",
       status: "pending",

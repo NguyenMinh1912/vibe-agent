@@ -6,6 +6,13 @@ import { PaginationSchema } from "./common";
 export const AgentExecutionModeSchema = z.enum(["plan", "execute", "ask"]);
 export type AgentExecutionMode = z.infer<typeof AgentExecutionModeSchema>;
 
+const ConfigDirField = z
+  .string()
+  .trim()
+  .max(1024)
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null));
+
 export const CreateAgentSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
   model: AgentModelSchema,
@@ -15,6 +22,7 @@ export const CreateAgentSchema = z.object({
     .trim()
     .min(1, { message: "Prompt template is required" })
     .max(10_000),
+  claudeConfigDir: ConfigDirField.optional(),
 });
 export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
 
@@ -24,6 +32,7 @@ export const UpdateAgentSchema = z
     model: AgentModelSchema.optional(),
     executionMode: AgentExecutionModeSchema.optional(),
     promptTemplate: z.string().trim().min(1).max(10_000).optional(),
+    claudeConfigDir: ConfigDirField.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -39,6 +48,7 @@ export type AgentDTO = {
   model: AgentModel;
   executionMode: AgentExecutionMode;
   promptTemplate: string;
+  claudeConfigDir: string | null;
   createdAt: string;
   updatedAt: string;
 };

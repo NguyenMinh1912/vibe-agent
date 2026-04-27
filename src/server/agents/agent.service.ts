@@ -26,6 +26,7 @@ function toAgentDTO(row: Agent): AgentDTO {
     model: row.model as AgentModel,
     executionMode: row.executionMode as AgentExecutionMode,
     promptTemplate: row.promptTemplate,
+    claudeConfigDir: row.claudeConfigDir ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -60,6 +61,7 @@ export async function createAgent(
     model: input.model,
     executionMode: input.executionMode,
     promptTemplate: input.promptTemplate,
+    claudeConfigDir: input.claudeConfigDir ?? null,
   });
   return toAgentDTO(row);
 }

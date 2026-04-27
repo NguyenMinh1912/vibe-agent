@@ -64,6 +64,9 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
   const [promptTemplate, setPromptTemplate] = useState(
     agent?.promptTemplate ?? "",
   );
+  const [claudeConfigDir, setClaudeConfigDir] = useState(
+    agent?.claudeConfigDir ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -86,6 +89,9 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
           patch.executionMode = executionMode;
         if (promptTemplate !== agent.promptTemplate)
           patch.promptTemplate = promptTemplate;
+        if (claudeConfigDir !== (agent.claudeConfigDir ?? ""))
+          patch.claudeConfigDir =
+            claudeConfigDir.trim().length > 0 ? claudeConfigDir : null;
 
         if (Object.keys(patch).length === 0) {
           onOpenChange(false);
@@ -105,6 +111,8 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
           model,
           executionMode,
           promptTemplate,
+          claudeConfigDir:
+            claudeConfigDir.trim().length > 0 ? claudeConfigDir : null,
         });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -198,6 +206,24 @@ export function AgentFormDialog({ open, onOpenChange, agent }: Props) {
               Variables: <code>{"{{title}}"}</code>,{" "}
               <code>{"{{description}}"}</code>. If omitted, the issue is
               appended after the template.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="agent-claude-config-dir">Claude config directory</Label>
+            <Input
+              id="agent-claude-config-dir"
+              value={claudeConfigDir}
+              onChange={(e) => setClaudeConfigDir(e.target.value)}
+              maxLength={1024}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="/home/user/.config/claude"
+            />
+            <p className="text-xs text-muted-foreground">
+              Absolute path to the Claude Code configuration directory. Leave
+              empty to use the default. This allows using different API keys
+              or custom MCP servers per agent.
             </p>
           </div>
           {error ? (

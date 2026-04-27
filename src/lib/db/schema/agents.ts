@@ -12,6 +12,7 @@ export const agents = pgTable("agents", {
   model: text("model").notNull(),
   executionMode: agentExecutionModeEnum("execution_mode").notNull(),
   promptTemplate: text("prompt_template").notNull(),
+  claudeConfigDir: text("claude_config_dir"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
