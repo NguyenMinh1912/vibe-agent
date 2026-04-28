@@ -168,6 +168,63 @@ export function ProjectSettingsForm({ project }: Props) {
           alias from your local <code>~/.ssh/config</code>. Leave empty when
           this app runs on the same machine as your editor.
         </p>
+
+        <details className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground [&[open]>summary]:mb-2">
+          <summary className="cursor-pointer select-none font-medium text-foreground">
+            How to set this up (one-time, on your local machine)
+          </summary>
+          <ol className="mt-2 list-decimal space-y-2 pl-5">
+            <li>
+              Install VS Code on your local machine and add the{" "}
+              <a
+                href="https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Remote - SSH
+              </a>{" "}
+              extension.
+            </li>
+            <li>
+              Make sure you can already SSH into the VPS from a terminal:
+              <pre className="mt-1 overflow-x-auto rounded bg-background p-2 text-foreground">
+                ssh user@your-vps.example.com
+              </pre>
+              If not, copy your public key with{" "}
+              <code>ssh-copy-id user@your-vps.example.com</code> first.
+            </li>
+            <li>
+              Add a host alias to <code>~/.ssh/config</code> on your local
+              machine so you don&apos;t have to retype connection details:
+              <pre className="mt-1 overflow-x-auto rounded bg-background p-2 text-foreground">
+                {`Host my-vps
+  HostName your-vps.example.com
+  User your-user
+  IdentityFile ~/.ssh/id_ed25519`}
+              </pre>
+            </li>
+            <li>
+              Verify the alias works: <code>ssh my-vps</code> should log you
+              in without a password prompt.
+            </li>
+            <li>
+              Enter the alias (<code>my-vps</code>) — or any{" "}
+              <code>user@host</code> string — in the field above and save.
+              Clicking &quot;Open in VS Code&quot; will now launch your local
+              VS Code, which connects back to the VPS over SSH and opens the
+              worktree.
+            </li>
+          </ol>
+          <p className="mt-2">
+            Tip: the URL we hand off is{" "}
+            <code>
+              vscode://vscode-remote/ssh-remote+&lt;host&gt;&lt;path&gt;
+            </code>
+            . Your browser must be allowed to open <code>vscode://</code>{" "}
+            links — the first time, your OS will ask for permission.
+          </p>
+        </details>
       </div>
 
       {error ? (
