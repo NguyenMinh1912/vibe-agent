@@ -60,5 +60,7 @@ export {
 export {
   createGlobalTerminalRequest,
   deleteGlobalTerminalRequest,
+  listGlobalTerminalsRequest,
+  renameGlobalTerminalRequest,
   sendGlobalTerminalInputRequest,
 } from "./global-terminal";

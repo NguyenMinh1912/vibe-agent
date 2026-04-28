@@ -1,15 +1,31 @@
 import {
   handler,
   noContent,
+  ok,
+  parseJson,
   parseParams,
   requireSession,
 } from "@/lib/api";
-import { GlobalTerminalIdParamsSchema } from "@/lib/validations/global-terminal-schema";
-import { deleteGlobalTerminal } from "@/server/terminal";
+import {
+  GlobalTerminalIdParamsSchema,
+  UpdateGlobalTerminalSchema,
+} from "@/lib/validations/global-terminal-schema";
+import {
+  deleteGlobalTerminal,
+  renameGlobalTerminal,
+} from "@/server/terminal";
+
+export const PATCH = handler<{ id: string }>(async (req, ctx) => {
+  const session = await requireSession(req);
+  const { id } = parseParams(await ctx.params, GlobalTerminalIdParamsSchema);
+  const body = await parseJson(req, UpdateGlobalTerminalSchema);
+  const term = await renameGlobalTerminal(id, session.user.id, body.title);
+  return ok(term);
+});
 
 export const DELETE = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, GlobalTerminalIdParamsSchema);
-  await deleteGlobalTerminal(id);
+  await deleteGlobalTerminal(id, session.user.id);
   return noContent();
 });

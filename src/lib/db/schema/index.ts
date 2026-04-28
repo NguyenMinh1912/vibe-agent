@@ -6,4 +6,5 @@ export * from "./comments";
 export * from "./ai-providers";
 export * from "./agents";
 export * from "./api-keys";
+export * from "./global-terminals";
 export * from "./seeds";
