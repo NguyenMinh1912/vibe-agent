@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vibe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-vibe_agent}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vibe} -d ${POSTGRES_DB:-vibe_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Don't expose Postgres on the host by default in prod. Uncomment if you
+    # need to connect from outside the compose network.
+    # ports:
+    #   - "5432:5432"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Pin the Claude Code CLI version baked into the image.
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+    image: vibe-agent:prod
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env.prod
+    environment:
+      # Override DATABASE_URL so it points at the compose `db` service,
+      # regardless of what's in .env.prod (which may target an external DB).
+      DATABASE_URL: postgres://${POSTGRES_USER:-vibe}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vibe_agent}
+      NODE_ENV: production
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      # Mount the host directory that holds the git repos vibe-agent will
+      # operate on. Per-issue worktrees are created at <repoPath>.worktrees/,
+      # so the mount point inside the container must match the absolute
+      # `repoPath` you configure in the project settings UI.
+      #
+      # Example: if your project's repoPath is /workspace/my-app on the host,
+      # set REPOS_HOST_DIR=/workspace on the host so the same path is
+      # available inside the container.
+      - ${REPOS_HOST_DIR:?REPOS_HOST_DIR must point to the parent dir of your repos}:${REPOS_CONTAINER_DIR:-/workspace}
+      # Persist Claude Code's per-user config (~/.claude) across restarts.
+      - claude_home:/home/node/.claude
+      # Optional: mount your host SSH keys read-only so git can push/pull
+      # over SSH from inside the container. Uncomment if needed.
+      # - ${SSH_DIR:-~/.ssh}:/home/node/.ssh:ro
+
+  # One-shot migration runner. Invoke explicitly with:
+  #   docker compose -f docker-compose.prod.yml --profile migrate run --rm migrate
+  migrate:
+    image: vibe-agent:prod
+    profiles: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env.prod
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-vibe}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vibe_agent}
+      NODE_ENV: production
+    entrypoint: ["/usr/bin/tini", "--"]
+    command: ["node_modules/.bin/drizzle-kit", "migrate"]
+
+volumes:
+  postgres_data:
+  claude_home:
