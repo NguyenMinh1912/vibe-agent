@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { IssueDrawer } from "@/components/features/issues/issue-drawer";
-import { IssueList } from "@/components/features/issues/issue-list";
-import { NewIssueButton } from "@/components/features/issues/new-issue-button";
+import { IssuesSection } from "@/components/features/issues/issues-section";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { listIssues } from "@/server/issues";
@@ -60,15 +59,11 @@ export default async function ProjectDetailPage({
         </p>
       </header>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {total} {total === 1 ? "issue" : "issues"}
-          </h2>
-          <NewIssueButton projectId={parsed.data.id} size="sm" />
-        </div>
-        <IssueList issues={issues} />
-      </section>
+      <IssuesSection
+        projectId={parsed.data.id}
+        issues={issues}
+        total={total}
+      />
 
       <IssueDrawer project={project} issues={issues} />
     </div>
