@@ -16,9 +16,13 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireSession(req);
+    const session = await requireSession(req);
     const { id } = parseParams(await ctx.params, GlobalTerminalIdParamsSchema);
-    const stream = await streamGlobalTerminalOutput(id, req.signal);
+    const stream = await streamGlobalTerminalOutput(
+      id,
+      session.user.id,
+      req.signal,
+    );
     return new Response(stream, {
       headers: {
         "Content-Type": "text/event-stream",

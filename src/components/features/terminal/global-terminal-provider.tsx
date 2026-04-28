@@ -4,17 +4,22 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
 import {
   createGlobalTerminalRequest,
   deleteGlobalTerminalRequest,
+  listGlobalTerminalsRequest,
 } from "@/lib/api-client";
 
 export type GlobalTerminalTab = {
-  // Local id for the tab in the UI; stable across re-renders.
+  // Local id for the tab in the UI; stable across re-renders. For tabs
+  // already persisted on the server this matches `terminalId`; for in-flight
+  // creates we use a temporary id until the server returns.
   tabId: string;
   // The server-side terminal id. Null while the create request is in flight.
   terminalId: string | null;
@@ -54,6 +59,37 @@ export function GlobalTerminalProvider({
   const [height, setHeightState] = useState(DEFAULT_HEIGHT);
   const [tabs, setTabs] = useState<GlobalTerminalTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const hydratedRef = useRef(false);
+
+  // On mount, hydrate from the server so that refreshing the page (or
+  // opening the app on a different device) restores any terminal tabs the
+  // user previously created. Without this, only the React state would track
+  // tabs and they would disappear on every reload.
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const items = await listGlobalTerminalsRequest();
+        if (cancelled || items.length === 0) return;
+        setTabs(
+          items.map((t) => ({
+            tabId: t.id,
+            terminalId: t.id,
+            title: t.title,
+          })),
+        );
+        setActiveTabId(items[0].id);
+      } catch {
+        // Network/auth errors here aren't fatal — the panel will just start
+        // with no tabs, and `open()` will create a fresh one.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const setHeight = useCallback((px: number) => {
     if (typeof window === "undefined") {
@@ -75,13 +111,22 @@ export function GlobalTerminalProvider({
       setTabs((prev) => [...prev, placeholder]);
       setActiveTabId(tabId);
       try {
-        const term = await createGlobalTerminalRequest();
+        const term = await createGlobalTerminalRequest({ title });
+        // Swap the temp tabId for the server id so it's stable across
+        // refreshes (the hydrate path keys tabs by terminal id).
         setTabs((prev) =>
           prev.map((t) =>
-            t.tabId === tabId ? { ...t, terminalId: term.id } : t,
+            t.tabId === tabId
+              ? { ...t, tabId: term.id, terminalId: term.id, title: term.title }
+              : t,
           ),
         );
-        return { ...placeholder, terminalId: term.id };
+        setActiveTabId((prev) => (prev === tabId ? term.id : prev));
+        return {
+          tabId: term.id,
+          terminalId: term.id,
+          title: term.title,
+        };
       } catch (err) {
         // Drop the failing tab so the user can retry from a clean state.
         setTabs((prev) => prev.filter((t) => t.tabId !== tabId));
