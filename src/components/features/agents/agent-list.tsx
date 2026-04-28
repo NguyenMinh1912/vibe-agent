@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui";
+import { formatDate } from "@/lib/date-format";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
@@ -21,12 +22,6 @@ import { cn } from "@/lib/utils";
 import { AgentFormDialog } from "./agent-form-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { EXECUTION_MODE_LABEL } from "./agent-display";
-
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
 
 type Props = {
   agents: AgentDTO[];
@@ -108,7 +103,7 @@ export function AgentList({ agents, providers }: Props) {
                   {agent.promptTemplate}
                 </p>
                 <p className="pt-2 text-xs text-muted-foreground">
-                  Created {dateFormat.format(new Date(agent.createdAt))}
+                  Created {formatDate(agent.createdAt)}
                 </p>
               </CardHeader>
             </Card>

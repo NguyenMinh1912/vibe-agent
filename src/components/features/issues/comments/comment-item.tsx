@@ -25,6 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
 import type { AgentRunStatus } from "@/lib/validations/session-schema";
@@ -52,11 +53,6 @@ const STATUS_BADGE: Record<
 
 import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
-
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -182,7 +178,7 @@ export function CommentItem({
               })()
             ) : null}
             <span className="text-xs text-muted-foreground">
-              {dateFormat.format(new Date(comment.createdAt))}
+              {formatDateTime(comment.createdAt)}
               {edited ? " · edited" : null}
             </span>
             <div className="ml-auto flex items-center gap-1">

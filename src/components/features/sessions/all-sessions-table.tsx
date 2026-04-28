@@ -26,15 +26,11 @@ import {
   deleteSessionRequest,
   stopSessionRequest,
 } from "@/lib/api-client/sessions";
+import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { SessionWithIssueDTO } from "@/lib/validations/session-schema";
 
 import { statusBadgeVariant } from "./status";
-
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 type Props = {
   initialSessions: SessionWithIssueDTO[];
@@ -310,7 +306,7 @@ export function AllSessionsTable({ initialSessions }: Props) {
                   </td>
 
                   <td className="hidden px-3 py-2 text-xs text-muted-foreground sm:table-cell">
-                    {dateFormat.format(new Date(session.createdAt))}
+                    {formatDateTime(session.createdAt)}
                   </td>
 
                   <td className="px-3 py-2">

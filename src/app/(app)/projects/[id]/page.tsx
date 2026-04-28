@@ -4,14 +4,10 @@ import { notFound } from "next/navigation";
 
 import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
+import { formatDateTime } from "@/lib/date-format";
 import { IdSchema } from "@/lib/validations/common";
 import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
-
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export default async function ProjectDetailPage({
   params,
@@ -59,7 +55,7 @@ export default async function ProjectDetailPage({
           {project.repoPath}
         </p>
         <p className="text-xs text-muted-foreground">
-          Created {dateFormat.format(new Date(project.createdAt))}
+          Created {formatDateTime(project.createdAt)}
         </p>
       </header>
 
