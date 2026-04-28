@@ -5,13 +5,13 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -52,17 +52,21 @@ const selectClass = cn(
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
 
-export function CreateIssueDialog(props: Props) {
+export function CreateIssueDrawer(props: Props) {
   const { open, onOpenChange } = props;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New issue</DialogTitle>
-          <DialogDescription>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex flex-col p-0"
+        aria-describedby={undefined}
+      >
+        <SheetHeader className="border-b border-border/60 px-5 py-4">
+          <SheetTitle>New issue</SheetTitle>
+          <SheetDescription>
             Capture work to do in this project.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
         {open ? (
           <CreateIssueForm
             projectId={props.projectId}
@@ -74,8 +78,8 @@ export function CreateIssueDialog(props: Props) {
             onClose={() => onOpenChange(false)}
           />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -160,91 +164,97 @@ function CreateIssueForm({
   }
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-      {projects ? (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={handleSubmit}
+      noValidate
+    >
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {projects ? (
+          <div className="space-y-2">
+            <Label htmlFor="issue-project">Project</Label>
+            <select
+              id="issue-project"
+              className={selectClass}
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
+              disabled={projects.length === 0}
+            >
+              {projects.length === 0 ? (
+                <option value="">No projects available</option>
+              ) : null}
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className="space-y-2">
-          <Label htmlFor="issue-project">Project</Label>
-          <select
-            id="issue-project"
-            className={selectClass}
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-            disabled={projects.length === 0}
-          >
-            {projects.length === 0 ? (
-              <option value="">No projects available</option>
-            ) : null}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-      <div className="space-y-2">
-        <Label htmlFor="issue-title">Title</Label>
-        <Input
-          id="issue-title"
-          autoFocus
-          placeholder="Short summary"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          required
-          maxLength={200}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="issue-description">Description</Label>
-        <div
-          id="issue-description"
-          className="min-h-[7rem] max-h-[16rem] overflow-y-auto rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
-        >
-          <RichTextEditor
-            value={description}
-            placeholder="Add more context… Press / for commands"
-            onChange={setDescription}
+          <Label htmlFor="issue-title">Title</Label>
+          <Input
+            id="issue-title"
+            autoFocus
+            placeholder="Short summary"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            maxLength={200}
           />
         </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label htmlFor="issue-status">Status</Label>
-          <select
-            id="issue-status"
-            className={selectClass}
-            value={status}
-            onChange={(e) => setStatus(e.target.value as IssueStatus)}
+          <Label htmlFor="issue-description">Description</Label>
+          <div
+            id="issue-description"
+            className="min-h-[12rem] rounded-md border border-input bg-transparent p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
           >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL_DB[s]}
-              </option>
-            ))}
-          </select>
+            <RichTextEditor
+              value={description}
+              placeholder="Add more context… Press / for commands"
+              onChange={setDescription}
+            />
+          </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="issue-priority">Priority</Label>
-          <select
-            id="issue-priority"
-            className={selectClass}
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as IssuePriority)}
-          >
-            {PRIORITY_OPTIONS.map((p) => (
-              <option key={p} value={p}>
-                {PRIORITY_LABEL_DB[p]}
-              </option>
-            ))}
-          </select>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="issue-status">Status</Label>
+            <select
+              id="issue-status"
+              className={selectClass}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as IssueStatus)}
+            >
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL_DB[s]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="issue-priority">Priority</Label>
+            <select
+              id="issue-priority"
+              className={selectClass}
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as IssuePriority)}
+            >
+              {PRIORITY_OPTIONS.map((p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABEL_DB[p]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
-      {error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <DialogFooter>
+      <SheetFooter className="border-t border-border/60 px-5 py-3">
         <Button
           type="button"
           variant="ghost"
@@ -256,7 +266,7 @@ function CreateIssueForm({
         <Button type="submit" disabled={submitting}>
           {submitting ? "Creating…" : "Create issue"}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }
