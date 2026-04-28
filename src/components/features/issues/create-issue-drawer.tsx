@@ -254,16 +254,21 @@ function CreateIssueForm({
           </p>
         ) : null}
       </div>
-      <SheetFooter className="border-t border-border/60 px-5 py-3">
+      <SheetFooter className="flex-col-reverse gap-2 border-t border-border/60 px-5 py-3 sm:flex-row sm:justify-end">
         <Button
           type="button"
           variant="ghost"
           onClick={onClose}
           disabled={submitting}
+          className="w-full sm:w-auto"
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="w-full sm:w-auto"
+        >
           {submitting ? "Creating…" : "Create issue"}
         </Button>
       </SheetFooter>
