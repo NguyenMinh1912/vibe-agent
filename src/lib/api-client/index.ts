@@ -65,3 +65,4 @@ export {
   renameGlobalTerminalRequest,
   sendGlobalTerminalInputRequest,
 } from "./global-terminal";
+export { browseFolderRequest } from "./filesystem";
