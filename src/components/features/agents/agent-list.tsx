@@ -22,7 +22,7 @@ import { AgentFormDialog } from "./agent-form-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { EXECUTION_MODE_LABEL } from "./agent-display";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",

@@ -26,7 +26,7 @@ import {
 } from "./issue-display";
 import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });

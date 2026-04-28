@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/card";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",

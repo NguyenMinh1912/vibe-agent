@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });

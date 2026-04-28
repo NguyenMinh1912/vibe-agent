@@ -8,7 +8,7 @@ import { IdSchema } from "@/lib/validations/common";
 import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });

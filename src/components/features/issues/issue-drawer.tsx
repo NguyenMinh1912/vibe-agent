@@ -36,7 +36,7 @@ import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { PreviewButton } from "./preview-button";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });

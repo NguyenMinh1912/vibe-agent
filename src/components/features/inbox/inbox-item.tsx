@@ -10,11 +10,11 @@ import {
 import { cn } from "@/lib/utils";
 import type { InboxIssueDTO } from "@/lib/validations/issue-schema";
 
-const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+const TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
+const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });

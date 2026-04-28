@@ -23,7 +23,7 @@ import {
   useInlineIssue,
 } from "./inline-issue-fields";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });

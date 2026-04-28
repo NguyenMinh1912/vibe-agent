@@ -9,7 +9,7 @@ import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { statusBadgeVariant } from "./status";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });

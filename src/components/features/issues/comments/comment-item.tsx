@@ -53,7 +53,7 @@ const STATUS_BADGE: Record<
 import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });
