@@ -364,23 +364,45 @@ export async function sendAgentMessage(
 
   proc.on("close", (code) => {
     runs.delete(sessionId);
+    const status = handle.cancelled
+      ? "cancelled"
+      : code === 0
+        ? "succeeded"
+        : "failed";
+    // Broadcast the synthetic run_status terminal event first, so the
+    // Stop-button UI re-enables the input the instant the proc exits.
+    // The slow work below (issue-comment write) used to gate this, which
+    // left the UI stuck in "running" for seconds after a cancel.
+    broadcast(sessionId, {
+      id: `run-end-${Date.now()}`,
+      seq: -1,
+      event: {
+        type: "run_status",
+        status,
+        exitCode: code,
+      },
+      createdAt: new Date().toISOString(),
+    });
     void (async () => {
-      const status = handle.cancelled
-        ? "cancelled"
-        : code === 0
-          ? "succeeded"
-          : "failed";
-      await updateSessionAndPublish(sessionId, {
-        agentRunStatus: status,
-        ...(claudeSessionId
-          ? { agentClaudeSessionId: claudeSessionId }
-          : {}),
-      });
-      if (status !== "succeeded" && stderrBuf.trim()) {
-        await persistAndBroadcast(sessionId, {
-          type: "error",
-          message: stderrBuf.trim().slice(0, 4096),
+      try {
+        await updateSessionAndPublish(sessionId, {
+          agentRunStatus: status,
+          ...(claudeSessionId
+            ? { agentClaudeSessionId: claudeSessionId }
+            : {}),
         });
+      } catch (err) {
+        console.error("Failed to update session run status", err);
+      }
+      if (status !== "succeeded" && stderrBuf.trim()) {
+        try {
+          await persistAndBroadcast(sessionId, {
+            type: "error",
+            message: stderrBuf.trim().slice(0, 4096),
+          });
+        } catch (err) {
+          console.error("Failed to persist agent stderr", err);
+        }
       }
       const commentBody = formatAgentFinishComment({
         status,
@@ -412,17 +434,6 @@ export async function sendAgentMessage(
           console.error("Failed to post agent-finish comment", err);
         }
       }
-      // Emit a synthetic terminal event so SSE listeners can update UI state.
-      broadcast(sessionId, {
-        id: `run-end-${Date.now()}`,
-        seq: -1,
-        event: {
-          type: "run_status",
-          status,
-          exitCode: code,
-        },
-        createdAt: new Date().toISOString(),
-      });
     })();
   });
 }
