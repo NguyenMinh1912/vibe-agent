@@ -58,9 +58,11 @@ export function useAgent(sessionId: string) {
   const [state, setState] = useState<State>(initial);
   const [busy, setBusy] = useState(false);
   const eventsRef = useRef<AgentEventDTO[]>([]);
+  const seenSeqsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     eventsRef.current = [];
+    seenSeqsRef.current = new Set();
     setState(initial);
 
     const es = new EventSource(`/api/v1/sessions/${sessionId}/agent/events`);
@@ -81,6 +83,12 @@ export function useAgent(sessionId: string) {
         setState((s) => ({ ...s, runStatus: status }));
         return;
       }
+      // EventSource auto-reconnects after transient errors, and the server
+      // replays the full event history on every connect. Dedupe by `seq`
+      // (monotonic per session) so a reconnect doesn't double up events,
+      // which would produce duplicate React keys like `ev-35-0`.
+      if (seenSeqsRef.current.has(parsed.seq)) return;
+      seenSeqsRef.current.add(parsed.seq);
       eventsRef.current = [...eventsRef.current, parsed];
       const transcript = mapAgentEvents(eventsRef.current);
       const summary = computeAgentSummary(eventsRef.current);
