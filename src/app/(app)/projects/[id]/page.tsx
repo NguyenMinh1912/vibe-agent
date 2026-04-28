@@ -2,8 +2,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { IssueDrawer } from "@/components/features/issues/issue-drawer";
-import { IssuesSection } from "@/components/features/issues/issues-section";
+import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { listIssues } from "@/server/issues";
@@ -34,7 +33,7 @@ export default async function ProjectDetailPage({
   const { items: issues, total } = await listIssues({
     projectId: parsed.data.id,
     page: 1,
-    pageSize: 50,
+    pageSize: 10,
   });
 
   return (
@@ -64,13 +63,11 @@ export default async function ProjectDetailPage({
         </p>
       </header>
 
-      <IssuesSection
-        projectId={parsed.data.id}
-        issues={issues}
+      <ProjectIssuesPanel
+        project={project}
+        initialIssues={issues}
         total={total}
       />
-
-      <IssueDrawer project={project} issues={issues} />
     </div>
   );
 }
