@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -17,6 +18,8 @@ import { Label } from "@/components/ui/label";
 import { ApiClientError, createProjectRequest } from "@/lib/api-client";
 import { CreateProjectSchema } from "@/lib/validations/project-schema";
 
+import { FolderPickerDialog } from "./folder-picker-dialog";
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -29,6 +32,7 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
   const [repoPath, setRepoPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   function reset() {
     setName("");
@@ -36,6 +40,7 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
     setRepoPath("");
     setError(null);
     setSubmitting(false);
+    setPickerOpen(false);
   }
 
   function handleOpenChange(next: boolean) {
@@ -75,8 +80,9 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+    <>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent>
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
           <DialogDescription>
@@ -120,16 +126,28 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="project-repo-path">Repository path</Label>
-            <Input
-              id="project-repo-path"
-              placeholder="/Users/you/code/my-repo"
-              value={repoPath}
-              onChange={(e) => setRepoPath(e.target.value)}
-              required
-              maxLength={1024}
-              spellCheck={false}
-              autoComplete="off"
-            />
+            <div className="flex gap-2">
+              <Input
+                id="project-repo-path"
+                placeholder="/Users/you/code/my-repo"
+                value={repoPath}
+                onChange={(e) => setRepoPath(e.target.value)}
+                required
+                maxLength={1024}
+                spellCheck={false}
+                autoComplete="off"
+                className="font-mono text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPickerOpen(true)}
+                disabled={submitting}
+              >
+                <FolderOpen className="size-4" />
+                Browse
+              </Button>
+            </div>
             <p className="text-xs text-muted-foreground">
               Absolute path to the git repo where session worktrees will be
               created.
@@ -154,7 +172,14 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+      <FolderPickerDialog
+        open={pickerOpen}
+        initialPath={repoPath.trim() || undefined}
+        onOpenChange={setPickerOpen}
+        onSelect={(path) => setRepoPath(path)}
+      />
+    </>
   );
 }
