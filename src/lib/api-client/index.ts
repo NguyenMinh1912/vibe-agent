@@ -12,6 +12,7 @@ export {
   updateProjectRequest,
 } from "./projects";
 export {
+  cleanupIssueRequest,
   createIssueRequest,
   createPullRequestRequest,
   deleteIssueRequest,

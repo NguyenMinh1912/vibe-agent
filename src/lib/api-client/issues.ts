@@ -52,6 +52,18 @@ export function deleteIssueRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/issues/${id}`, { method: "DELETE" });
 }
 
+export type CleanupIssueResponse = {
+  removedSessions: number;
+};
+
+export function cleanupIssueRequest(
+  id: string,
+): Promise<CleanupIssueResponse> {
+  return apiFetch<CleanupIssueResponse>(`/api/v1/issues/${id}/cleanup`, {
+    method: "POST",
+  });
+}
+
 export type OpenEditorResponse = {
   /**
    * When set, the caller should navigate to this URL so the user's local
