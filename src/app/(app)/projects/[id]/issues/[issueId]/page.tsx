@@ -63,6 +63,7 @@ export default async function IssueDetailPage({
             issueId={issue.id}
             defaultTitle={issue.title}
             defaultBody={issue.description ?? ""}
+            existingPrUrl={issue.prUrl}
           />
           <OpenInVSCodeButton issueId={issue.id} />
           <OpenInTerminalButton issueId={issue.id} />

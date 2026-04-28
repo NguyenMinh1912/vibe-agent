@@ -153,6 +153,7 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
               issueId={issue.id}
               defaultTitle={issue.title}
               defaultBody={issue.description ?? ""}
+              existingPrUrl={issue.prUrl}
             />
             <OpenInVSCodeButton issueId={issue.id} />
             <OpenInTerminalButton issueId={issue.id} />

@@ -37,6 +37,7 @@ function toIssueDTO(row: Issue): IssueDTO {
     description: row.description,
     status: row.status,
     priority: row.priority,
+    prUrl: row.prUrl,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
