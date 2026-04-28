@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CreateIssueDialog } from "@/components/features/issues/create-issue-dialog";
+import { CreateIssueDrawer } from "@/components/features/issues/create-issue-drawer";
 import {
   ApiClientError,
   listInboxIssuesRequest,
@@ -192,7 +192,7 @@ export function InboxView({ initialIssues, projects }: Props) {
         </div>
       </header>
 
-      <CreateIssueDialog
+      <CreateIssueDrawer
         open={createOpen}
         onOpenChange={setCreateOpen}
         projects={projects}

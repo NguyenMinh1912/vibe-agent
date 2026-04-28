@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { CreateIssueDialog } from "./create-issue-dialog";
+import { CreateIssueDrawer } from "./create-issue-drawer";
 
 type Props = {
   projectId: string;
@@ -32,7 +32,7 @@ export function NewIssueButton({
         <Plus className="size-4" />
         {label}
       </Button>
-      <CreateIssueDialog
+      <CreateIssueDrawer
         projectId={projectId}
         open={open}
         onOpenChange={setOpen}
