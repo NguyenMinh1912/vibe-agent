@@ -1,3 +1,4 @@
+import type { GlobalTerminalDTO } from "@/lib/validations/global-terminal-schema";
 import type {
   CreateIssueInput,
   CreatePrInput,
@@ -78,6 +79,15 @@ export function openIssueWorktreeInEditorRequest(
 ): Promise<OpenEditorResponse> {
   return apiFetch<OpenEditorResponse>(
     `/api/v1/issues/${issueId}/open-editor`,
+    { method: "POST" },
+  );
+}
+
+export function openIssueTerminalRequest(
+  issueId: string,
+): Promise<GlobalTerminalDTO> {
+  return apiFetch<GlobalTerminalDTO>(
+    `/api/v1/issues/${issueId}/open-terminal`,
     { method: "POST" },
   );
 }

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { CreatePrButton } from "@/components/features/issues/create-pr-button";
 import { GitDiffButton } from "@/components/features/issues/git-diff/git-diff-button";
 import { IssueDetailView } from "@/components/features/issues/issue-detail-view";
+import { OpenInTerminalButton } from "@/components/features/issues/open-in-terminal-button";
 import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
 import { PreviewButton } from "@/components/features/issues/preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
@@ -64,6 +65,7 @@ export default async function IssueDetailPage({
             defaultBody={issue.description ?? ""}
           />
           <OpenInVSCodeButton issueId={issue.id} />
+          <OpenInTerminalButton issueId={issue.id} />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">

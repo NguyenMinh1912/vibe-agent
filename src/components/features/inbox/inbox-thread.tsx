@@ -18,6 +18,7 @@ import {
   InlinePriority,
   InlineStatus,
 } from "@/components/features/issues/inline-issue-fields";
+import { OpenInTerminalButton } from "@/components/features/issues/open-in-terminal-button";
 import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
 import { PreviewButton } from "@/components/features/issues/preview-button";
 import { Button } from "@/components/ui/button";
@@ -154,6 +155,7 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
               defaultBody={issue.description ?? ""}
             />
             <OpenInVSCodeButton issueId={issue.id} />
+            <OpenInTerminalButton issueId={issue.id} />
             <Button asChild variant="outline" size="sm" className="shrink-0">
               <Link
                 href={`/projects/${issue.projectId}/issues/${issue.id}`}

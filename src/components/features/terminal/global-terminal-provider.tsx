@@ -15,6 +15,7 @@ import {
   deleteGlobalTerminalRequest,
   listGlobalTerminalsRequest,
 } from "@/lib/api-client";
+import type { GlobalTerminalDTO } from "@/lib/validations/global-terminal-schema";
 
 export type GlobalTerminalTab = {
   // Local id for the tab in the UI; stable across re-renders. For tabs
@@ -42,6 +43,7 @@ type GlobalTerminalContextValue = {
   activeTabId: string | null;
   setActiveTab: (tabId: string) => void;
   addTab: () => Promise<void>;
+  attachTab: (terminal: GlobalTerminalDTO) => void;
   closeTab: (tabId: string) => Promise<void>;
 };
 
@@ -257,6 +259,22 @@ export function GlobalTerminalProvider({
     await createTab(`Terminal ${nextIndex}`).catch(() => undefined);
   }, [tabs.length, createTab]);
 
+  // Add a tab for a terminal that was already created on the server (e.g. via
+  // a feature-specific endpoint that needs to set cwd or other fields the
+  // public create endpoint doesn't expose). If the terminal already has a tab
+  // we just focus it and open the panel.
+  const attachTab = useCallback((terminal: GlobalTerminalDTO) => {
+    setIsOpen(true);
+    setTabs((prev) => {
+      if (prev.some((t) => t.terminalId === terminal.id)) return prev;
+      return [
+        ...prev,
+        { tabId: terminal.id, terminalId: terminal.id, title: terminal.title },
+      ];
+    });
+    setActiveTabId(terminal.id);
+  }, []);
+
   const closeTab = useCallback(
     async (tabId: string) => {
       const target = tabs.find((t) => t.tabId === tabId);
@@ -290,6 +308,7 @@ export function GlobalTerminalProvider({
       activeTabId,
       setActiveTab: setActiveTabId,
       addTab,
+      attachTab,
       closeTab,
     }),
     [
@@ -305,6 +324,7 @@ export function GlobalTerminalProvider({
       tabs,
       activeTabId,
       addTab,
+      attachTab,
       closeTab,
     ],
   );

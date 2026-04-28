@@ -32,6 +32,7 @@ import {
   InlineTitle,
   useInlineIssue,
 } from "./inline-issue-fields";
+import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { PreviewButton } from "./preview-button";
 
@@ -100,6 +101,7 @@ export function IssueDrawer({ project, issues }: Props) {
                   defaultBody={issue.description ?? ""}
                 />
                 <OpenInVSCodeButton issueId={issue.id} />
+                <OpenInTerminalButton issueId={issue.id} onOpened={close} />
                 <DeleteIssueAction issue={issue} onDeleted={close} />
                 <span
                   aria-hidden
