@@ -57,3 +57,8 @@ export {
   listAiProvidersRequest,
   updateAiProviderRequest,
 } from "./ai-providers";
+export {
+  createGlobalTerminalRequest,
+  deleteGlobalTerminalRequest,
+  sendGlobalTerminalInputRequest,
+} from "./global-terminal";

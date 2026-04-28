@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
 import { AuthProvider } from "@/components/features/auth";
+import { GlobalTerminalPanel } from "@/components/features/terminal/global-terminal-panel";
+import { GlobalTerminalProvider } from "@/components/features/terminal/global-terminal-provider";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { getCurrentUser } from "@/server/auth";
@@ -18,13 +20,16 @@ export default async function AppLayout({
 
   return (
     <AuthProvider initialUser={user}>
-      <div className="flex min-h-screen">
-        <AppSidebar projects={projects} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader />
-          <main className="flex-1 overflow-y-auto">{children}</main>
+      <GlobalTerminalProvider>
+        <div className="flex min-h-screen">
+          <AppSidebar projects={projects} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <AppHeader />
+            <main className="flex-1 overflow-y-auto">{children}</main>
+          </div>
         </div>
-      </div>
+        <GlobalTerminalPanel />
+      </GlobalTerminalProvider>
     </AuthProvider>
   );
 }

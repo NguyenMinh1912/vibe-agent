@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Filter, SlidersHorizontal } from "lucide-react";
+import { Filter, SlidersHorizontal, Terminal } from "lucide-react";
 
+import { useGlobalTerminal } from "@/components/features/terminal/global-terminal-provider";
 import { Button } from "@/components/ui/button";
 
 const titles: Record<string, string> = {
@@ -23,6 +24,7 @@ function deriveTitle(pathname: string) {
 export function AppHeader() {
   const pathname = usePathname();
   const title = deriveTitle(pathname);
+  const { toggle: toggleTerminal, isOpen: terminalOpen } = useGlobalTerminal();
 
   return (
     <header className="flex h-12 items-center justify-between border-b border-border/60 px-4">
@@ -35,6 +37,15 @@ export function AppHeader() {
         </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Display options">
           <SlidersHorizontal />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Toggle terminal"
+          aria-pressed={terminalOpen}
+          onClick={() => void toggleTerminal()}
+        >
+          <Terminal />
         </Button>
       </div>
     </header>
