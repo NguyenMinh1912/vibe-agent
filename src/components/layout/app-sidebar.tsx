@@ -13,11 +13,11 @@ export function AppSidebar({ projects }: { projects: ProjectDTO[] }) {
     <aside
       data-collapsed={collapsed ? "true" : "false"}
       className={cn(
-        "hidden shrink-0 flex-col overflow-hidden border-r border-border/60 bg-muted/20",
-        collapsed ? "md:hidden" : "md:flex md:w-60",
+        "hidden shrink-0 flex-col overflow-hidden border-r border-border/60 bg-muted/20 transition-[width] duration-150 md:flex",
+        collapsed ? "md:w-14" : "md:w-60",
       )}
     >
-      <SidebarContent projects={projects} />
+      <SidebarContent projects={projects} collapsed={collapsed} />
     </aside>
   );
 }
