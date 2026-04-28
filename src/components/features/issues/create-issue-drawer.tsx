@@ -8,7 +8,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -253,25 +252,25 @@ function CreateIssueForm({
             {error}
           </p>
         ) : null}
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onClose}
+            disabled={submitting}
+            className="w-full sm:w-auto"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={submitting}
+            className="w-full sm:w-auto"
+          >
+            {submitting ? "Creating…" : "Create issue"}
+          </Button>
+        </div>
       </div>
-      <SheetFooter className="flex-col-reverse gap-2 border-t border-border/60 px-5 py-3 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onClose}
-          disabled={submitting}
-          className="w-full sm:w-auto"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={submitting}
-          className="w-full sm:w-auto"
-        >
-          {submitting ? "Creating…" : "Create issue"}
-        </Button>
-      </SheetFooter>
     </form>
   );
 }
