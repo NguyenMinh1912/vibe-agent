@@ -2,7 +2,9 @@
 
 import {
   Bot,
+  Check,
   CheckCircle2,
+  Copy,
   CornerDownRight,
   Loader2,
   MoreHorizontal,
@@ -98,11 +100,22 @@ export function CommentItem({
   className,
 }: Props) {
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
   const isAgent = comment.actorType === "agent";
   const isAuthor = !isAgent && comment.author.id === currentUserId;
   const canEdit = isAuthor;
   const canDelete = isAuthor || isAdmin;
   const edited = comment.updatedAt !== comment.createdAt;
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(comment.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard may be unavailable in non-secure contexts; ignore
+    }
+  }
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -173,6 +186,21 @@ export function CommentItem({
               {edited ? " · edited" : null}
             </span>
             <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handleCopy}
+                className="size-7 text-muted-foreground"
+                aria-label={copied ? "Copied" : "Copy comment"}
+                title={copied ? "Copied!" : "Copy comment"}
+              >
+                {copied ? (
+                  <Check className="size-3.5" />
+                ) : (
+                  <Copy className="size-3.5" />
+                )}
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
