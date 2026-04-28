@@ -23,6 +23,10 @@ export const issues = pgTable("issues", {
   projectId: uuid("project_id")
     .notNull()
     .references(() => projects.id, { onDelete: "cascade" }),
+  // Jira-style issue key, e.g. "ABC-1". Allocated at insert time from
+  // the parent project's key + an atomically-incremented sequence number,
+  // so it is globally unique on its own.
+  key: text("key").notNull().unique(),
   title: text("title").notNull(),
   description: text("description"),
   status: issueStatusEnum("status").notNull().default("backlog"),

@@ -48,9 +48,14 @@ export default async function ProjectDetailPage({
       </Link>
 
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {project.name}
-        </h1>
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-muted px-2 py-0.5 font-mono text-sm text-muted-foreground">
+            {project.key}
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {project.name}
+          </h1>
+        </div>
         <p className="font-mono text-sm text-muted-foreground">
           {project.repoPath}
         </p>

@@ -8,12 +8,15 @@ import type {
   ListIssuesQuery,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
-import { findProjectById } from "@/server/projects/project.repository";
+import {
+  allocateNextIssueNumber,
+  findProjectById,
+} from "@/server/projects/project.repository";
+import { publishSessionEvent } from "@/server/sessions/session.events";
 import {
   deleteSession as deleteSessionRow,
   listSessionsByIssue,
 } from "@/server/sessions/session.repository";
-import { publishSessionEvent } from "@/server/sessions/session.events";
 import { tmuxKillSession } from "@/server/sessions/tmux";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
 
@@ -29,6 +32,7 @@ function toIssueDTO(row: Issue): IssueDTO {
   return {
     id: row.id,
     projectId: row.projectId,
+    key: row.key,
     title: row.title,
     description: row.description,
     status: row.status,
@@ -62,11 +66,16 @@ export async function getIssueById(id: string): Promise<IssueDTO> {
 export async function createIssue(
   input: CreateIssueInput,
 ): Promise<IssueDTO> {
-  const project = await findProjectById(input.projectId);
-  if (!project) throw ApiError.notFound("Project not found");
+  // Atomically reserve the next issue number on the parent project. This
+  // both validates the project exists and serializes concurrent creates so
+  // each issue gets a unique sequence number.
+  const allocation = await allocateNextIssueNumber(input.projectId);
+  if (!allocation) throw ApiError.notFound("Project not found");
+  const issueKey = `${allocation.key}-${allocation.nextNumber}`;
 
   const row = await insertIssue({
     projectId: input.projectId,
+    key: issueKey,
     title: input.title,
     description: input.description ?? null,
     ...(input.status ? { status: input.status } : {}),

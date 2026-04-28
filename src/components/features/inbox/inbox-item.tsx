@@ -83,6 +83,8 @@ export function InboxItem({ issue, active, onSelect }: Props) {
         </div>
         <div className="mt-0.5 flex items-center gap-1 text-[11px] uppercase tracking-wide text-muted-foreground">
           <span className="truncate">{issue.projectName}</span>
+          <span>·</span>
+          <span className="font-mono normal-case">{issue.key}</span>
           {issue.commentCount > 0 ? (
             <>
               <span>·</span>

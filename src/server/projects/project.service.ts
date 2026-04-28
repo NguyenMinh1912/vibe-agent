@@ -9,8 +9,10 @@ import type {
   UpdateProjectInput,
 } from "@/lib/validations/project-schema";
 
+import { generateUniqueProjectKey } from "./key";
 import {
   findProjectById,
+  findProjectByKey,
   insertProject,
   listProjectsPage,
   updateProject as updateProjectRow,
@@ -20,6 +22,7 @@ function toProjectDTO(row: Project): ProjectDTO {
   return {
     id: row.id,
     name: row.name,
+    key: row.key,
     repoPath: row.repoPath,
     previewScript: row.previewScript ?? null,
     vscodeSshHost: row.vscodeSshHost ?? null,
@@ -46,8 +49,21 @@ export async function listProjects(q: ListProjectsQuery): Promise<{
 export async function createProject(
   input: CreateProjectInput,
 ): Promise<ProjectDTO> {
+  let key: string;
+  if (input.key) {
+    // Caller supplied a key — must be free.
+    const existing = await findProjectByKey(input.key);
+    if (existing) {
+      throw ApiError.conflict(`Project key "${input.key}" is already in use`);
+    }
+    key = input.key;
+  } else {
+    key = await generateUniqueProjectKey(input.name);
+  }
+
   const row = await insertProject({
     name: input.name,
+    key,
     repoPath: input.repoPath,
     previewScript: input.previewScript ?? null,
     vscodeSshHost: input.vscodeSshHost ?? null,

@@ -321,8 +321,9 @@ function KanbanCard({
           className="mt-0.5 shrink-0 text-muted-foreground"
         />
       </div>
-      <div className="mt-2 text-xs text-muted-foreground">
-        {dateFormat.format(new Date(issue.updatedAt))}
+      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+        <span className="font-mono">{issue.key}</span>
+        <span>{dateFormat.format(new Date(issue.updatedAt))}</span>
       </div>
     </div>
   );

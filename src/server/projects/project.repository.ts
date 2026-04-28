@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -44,6 +44,15 @@ export async function findProjectById(id: string): Promise<Project | null> {
   return row ?? null;
 }
 
+export async function findProjectByKey(key: string): Promise<Project | null> {
+  const [row] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.key, key))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function updateProject(
   id: string,
   patch: Partial<NewProject>,
@@ -53,5 +62,26 @@ export async function updateProject(
     .set({ ...patch, updatedAt: new Date() })
     .where(eq(projects.id, id))
     .returning();
+  return row ?? null;
+}
+
+/**
+ * Atomically allocate the next issue sequence number for a project.
+ * Implemented as a single `UPDATE … RETURNING`, which Postgres serializes
+ * per-row, so concurrent issue creation can never hand out the same number.
+ *
+ * Returns null if the project doesn't exist.
+ */
+export async function allocateNextIssueNumber(
+  projectId: string,
+): Promise<{ key: string; nextNumber: number } | null> {
+  const [row] = await db
+    .update(projects)
+    .set({
+      issueSequence: sql`${projects.issueSequence} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(projects.id, projectId))
+    .returning({ key: projects.key, nextNumber: projects.issueSequence });
   return row ?? null;
 }

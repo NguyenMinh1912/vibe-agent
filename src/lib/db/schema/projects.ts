@@ -1,8 +1,15 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  // Short, human-readable, Jira-style identifier (e.g. "ABC", "PROJ").
+  // Unique across all projects; used as the prefix for issue keys.
+  key: text("key").notNull().unique(),
+  // Monotonically increasing counter used to mint the next issue key for
+  // this project. Always allocated via an atomic UPDATE … RETURNING so
+  // concurrent issue creation can't hand out the same number.
+  issueSequence: integer("issue_sequence").notNull().default(0),
   repoPath: text("repo_path").notNull(),
   previewScript: text("preview_script"),
   vscodeSshHost: text("vscode_ssh_host"),

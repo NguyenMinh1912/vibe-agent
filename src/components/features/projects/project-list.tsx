@@ -25,9 +25,14 @@ export function ProjectList({ projects }: { projects: ProjectDTO[] }) {
         >
           <Card className="h-full hover:border-foreground/30 hover:bg-muted/30">
             <CardHeader>
-              <CardTitle className="truncate text-base">
-                {project.name}
-              </CardTitle>
+              <div className="flex items-start gap-2">
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                  {project.key}
+                </span>
+                <CardTitle className="truncate text-base">
+                  {project.name}
+                </CardTitle>
+              </div>
               <CardDescription className="truncate font-mono">
                 {project.repoPath}
               </CardDescription>
