@@ -26,13 +26,18 @@ export type GlobalTerminalTab = {
   title: string;
 };
 
+export type GlobalTerminalPosition = "top" | "bottom" | "left" | "right";
+
 type GlobalTerminalContextValue = {
   isOpen: boolean;
   open: () => Promise<void>;
   close: () => void;
   toggle: () => Promise<void>;
+  position: GlobalTerminalPosition;
+  setPosition: (pos: GlobalTerminalPosition) => void;
   height: number;
-  setHeight: (px: number) => void;
+  width: number;
+  setSize: (px: number) => void;
   tabs: GlobalTerminalTab[];
   activeTabId: string | null;
   setActiveTab: (tabId: string) => void;
@@ -45,6 +50,58 @@ const GlobalTerminalContext =
 
 const MIN_HEIGHT = 140;
 const DEFAULT_HEIGHT = 300;
+const MIN_WIDTH = 240;
+const DEFAULT_WIDTH = 480;
+
+const STORAGE_KEY = "vibe.globalTerminal.layout";
+
+const VALID_POSITIONS: readonly GlobalTerminalPosition[] = [
+  "top",
+  "bottom",
+  "left",
+  "right",
+];
+
+type StoredLayout = {
+  position: GlobalTerminalPosition;
+  height: number;
+  width: number;
+};
+
+const DEFAULT_LAYOUT: StoredLayout = {
+  position: "bottom",
+  height: DEFAULT_HEIGHT,
+  width: DEFAULT_WIDTH,
+};
+
+// Reads layout from localStorage on first client render. Falls back to the
+// default on the server (where `window` is undefined) and on any parse
+// failure. Used as a lazy useState initializer so we don't trigger a
+// cascading render via setState-in-effect.
+function readStoredLayout(): StoredLayout {
+  if (typeof window === "undefined") return DEFAULT_LAYOUT;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_LAYOUT;
+    const parsed = JSON.parse(raw) as Partial<StoredLayout>;
+    return {
+      position:
+        parsed.position && VALID_POSITIONS.includes(parsed.position)
+          ? parsed.position
+          : DEFAULT_LAYOUT.position,
+      height:
+        typeof parsed.height === "number" && Number.isFinite(parsed.height)
+          ? Math.max(MIN_HEIGHT, parsed.height)
+          : DEFAULT_LAYOUT.height,
+      width:
+        typeof parsed.width === "number" && Number.isFinite(parsed.width)
+          ? Math.max(MIN_WIDTH, parsed.width)
+          : DEFAULT_LAYOUT.width,
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
 
 function makeTabId(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -56,10 +113,31 @@ export function GlobalTerminalProvider({
   children: React.ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [height, setHeightState] = useState(DEFAULT_HEIGHT);
+  // Lazy initializers run once and read from localStorage on the client.
+  // The panel renders nothing until the user opens it, so any difference
+  // between server (default) and client (stored) layout is invisible and
+  // can't trigger a hydration warning.
+  const [position, setPositionState] = useState<GlobalTerminalPosition>(
+    () => readStoredLayout().position,
+  );
+  const [height, setHeightState] = useState(() => readStoredLayout().height);
+  const [width, setWidthState] = useState(() => readStoredLayout().width);
   const [tabs, setTabs] = useState<GlobalTerminalTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const hydratedRef = useRef(false);
+
+  // Persist layout whenever it changes.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ position, height, width }),
+      );
+    } catch {
+      // ignore quota/security errors
+    }
+  }, [position, height, width]);
 
   // On mount, hydrate from the server so that refreshing the page (or
   // opening the app on a different device) restores any terminal tabs the
@@ -91,14 +169,32 @@ export function GlobalTerminalProvider({
     };
   }, []);
 
-  const setHeight = useCallback((px: number) => {
-    if (typeof window === "undefined") {
-      setHeightState(px);
-      return;
-    }
-    const max = Math.max(MIN_HEIGHT, window.innerHeight - 80);
-    setHeightState(Math.min(Math.max(px, MIN_HEIGHT), max));
+  const setPosition = useCallback((pos: GlobalTerminalPosition) => {
+    setPositionState(pos);
   }, []);
+
+  // Sets the active dimension based on the current position: height for
+  // top/bottom docking, width for left/right.
+  const setSize = useCallback(
+    (px: number) => {
+      if (typeof window === "undefined") {
+        if (position === "left" || position === "right") {
+          setWidthState(Math.max(px, MIN_WIDTH));
+        } else {
+          setHeightState(Math.max(px, MIN_HEIGHT));
+        }
+        return;
+      }
+      if (position === "left" || position === "right") {
+        const max = Math.max(MIN_WIDTH, window.innerWidth - 80);
+        setWidthState(Math.min(Math.max(px, MIN_WIDTH), max));
+      } else {
+        const max = Math.max(MIN_HEIGHT, window.innerHeight - 80);
+        setHeightState(Math.min(Math.max(px, MIN_HEIGHT), max));
+      }
+    },
+    [position],
+  );
 
   const createTab = useCallback(
     async (title: string): Promise<GlobalTerminalTab> => {
@@ -185,8 +281,11 @@ export function GlobalTerminalProvider({
       open,
       close,
       toggle,
+      position,
+      setPosition,
       height,
-      setHeight,
+      width,
+      setSize,
       tabs,
       activeTabId,
       setActiveTab: setActiveTabId,
@@ -198,8 +297,11 @@ export function GlobalTerminalProvider({
       open,
       close,
       toggle,
+      position,
+      setPosition,
       height,
-      setHeight,
+      width,
+      setSize,
       tabs,
       activeTabId,
       addTab,
