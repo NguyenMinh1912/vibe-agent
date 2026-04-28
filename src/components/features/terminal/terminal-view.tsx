@@ -70,12 +70,31 @@ export function TerminalView({ sessionId }: Props) {
         // EventSource will auto-reconnect; nothing to do here.
       };
 
+      let inputBuffer = "";
+      let flushTimer: ReturnType<typeof setTimeout> | null = null;
+      const FLUSH_INTERVAL_MS = 30;
+
+      const flushInput = () => {
+        if (flushTimer !== null) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        if (inputBuffer.length === 0) return;
+        const data = inputBuffer;
+        inputBuffer = "";
+        void sendSessionInputRequest(sessionId, data).catch(() => undefined);
+      };
+
       const dataDisposable = term.onData((d) => {
-        void sendSessionInputRequest(sessionId, d).catch(() => undefined);
+        inputBuffer += d;
+        if (flushTimer === null) {
+          flushTimer = setTimeout(flushInput, FLUSH_INTERVAL_MS);
+        }
       });
 
       cleanups.push(
         () => dataDisposable.dispose(),
+        () => flushInput(),
         () => resizeObs.disconnect(),
         () => es.close(),
         () => term.dispose(),

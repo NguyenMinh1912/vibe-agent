@@ -72,14 +72,33 @@ export function GlobalTerminalView({ terminalId }: Props) {
         // EventSource auto-reconnects.
       };
 
-      const dataDisposable = term.onData((d) => {
-        void sendGlobalTerminalInputRequest(terminalId, d).catch(
+      let inputBuffer = "";
+      let flushTimer: ReturnType<typeof setTimeout> | null = null;
+      const FLUSH_INTERVAL_MS = 30;
+
+      const flushInput = () => {
+        if (flushTimer !== null) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        if (inputBuffer.length === 0) return;
+        const data = inputBuffer;
+        inputBuffer = "";
+        void sendGlobalTerminalInputRequest(terminalId, data).catch(
           () => undefined,
         );
+      };
+
+      const dataDisposable = term.onData((d) => {
+        inputBuffer += d;
+        if (flushTimer === null) {
+          flushTimer = setTimeout(flushInput, FLUSH_INTERVAL_MS);
+        }
       });
 
       cleanups.push(
         () => dataDisposable.dispose(),
+        () => flushInput(),
         () => resizeObs.disconnect(),
         () => es.close(),
         () => term.dispose(),
