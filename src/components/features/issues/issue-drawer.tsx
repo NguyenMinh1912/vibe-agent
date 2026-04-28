@@ -50,24 +50,27 @@ export function IssueDrawer({ project, issues }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const issueId = searchParams.get("issue");
+  const sessionId = searchParams.get("session");
   const issue = issueId ? issues.find((i) => i.id === issueId) ?? null : null;
   const open = Boolean(issueId);
 
   const close = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("issue");
+    params.delete("session");
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const openSessionInDetail = useCallback(
-    (sessionId: string) => {
-      if (!issue) return;
-      router.push(
-        `/projects/${project.id}/issues/${issue.id}?session=${sessionId}`,
-      );
+  const setSelectedSession = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (id) params.set("session", id);
+      else params.delete("session");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [issue, project.id, router],
+    [pathname, router, searchParams],
   );
 
   return (
@@ -129,7 +132,11 @@ export function IssueDrawer({ project, issues }: Props) {
         </div>
 
         {issue ? (
-          <DrawerBody issue={issue} onOpenSession={openSessionInDetail} />
+          <DrawerBody
+            issue={issue}
+            selectedSessionId={sessionId}
+            onSelectSession={setSelectedSession}
+          />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
             <SheetTitle className="text-base">Issue not found</SheetTitle>
@@ -143,10 +150,12 @@ export function IssueDrawer({ project, issues }: Props) {
 
 function DrawerBody({
   issue: initial,
-  onOpenSession,
+  selectedSessionId,
+  onSelectSession,
 }: {
   issue: IssueDTO;
-  onOpenSession: (sessionId: string) => void;
+  selectedSessionId: string | null;
+  onSelectSession: (sessionId: string | null) => void;
 }) {
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
@@ -187,7 +196,11 @@ function DrawerBody({
           onSave={(description) => save({ description })}
         />
       </div>
-      <SessionsSection issue={issue} onOpenSession={onOpenSession} />
+      <SessionsSection
+        issue={issue}
+        selectedSessionId={selectedSessionId}
+        onSelectSession={onSelectSession}
+      />
       <div className="border-t border-border/60 pt-5">
         <CommentsSection issueId={issue.id} />
       </div>
