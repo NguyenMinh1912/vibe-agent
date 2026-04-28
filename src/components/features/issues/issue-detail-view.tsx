@@ -37,7 +37,7 @@ export function IssueDetailView({ issue: initial }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const { issue, error, save } = useInlineIssue(initial);
+  const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
   const {
     sessions,
     loading,
@@ -160,6 +160,7 @@ export function IssueDetailView({ issue: initial }: Props) {
           {error}
         </p>
       ) : null}
+      {cleanupDialog}
     </div>
   );
 
