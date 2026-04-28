@@ -73,7 +73,7 @@ export function SessionPaneDrawer({
     >
       <SheetContent
         side="right"
-        className="flex w-full max-w-none flex-col p-0 sm:max-w-[760px] lg:max-w-[1040px] xl:max-w-[1200px]"
+        className="flex flex-col p-0"
         aria-describedby={undefined}
       >
         <SheetTitle className="sr-only">Session</SheetTitle>
