@@ -64,6 +64,11 @@ type RunHandle = {
 
 const listeners = new Map<string, Set<Listener>>();
 const runs = new Map<string, RunHandle>();
+// Per-session write queue. nextAgentSeq() is MAX(seq)+1, so concurrent
+// persists during a fast NDJSON burst can read the same MAX and collide
+// on seq — which then breaks React keys downstream. Chain writes so seq
+// allocation and insert happen one at a time per session.
+const writeQueues = new Map<string, Promise<void>>();
 
 function broadcast(sessionId: string, event: AgentEventDTO): void {
   const set = listeners.get(sessionId);
@@ -111,18 +116,31 @@ export async function persistAndBroadcast(
   sessionId: string,
   rawEvent: unknown,
 ): Promise<void> {
-  const seq = await nextAgentSeq(sessionId);
-  const row = await insertAgentEvent({
-    sessionId,
-    seq,
-    event: rawEvent as object,
+  const prev = writeQueues.get(sessionId) ?? Promise.resolve();
+  const next = prev.then(async () => {
+    const seq = await nextAgentSeq(sessionId);
+    const row = await insertAgentEvent({
+      sessionId,
+      seq,
+      event: rawEvent as object,
+    });
+    broadcast(sessionId, {
+      id: row.id,
+      seq: row.seq,
+      event: row.event,
+      createdAt: row.createdAt.toISOString(),
+    });
   });
-  broadcast(sessionId, {
-    id: row.id,
-    seq: row.seq,
-    event: row.event,
-    createdAt: row.createdAt.toISOString(),
+  // Swallow errors on the chained promise so one failure doesn't poison
+  // every subsequent write — but still surface the error to the caller.
+  const tracked = next.catch(() => {});
+  writeQueues.set(sessionId, tracked);
+  void tracked.finally(() => {
+    if (writeQueues.get(sessionId) === tracked) {
+      writeQueues.delete(sessionId);
+    }
   });
+  return next;
 }
 
 export function isAgentRunning(sessionId: string): boolean {

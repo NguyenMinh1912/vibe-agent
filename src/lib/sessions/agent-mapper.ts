@@ -109,10 +109,9 @@ function flattenContent(
  * results are emitted as private kinds (`_tool_use`, `_tool_result`) so the
  * pairing pass can merge them.
  */
-function mapAgentEventRaw(raw: unknown, seq: number): RawItem[] {
+function mapAgentEventRaw(raw: unknown, baseId: string): RawItem[] {
   if (!raw || typeof raw !== "object") return [];
   const ev = raw as { type?: string; subtype?: string } & Record<string, Json>;
-  const baseId = `ev-${seq}`;
 
   if (ev.type === "system") {
     return [
@@ -320,10 +319,16 @@ export function computeAgentSummary(
 }
 
 export function mapAgentEvents(
-  events: Array<{ seq: number; event: unknown }>,
+  events: Array<{ id?: string; seq: number; event: unknown }>,
 ): TranscriptItem[] {
   const raw: RawItem[] = [];
-  for (const e of events) raw.push(...mapAgentEventRaw(e.event, e.seq));
+  // Prefer the persisted row UUID as the base id — historical data may
+  // contain rows with duplicate seq values (from a since-fixed concurrency
+  // bug in persistAndBroadcast), and React keys must remain unique.
+  for (const e of events) {
+    const baseId = e.id ? `ev-${e.id}` : `ev-${e.seq}`;
+    raw.push(...mapAgentEventRaw(e.event, baseId));
+  }
 
   // Merge tool_results into preceding tool_uses with the same toolUseId.
   // Walk backwards once we hit a result so resumed sessions still pair up.
