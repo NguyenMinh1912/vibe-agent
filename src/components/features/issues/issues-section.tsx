@@ -1,7 +1,7 @@
 "use client";
 
 import { LayoutGrid, List as ListIcon } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,8 @@ import { IssueList } from "./issue-list";
 import { NewIssueButton } from "./new-issue-button";
 
 type ViewMode = "list" | "kanban";
+
+const VIEW_STORAGE_KEY = "vibe-agent:issues-view-mode";
 
 function parseView(value: string | null): ViewMode {
   return value === "kanban" ? "kanban" : "list";
@@ -25,18 +27,28 @@ export function IssuesSection({
   issues: IssueDTO[];
   total: number;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const view = parseView(searchParams.get("view"));
+  const [view, setViewState] = useState<ViewMode>("list");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      const parsed = parseView(stored);
+      setViewState(parsed);
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
+  }, []);
 
   function setView(next: ViewMode) {
     if (next === view) return;
-    const params = new URLSearchParams(searchParams.toString());
-    if (next === "kanban") params.set("view", "kanban");
-    else params.delete("view");
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setViewState(next);
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
   }
 
   return (
