@@ -115,7 +115,7 @@ export function IssueDetailView({ issue: initial }: Props) {
             onSave={(priority) => save({ priority })}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground" suppressHydrationWarning>
           Updated {dateFormat.format(new Date(issue.updatedAt))}
         </p>
       </header>
