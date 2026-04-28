@@ -5,6 +5,7 @@ import { GlobalTerminalPanel } from "@/components/features/terminal/global-termi
 import { GlobalTerminalProvider } from "@/components/features/terminal/global-terminal-provider";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { SidebarProvider } from "@/components/layout/sidebar-provider";
 import { getCurrentUser } from "@/server/auth";
 import { listProjects } from "@/server/projects";
 
@@ -20,16 +21,18 @@ export default async function AppLayout({
 
   return (
     <AuthProvider initialUser={user}>
-      <GlobalTerminalProvider>
-        <div className="flex min-h-screen">
-          <AppSidebar projects={projects} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <AppHeader projects={projects} />
-            <main className="flex-1 overflow-y-auto">{children}</main>
+      <SidebarProvider>
+        <GlobalTerminalProvider>
+          <div className="flex min-h-screen">
+            <AppSidebar projects={projects} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <AppHeader projects={projects} />
+              <main className="flex-1 overflow-y-auto">{children}</main>
+            </div>
           </div>
-        </div>
-        <GlobalTerminalPanel />
-      </GlobalTerminalProvider>
+          <GlobalTerminalPanel />
+        </GlobalTerminalProvider>
+      </SidebarProvider>
     </AuthProvider>
   );
 }

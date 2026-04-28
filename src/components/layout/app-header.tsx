@@ -1,13 +1,20 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Filter, SlidersHorizontal, Terminal } from "lucide-react";
+import {
+  Filter,
+  PanelLeft,
+  PanelLeftOpen,
+  SlidersHorizontal,
+  Terminal,
+} from "lucide-react";
 
 import { useGlobalTerminal } from "@/components/features/terminal/global-terminal-provider";
 import { Button } from "@/components/ui/button";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { MobileNav } from "./mobile-nav";
+import { useSidebar } from "./sidebar-provider";
 
 const titles: Record<string, string> = {
   "/home": "Home",
@@ -28,11 +35,22 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
   const pathname = usePathname();
   const title = deriveTitle(pathname);
   const { toggle: toggleTerminal, isOpen: terminalOpen } = useGlobalTerminal();
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebar();
 
   return (
     <header className="flex h-12 items-center justify-between border-b border-border/60 px-4">
       <div className="flex items-center gap-2 text-sm font-medium">
         <MobileNav projects={projects} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-pressed={!sidebarCollapsed}
+          onClick={toggleSidebar}
+          className="hidden md:inline-flex"
+        >
+          {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeft />}
+        </Button>
         {title}
       </div>
       <div className="flex items-center gap-1">
