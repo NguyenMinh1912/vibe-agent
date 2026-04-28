@@ -92,34 +92,35 @@ export function IssuesSection({
       {view === "kanban" ? (
         <IssueKanban issues={issues} />
       ) : (
-        <IssueList issues={issues} />
-      )}
-
-      {hasMore && onLoadMore ? (
-        <div className="flex flex-col items-center gap-2 pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onLoadMore}
-            disabled={loadingMore}
-          >
-            {loadingMore ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" />
-                Loading…
-              </>
-            ) : (
-              `Load more (${total - issues.length} remaining)`
-            )}
-          </Button>
-          {loadMoreError ? (
-            <p className="text-xs text-destructive" role="alert">
-              {loadMoreError}
-            </p>
+        <>
+          <IssueList issues={issues} />
+          {hasMore && onLoadMore ? (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onLoadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Loading…
+                  </>
+                ) : (
+                  `Load more (${total - issues.length} remaining)`
+                )}
+              </Button>
+              {loadMoreError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {loadMoreError}
+                </p>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
+        </>
+      )}
     </section>
   );
 }
