@@ -22,6 +22,7 @@ function toProjectDTO(row: Project): ProjectDTO {
     name: row.name,
     repoPath: row.repoPath,
     previewScript: row.previewScript ?? null,
+    vscodeSshHost: row.vscodeSshHost ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -49,6 +50,7 @@ export async function createProject(
     name: input.name,
     repoPath: input.repoPath,
     previewScript: input.previewScript ?? null,
+    vscodeSshHost: input.vscodeSshHost ?? null,
   });
   return toProjectDTO(row);
 }

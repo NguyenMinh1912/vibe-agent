@@ -52,12 +52,22 @@ export function deleteIssueRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/issues/${id}`, { method: "DELETE" });
 }
 
+export type OpenEditorResponse = {
+  /**
+   * When set, the caller should navigate to this URL so the user's local
+   * VS Code (with Remote-SSH) handles the worktree. When null, VS Code was
+   * already spawned on the server.
+   */
+  url: string | null;
+};
+
 export function openIssueWorktreeInEditorRequest(
   issueId: string,
-): Promise<void> {
-  return apiFetch<void>(`/api/v1/issues/${issueId}/open-editor`, {
-    method: "POST",
-  });
+): Promise<OpenEditorResponse> {
+  return apiFetch<OpenEditorResponse>(
+    `/api/v1/issues/${issueId}/open-editor`,
+    { method: "POST" },
+  );
 }
 
 export function getActivePreviewRequest(

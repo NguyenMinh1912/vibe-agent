@@ -1,9 +1,4 @@
-import {
-  handler,
-  noContent,
-  parseParams,
-  requireSession,
-} from "@/lib/api";
+import { handler, ok, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { openInVSCode } from "@/server/editor";
 import { getIssueById } from "@/server/issues";
@@ -23,6 +18,12 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
     issueId,
   });
 
-  await openInVSCode(pathToOpen);
-  return noContent();
+  // When the project has an SSH host configured (typical for VPS deploys),
+  // the response carries a `vscode-remote://` URL the client opens so the
+  // user's local VS Code drives the connection. Otherwise the server spawns
+  // `code` directly and `url` is null.
+  const result = await openInVSCode(pathToOpen, {
+    sshHost: project.vscodeSshHost,
+  });
+  return ok(result);
 });

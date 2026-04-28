@@ -5,6 +5,7 @@ export const projects = pgTable("projects", {
   name: text("name").notNull(),
   repoPath: text("repo_path").notNull(),
   previewScript: text("preview_script"),
+  vscodeSshHost: text("vscode_ssh_host"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

@@ -27,7 +27,14 @@ export function OpenInVSCodeButton({ issueId }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await openIssueWorktreeInEditorRequest(issueId);
+      const result = await openIssueWorktreeInEditorRequest(issueId);
+      // When the project is configured with an SSH host, the server returns
+      // a vscode-remote URL — navigating to it lets the user's *local* VS
+      // Code (with Remote-SSH) connect back to the host. Otherwise `code`
+      // was already spawned on the server and there's nothing to do.
+      if (result.url) {
+        window.location.href = result.url;
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to open VS Code",

@@ -23,6 +23,9 @@ export function ProjectSettingsForm({ project }: Props) {
   const [previewScript, setPreviewScript] = useState(
     project.previewScript ?? "",
   );
+  const [vscodeSshHost, setVscodeSshHost] = useState(
+    project.vscodeSshHost ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -30,11 +33,14 @@ export function ProjectSettingsForm({ project }: Props) {
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
   const trimmedPreview = previewScript.trim();
+  const trimmedSshHost = vscodeSshHost.trim();
   const currentPreview = project.previewScript ?? "";
+  const currentSshHost = project.vscodeSshHost ?? "";
   const dirty =
     trimmedName !== project.name ||
     trimmedRepo !== project.repoPath ||
-    trimmedPreview !== currentPreview;
+    trimmedPreview !== currentPreview ||
+    trimmedSshHost !== currentSshHost;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -46,11 +52,15 @@ export function ProjectSettingsForm({ project }: Props) {
       name?: string;
       repoPath?: string;
       previewScript?: string | null;
+      vscodeSshHost?: string | null;
     } = {};
     if (trimmedName !== project.name) patch.name = trimmedName;
     if (trimmedRepo !== project.repoPath) patch.repoPath = trimmedRepo;
     if (trimmedPreview !== currentPreview) {
       patch.previewScript = trimmedPreview.length > 0 ? trimmedPreview : null;
+    }
+    if (trimmedSshHost !== currentSshHost) {
+      patch.vscodeSshHost = trimmedSshHost.length > 0 ? trimmedSshHost : null;
     }
 
     const parsed = UpdateProjectSchema.safeParse(patch);
@@ -65,6 +75,7 @@ export function ProjectSettingsForm({ project }: Props) {
       setName(updated.name);
       setRepoPath(updated.repoPath);
       setPreviewScript(updated.previewScript ?? "");
+      setVscodeSshHost(updated.vscodeSshHost ?? "");
       setSavedAt(new Date().toISOString());
       router.refresh();
     } catch (err) {
@@ -80,6 +91,7 @@ export function ProjectSettingsForm({ project }: Props) {
     setName(project.name);
     setRepoPath(project.repoPath);
     setPreviewScript(project.previewScript ?? "");
+    setVscodeSshHost(project.vscodeSshHost ?? "");
     setError(null);
     setSavedAt(null);
   }
@@ -134,6 +146,27 @@ export function ProjectSettingsForm({ project }: Props) {
         <p className="text-xs text-muted-foreground">
           Shell command run when starting a preview session for an issue.
           Leave empty to disable.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="project-vscode-ssh-host">VS Code SSH host</Label>
+        <Input
+          id="project-vscode-ssh-host"
+          value={vscodeSshHost}
+          onChange={(e) => setVscodeSshHost(e.target.value)}
+          maxLength={255}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="my-vps  or  user@host"
+          disabled={saving}
+        />
+        <p className="text-xs text-muted-foreground">
+          When set, &quot;Open in VS Code&quot; opens the worktree on your local
+          machine via Remote-SSH (<code>vscode-remote://ssh-remote+&lt;host&gt;</code>)
+          instead of running <code>code</code> on the server. Use the host
+          alias from your local <code>~/.ssh/config</code>. Leave empty when
+          this app runs on the same machine as your editor.
         </p>
       </div>
 
