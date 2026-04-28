@@ -25,12 +25,14 @@ type Props = {
 export function CreateProjectDialog({ open, onOpenChange }: Props) {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [key, setKey] = useState("");
   const [repoPath, setRepoPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
     setName("");
+    setKey("");
     setRepoPath("");
     setError(null);
     setSubmitting(false);
@@ -46,7 +48,12 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
     e.preventDefault();
     setError(null);
 
-    const parsed = CreateProjectSchema.safeParse({ name, repoPath });
+    const trimmedKey = key.trim();
+    const parsed = CreateProjectSchema.safeParse({
+      name,
+      repoPath,
+      ...(trimmedKey.length > 0 ? { key: trimmedKey } : {}),
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Invalid input");
       return;
@@ -88,6 +95,28 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
               required
               maxLength={100}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="project-key">
+              Key{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </Label>
+            <Input
+              id="project-key"
+              placeholder="ABC"
+              value={key}
+              onChange={(e) => setKey(e.target.value.toUpperCase())}
+              maxLength={10}
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono uppercase"
+            />
+            <p className="text-xs text-muted-foreground">
+              Short identifier used to prefix issue keys (e.g. ABC-1).
+              Leave blank to auto-generate from the project name.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="project-repo-path">Repository path</Label>

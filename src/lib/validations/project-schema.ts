@@ -23,8 +23,23 @@ const VscodeSshHostField = z
       "SSH host may only contain letters, numbers, '.', '_', '-', '@', ':'",
   });
 
+// Jira-style project key: 2-10 chars, must start with a letter, then
+// uppercase letters or digits (e.g. "ABC", "PROJ", "WEB2"). Server
+// uppercases and validates again before insert.
+export const ProjectKeyField = z
+  .string()
+  .trim()
+  .min(2, { message: "Key must be at least 2 characters" })
+  .max(10, { message: "Key must be at most 10 characters" })
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z][A-Z0-9]+$/.test(v), {
+    message: "Key must start with a letter and contain only letters and digits",
+  });
+
 export const CreateProjectSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  // Optional: when omitted the server auto-generates a unique key from name.
+  key: ProjectKeyField.optional(),
   repoPath: z
     .string()
     .trim()
@@ -53,6 +68,7 @@ export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;
 export type ProjectDTO = {
   id: string;
   name: string;
+  key: string;
   repoPath: string;
   previewScript: string | null;
   vscodeSshHost: string | null;

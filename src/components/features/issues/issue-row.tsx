@@ -90,6 +90,9 @@ export function IssueRow({
         />
       </label>
       <StatusIcon status={dbStatusToIcon(issue.status)} />
+      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+        {issue.key}
+      </span>
       <span className="flex-1 truncate">{issue.title}</span>
       <PriorityIcon
         priority={dbPriorityToIcon(issue.priority)}

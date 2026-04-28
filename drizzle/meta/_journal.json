@@ -113,6 +113,13 @@
       "when": 1777478400000,
       "tag": "0015_add_vscode_ssh_host",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1777564800000,
+      "tag": "0016_add_project_issue_keys",
+      "breakpoints": true
     }
   ]
 }

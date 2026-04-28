@@ -56,6 +56,9 @@ export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 export type IssueDTO = {
   id: string;
   projectId: string;
+  // Jira-style key, e.g. "ABC-1". Server-allocated at create time and
+  // immutable thereafter.
+  key: string;
   title: string;
   description: string | null;
   status: IssueStatus;

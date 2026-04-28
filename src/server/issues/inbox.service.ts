@@ -14,6 +14,7 @@ function toInboxIssueDTO(row: InboxIssueRow): InboxIssueDTO {
   return {
     id: row.id,
     projectId: row.projectId,
+    key: row.key,
     title: row.title,
     description: row.description,
     status: row.status,
