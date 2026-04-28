@@ -12,7 +12,11 @@ import {
   allocateNextIssueNumber,
   findProjectById,
 } from "@/server/projects/project.repository";
-import { listSessionsByIssue } from "@/server/sessions/session.repository";
+import { publishSessionEvent } from "@/server/sessions/session.events";
+import {
+  deleteSession as deleteSessionRow,
+  listSessionsByIssue,
+} from "@/server/sessions/session.repository";
 import { tmuxKillSession } from "@/server/sessions/tmux";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
 
@@ -87,6 +91,36 @@ export async function updateIssue(
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
   return toIssueDTO(row);
+}
+
+// Tear down every running session and the issue's worktree without
+// removing the issue row itself. Used when an issue is moved to a
+// terminal status (done/cancelled) and the user opts in to reclaiming
+// disk space.
+export async function cleanupIssueResources(
+  id: string,
+): Promise<{ removedSessions: number }> {
+  const issue = await findIssueById(id);
+  if (!issue) throw ApiError.notFound("Issue not found");
+
+  const sessions = await listSessionsByIssue(id);
+  for (const s of sessions) {
+    if (s.tmuxSessionName) {
+      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    }
+    await deleteSessionRow(s.id).catch(() => undefined);
+    publishSessionEvent(id, { type: "session.deleted", sessionId: s.id });
+  }
+
+  const project = await findProjectById(issue.projectId);
+  if (project) {
+    await removeIssueWorktree({
+      repoPath: project.repoPath,
+      issueId: id,
+    }).catch(() => undefined);
+  }
+
+  return { removedSessions: sessions.length };
 }
 
 export async function deleteIssue(id: string): Promise<void> {

@@ -24,6 +24,7 @@ import {
   dbPriorityToIcon,
   dbStatusToIcon,
 } from "./issue-display";
+import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -47,6 +48,10 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<IssueStatus | null>(null);
+  const [cleanupTarget, setCleanupTarget] = useState<{
+    issueId: string;
+    status: IssueStatus;
+  } | null>(null);
 
   // Make the board fill the remaining viewport height. Columns inherit the
   // height (they're flex children) and their bodies scroll independently.
@@ -95,6 +100,9 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
         try {
           await updateIssueRequest(issueId, { status });
           router.refresh();
+          if (isEndStatus(status)) {
+            setCleanupTarget({ issueId, status });
+          }
         } catch {
           // Optimistic value is discarded automatically when the transition
           // ends without a matching server update; nothing to revert.
@@ -113,29 +121,40 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
   }
 
   return (
-    <div ref={boardRef} className="flex gap-3 overflow-x-auto pb-2">
-      {STATUS_OPTIONS.map((status) => (
-        <KanbanColumn
-          key={status}
-          status={status}
-          issues={grouped.get(status) ?? []}
-          isDropTarget={dropTarget === status}
-          draggingId={draggingId}
-          onDragStartCard={setDraggingId}
-          onDragEndCard={() => {
-            setDraggingId(null);
-            setDropTarget(null);
-          }}
-          onDragEnterColumn={() => setDropTarget(status)}
-          onDragLeaveColumn={() =>
-            setDropTarget((cur) => (cur === status ? null : cur))
-          }
-          onDropToColumn={(id) => {
-            void handleDrop(status, id);
-          }}
-        />
-      ))}
-    </div>
+    <>
+      <div ref={boardRef} className="flex gap-3 overflow-x-auto pb-2">
+        {STATUS_OPTIONS.map((status) => (
+          <KanbanColumn
+            key={status}
+            status={status}
+            issues={grouped.get(status) ?? []}
+            isDropTarget={dropTarget === status}
+            draggingId={draggingId}
+            onDragStartCard={setDraggingId}
+            onDragEndCard={() => {
+              setDraggingId(null);
+              setDropTarget(null);
+            }}
+            onDragEnterColumn={() => setDropTarget(status)}
+            onDragLeaveColumn={() =>
+              setDropTarget((cur) => (cur === status ? null : cur))
+            }
+            onDropToColumn={(id) => {
+              void handleDrop(status, id);
+            }}
+          />
+        ))}
+      </div>
+      <IssueCleanDialog
+        open={cleanupTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) setCleanupTarget(null);
+        }}
+        issueId={cleanupTarget?.issueId ?? ""}
+        status={cleanupTarget?.status ?? "done"}
+        onCleaned={() => router.refresh()}
+      />
+    </>
   );
 }
 

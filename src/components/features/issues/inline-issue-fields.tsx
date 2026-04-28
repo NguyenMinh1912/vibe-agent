@@ -31,6 +31,7 @@ import {
   dbPriorityToIcon,
   dbStatusToIcon,
 } from "./issue-display";
+import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
 
 export function useInlineIssue(initial: IssueDTO) {
   const router = useRouter();
@@ -39,19 +40,32 @@ export function useInlineIssue(initial: IssueDTO) {
   const [issue, setIssue] = useState<IssueDTO>(initial);
   const [lastId, setLastId] = useState(initial.id);
   const [error, setError] = useState<string | null>(null);
+  // When status moves to an end state (done/cancelled) we prompt the user
+  // to clean up the agent sessions + worktree to reclaim disk space.
+  const [cleanupForStatus, setCleanupForStatus] = useState<IssueStatus | null>(
+    null,
+  );
   if (lastId !== initial.id) {
     setLastId(initial.id);
     setIssue(initial);
     setError(null);
+    setCleanupForStatus(null);
   }
 
   const save = useCallback(
     async (patch: UpdateIssueInput) => {
       setError(null);
+      const previousStatus = issue.status;
       try {
         const updated = await updateIssueRequest(issue.id, patch);
         setIssue(updated);
         router.refresh();
+        if (
+          updated.status !== previousStatus &&
+          isEndStatus(updated.status)
+        ) {
+          setCleanupForStatus(updated.status);
+        }
         return true;
       } catch (err) {
         setError(
@@ -60,10 +74,22 @@ export function useInlineIssue(initial: IssueDTO) {
         return false;
       }
     },
-    [issue.id, router],
+    [issue.id, issue.status, router],
   );
 
-  return { issue, error, save };
+  const cleanupDialog = (
+    <IssueCleanDialog
+      open={cleanupForStatus !== null}
+      onOpenChange={(next) => {
+        if (!next) setCleanupForStatus(null);
+      }}
+      issueId={issue.id}
+      status={cleanupForStatus ?? issue.status}
+      onCleaned={() => router.refresh()}
+    />
+  );
+
+  return { issue, error, save, cleanupDialog };
 }
 
 type InlineTitleProps = {

@@ -148,7 +148,7 @@ function DrawerBody({
   issue: IssueDTO;
   onOpenSession: (sessionId: string) => void;
 }) {
-  const { issue, error, save } = useInlineIssue(initial);
+  const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-5">
@@ -196,6 +196,7 @@ function DrawerBody({
           {error}
         </p>
       ) : null}
+      {cleanupDialog}
     </div>
   );
 }

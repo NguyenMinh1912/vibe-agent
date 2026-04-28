@@ -11,6 +11,10 @@ import { useComments } from "@/components/features/issues/comments/use-comments"
 import { CreatePrButton } from "@/components/features/issues/create-pr-button";
 import { GitDiffButton } from "@/components/features/issues/git-diff/git-diff-button";
 import {
+  IssueCleanDialog,
+  isEndStatus,
+} from "@/components/features/issues/issue-clean-dialog";
+import {
   InlinePriority,
   InlineStatus,
 } from "@/components/features/issues/inline-issue-fields";
@@ -26,6 +30,7 @@ import type { CommentDTO } from "@/lib/validations/comment-schema";
 import type {
   InboxIssueDTO,
   IssueDTO,
+  IssueStatus,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
@@ -44,6 +49,9 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [project, setProject] = useState<ProjectDTO | null>(null);
+  const [cleanupForStatus, setCleanupForStatus] = useState<IssueStatus | null>(
+    null,
+  );
   const scrollerRef = useRef<HTMLDivElement>(null);
   const lastReportedRef = useRef<string | null>(null);
 
@@ -67,9 +75,16 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
   const saveIssue = useCallback(
     async (patch: UpdateIssueInput) => {
       setSaveError(null);
+      const previousStatus = issue.status;
       try {
         const updated = await updateIssueRequest(issue.id, patch);
         onIssueUpdate?.(updated);
+        if (
+          updated.status !== previousStatus &&
+          isEndStatus(updated.status)
+        ) {
+          setCleanupForStatus(updated.status);
+        }
         return true;
       } catch (err) {
         setSaveError(
@@ -78,7 +93,7 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
         return false;
       }
     },
-    [issue.id, onIssueUpdate],
+    [issue.id, issue.status, onIssueUpdate],
   );
 
   const byId = useMemo(() => {
@@ -222,6 +237,14 @@ export function InboxThread({ issue, onActivity, onIssueUpdate }: Props) {
           </p>
         ) : null}
       </div>
+      <IssueCleanDialog
+        open={cleanupForStatus !== null}
+        onOpenChange={(next) => {
+          if (!next) setCleanupForStatus(null);
+        }}
+        issueId={issue.id}
+        status={cleanupForStatus ?? issue.status}
+      />
     </section>
   );
 }
