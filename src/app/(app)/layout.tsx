@@ -24,7 +24,7 @@ export default async function AppLayout({
         <div className="flex min-h-screen">
           <AppSidebar projects={projects} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <AppHeader />
+            <AppHeader projects={projects} />
             <main className="flex-1 overflow-y-auto">{children}</main>
           </div>
         </div>
