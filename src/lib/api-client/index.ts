@@ -20,6 +20,7 @@ export {
   getIssueDiffRequest,
   getIssueRequest,
   listIssuesRequest,
+  openIssueTerminalRequest,
   openIssueWorktreeInEditorRequest,
   startPreviewRequest,
   stopPreviewRequest,

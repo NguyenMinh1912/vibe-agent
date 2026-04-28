@@ -105,9 +105,9 @@ export async function listGlobalTerminals(
 
 export async function createGlobalTerminal(
   userId: string,
-  input: { title?: string } = {},
+  input: { title?: string; cwd?: string } = {},
 ): Promise<GlobalTerminalDTO> {
-  const cwd = homedir();
+  const cwd = input.cwd?.trim() || homedir();
   const title = input.title?.trim() || "Terminal";
 
   // Insert first to claim a UUID and reserve a unique tmux name.
