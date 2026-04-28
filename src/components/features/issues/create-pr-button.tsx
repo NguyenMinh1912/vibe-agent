@@ -153,7 +153,7 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
                   disabled={submitting}
                 />
               </div>
-              <div className="flex items-end gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-2">
                   <Label htmlFor="pr-base">Base branch (optional)</Label>
                   <Input
@@ -166,7 +166,7 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
                     disabled={submitting}
                   />
                 </div>
-                <label className="flex items-center gap-2 pb-2 text-sm">
+                <label className="flex items-center gap-2 text-sm sm:pb-2">
                   <input
                     type="checkbox"
                     className="size-4"
