@@ -127,14 +127,6 @@ export function useAgent(sessionId: string) {
     setBusy(true);
     try {
       await cancelAgentRunRequest(sessionId);
-      // Optimistically flip runStatus so the input re-enables immediately.
-      // The server's synthetic run_status SSE event lands after the proc
-      // exit + finish-comment write, which can be seconds long; without
-      // this, clicking Stop leaves the UI stuck in "running" and the user
-      // can't send another message.
-      setState((s) =>
-        s.runStatus === "running" ? { ...s, runStatus: "cancelled" } : s,
-      );
     } catch (err) {
       setState((s) => ({
         ...s,
