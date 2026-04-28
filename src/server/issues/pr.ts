@@ -11,7 +11,7 @@ import {
   issueBranchName,
 } from "@/server/sessions/worktree";
 
-import { findIssueById } from "./issue.repository";
+import { findIssueById, updateIssue } from "./issue.repository";
 
 const execFileP = promisify(execFile);
 
@@ -85,6 +85,7 @@ export async function createPullRequest(
       `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
     );
   }
+  await updateIssue(issueId, { prUrl: url });
   return { url };
 }
 

@@ -63,6 +63,7 @@ export type IssueDTO = {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  prUrl: string | null;
   createdAt: string;
   updatedAt: string;
 };

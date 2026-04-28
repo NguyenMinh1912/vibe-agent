@@ -99,6 +99,7 @@ export function IssueDrawer({ project, issues }: Props) {
                   issueId={issue.id}
                   defaultTitle={issue.title}
                   defaultBody={issue.description ?? ""}
+                  existingPrUrl={issue.prUrl}
                 />
                 <OpenInVSCodeButton issueId={issue.id} />
                 <OpenInTerminalButton issueId={issue.id} onOpened={close} />

@@ -19,6 +19,7 @@ function toInboxIssueDTO(row: InboxIssueRow): InboxIssueDTO {
     description: row.description,
     status: row.status,
     priority: row.priority,
+    prUrl: row.prUrl,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     projectName: row.projectName,

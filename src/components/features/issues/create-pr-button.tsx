@@ -1,6 +1,7 @@
 "use client";
 
 import { GitPullRequestArrow } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -27,9 +28,16 @@ type Props = {
   issueId: string;
   defaultTitle: string;
   defaultBody: string;
+  existingPrUrl?: string | null;
 };
 
-export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
+export function CreatePrButton({
+  issueId,
+  defaultTitle,
+  defaultBody,
+  existingPrUrl,
+}: Props) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(defaultTitle);
   const [body, setBody] = useState(defaultBody);
@@ -37,8 +45,11 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
   const [draft, setDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdUrl, setCreatedUrl] = useState<string | null>(null);
-  const tooltip = "Create pull request";
+  const [createdUrl, setCreatedUrl] = useState<string | null>(
+    existingPrUrl ?? null,
+  );
+  const [createAnother, setCreateAnother] = useState(false);
+  const tooltip = existingPrUrl ? "Pull request" : "Create pull request";
 
   function handleOpenChange(next: boolean) {
     if (submitting) return;
@@ -49,7 +60,8 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
       setBase("");
       setDraft(false);
       setError(null);
-      setCreatedUrl(null);
+      setCreatedUrl(existingPrUrl ?? null);
+      setCreateAnother(false);
     }
   }
 
@@ -71,6 +83,9 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
         ...(trimmedBase ? { base: trimmedBase } : {}),
       });
       setCreatedUrl(result.url);
+      setCreateAnother(false);
+      // Pull the persisted prUrl back into any server-rendered parent.
+      router.refresh();
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to create PR",
@@ -79,6 +94,8 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
       setSubmitting(false);
     }
   }
+
+  const showLink = createdUrl && !createAnother;
 
   return (
     <>
@@ -112,9 +129,13 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
             </DialogDescription>
           </DialogHeader>
 
-          {createdUrl ? (
+          {showLink ? (
             <div className="space-y-4">
-              <p className="text-sm">Pull request created.</p>
+              <p className="text-sm">
+                {existingPrUrl && createdUrl === existingPrUrl
+                  ? "A pull request already exists for this issue."
+                  : "Pull request created."}
+              </p>
               <a
                 href={createdUrl}
                 target="_blank"
@@ -123,7 +144,14 @@ export function CreatePrButton({ issueId, defaultTitle, defaultBody }: Props) {
               >
                 {createdUrl}
               </a>
-              <DialogFooter>
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCreateAnother(true)}
+                >
+                  Create another
+                </Button>
                 <Button type="button" onClick={() => handleOpenChange(false)}>
                   Close
                 </Button>

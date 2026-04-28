@@ -31,6 +31,7 @@ export const issues = pgTable("issues", {
   description: text("description"),
   status: issueStatusEnum("status").notNull().default("backlog"),
   priority: issuePriorityEnum("priority").notNull().default("no_priority"),
+  prUrl: text("pr_url"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
