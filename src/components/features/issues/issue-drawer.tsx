@@ -101,7 +101,7 @@ export function IssueDrawer({ project, issues }: Props) {
                   defaultBody={issue.description ?? ""}
                 />
                 <OpenInVSCodeButton issueId={issue.id} />
-                <OpenInTerminalButton issueId={issue.id} />
+                <OpenInTerminalButton issueId={issue.id} onOpened={close} />
                 <DeleteIssueAction issue={issue} onDeleted={close} />
                 <span
                   aria-hidden

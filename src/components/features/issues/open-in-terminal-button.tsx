@@ -15,9 +15,10 @@ import { ApiClientError, openIssueTerminalRequest } from "@/lib/api-client";
 
 type Props = {
   issueId: string;
+  onOpened?: () => void;
 };
 
-export function OpenInTerminalButton({ issueId }: Props) {
+export function OpenInTerminalButton({ issueId, onOpened }: Props) {
   const { attachTab } = useGlobalTerminal();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +29,7 @@ export function OpenInTerminalButton({ issueId }: Props) {
     try {
       const term = await openIssueTerminalRequest(issueId);
       attachTab(term);
+      onOpened?.();
     } catch (err) {
       setError(
         err instanceof ApiClientError
