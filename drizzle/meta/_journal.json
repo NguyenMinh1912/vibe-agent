@@ -106,6 +106,13 @@
       "when": 1777392000000,
       "tag": "0014_add_ai_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1777478400000,
+      "tag": "0015_add_vscode_ssh_host",
+      "breakpoints": true
     }
   ]
 }

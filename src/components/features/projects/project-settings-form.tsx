@@ -23,6 +23,9 @@ export function ProjectSettingsForm({ project }: Props) {
   const [previewScript, setPreviewScript] = useState(
     project.previewScript ?? "",
   );
+  const [vscodeSshHost, setVscodeSshHost] = useState(
+    project.vscodeSshHost ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -30,11 +33,14 @@ export function ProjectSettingsForm({ project }: Props) {
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
   const trimmedPreview = previewScript.trim();
+  const trimmedSshHost = vscodeSshHost.trim();
   const currentPreview = project.previewScript ?? "";
+  const currentSshHost = project.vscodeSshHost ?? "";
   const dirty =
     trimmedName !== project.name ||
     trimmedRepo !== project.repoPath ||
-    trimmedPreview !== currentPreview;
+    trimmedPreview !== currentPreview ||
+    trimmedSshHost !== currentSshHost;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -46,11 +52,15 @@ export function ProjectSettingsForm({ project }: Props) {
       name?: string;
       repoPath?: string;
       previewScript?: string | null;
+      vscodeSshHost?: string | null;
     } = {};
     if (trimmedName !== project.name) patch.name = trimmedName;
     if (trimmedRepo !== project.repoPath) patch.repoPath = trimmedRepo;
     if (trimmedPreview !== currentPreview) {
       patch.previewScript = trimmedPreview.length > 0 ? trimmedPreview : null;
+    }
+    if (trimmedSshHost !== currentSshHost) {
+      patch.vscodeSshHost = trimmedSshHost.length > 0 ? trimmedSshHost : null;
     }
 
     const parsed = UpdateProjectSchema.safeParse(patch);
@@ -65,6 +75,7 @@ export function ProjectSettingsForm({ project }: Props) {
       setName(updated.name);
       setRepoPath(updated.repoPath);
       setPreviewScript(updated.previewScript ?? "");
+      setVscodeSshHost(updated.vscodeSshHost ?? "");
       setSavedAt(new Date().toISOString());
       router.refresh();
     } catch (err) {
@@ -80,6 +91,7 @@ export function ProjectSettingsForm({ project }: Props) {
     setName(project.name);
     setRepoPath(project.repoPath);
     setPreviewScript(project.previewScript ?? "");
+    setVscodeSshHost(project.vscodeSshHost ?? "");
     setError(null);
     setSavedAt(null);
   }
@@ -135,6 +147,84 @@ export function ProjectSettingsForm({ project }: Props) {
           Shell command run when starting a preview session for an issue.
           Leave empty to disable.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="project-vscode-ssh-host">VS Code SSH host</Label>
+        <Input
+          id="project-vscode-ssh-host"
+          value={vscodeSshHost}
+          onChange={(e) => setVscodeSshHost(e.target.value)}
+          maxLength={255}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="my-vps  or  user@host"
+          disabled={saving}
+        />
+        <p className="text-xs text-muted-foreground">
+          When set, &quot;Open in VS Code&quot; opens the worktree on your local
+          machine via Remote-SSH (<code>vscode-remote://ssh-remote+&lt;host&gt;</code>)
+          instead of running <code>code</code> on the server. Use the host
+          alias from your local <code>~/.ssh/config</code>. Leave empty when
+          this app runs on the same machine as your editor.
+        </p>
+
+        <details className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground [&[open]>summary]:mb-2">
+          <summary className="cursor-pointer select-none font-medium text-foreground">
+            How to set this up (one-time, on your local machine)
+          </summary>
+          <ol className="mt-2 list-decimal space-y-2 pl-5">
+            <li>
+              Install VS Code on your local machine and add the{" "}
+              <a
+                href="https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Remote - SSH
+              </a>{" "}
+              extension.
+            </li>
+            <li>
+              Make sure you can already SSH into the VPS from a terminal:
+              <pre className="mt-1 overflow-x-auto rounded bg-background p-2 text-foreground">
+                ssh user@your-vps.example.com
+              </pre>
+              If not, copy your public key with{" "}
+              <code>ssh-copy-id user@your-vps.example.com</code> first.
+            </li>
+            <li>
+              Add a host alias to <code>~/.ssh/config</code> on your local
+              machine so you don&apos;t have to retype connection details:
+              <pre className="mt-1 overflow-x-auto rounded bg-background p-2 text-foreground">
+                {`Host my-vps
+  HostName your-vps.example.com
+  User your-user
+  IdentityFile ~/.ssh/id_ed25519`}
+              </pre>
+            </li>
+            <li>
+              Verify the alias works: <code>ssh my-vps</code> should log you
+              in without a password prompt.
+            </li>
+            <li>
+              Enter the alias (<code>my-vps</code>) — or any{" "}
+              <code>user@host</code> string — in the field above and save.
+              Clicking &quot;Open in VS Code&quot; will now launch your local
+              VS Code, which connects back to the VPS over SSH and opens the
+              worktree.
+            </li>
+          </ol>
+          <p className="mt-2">
+            Tip: the URL we hand off is{" "}
+            <code>
+              vscode://vscode-remote/ssh-remote+&lt;host&gt;&lt;path&gt;
+            </code>
+            . Your browser must be allowed to open <code>vscode://</code>{" "}
+            links — the first time, your OS will ask for permission.
+          </p>
+        </details>
       </div>
 
       {error ? (
