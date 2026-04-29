@@ -14,6 +14,12 @@ const EnvSchema = z.object({
   AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),
 
   AUTH_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24 * 7),
+
+  // Public base URL the spawned `claude` CLI uses to reach this app's
+  // MCP endpoint. Written into the per-agent .mcp.json the launcher
+  // hands to `claude --mcp-config`. Loopback default is fine for local
+  // dev; set explicitly when running behind a reverse proxy or remote.
+  APP_URL: z.string().url().default("http://localhost:3000"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

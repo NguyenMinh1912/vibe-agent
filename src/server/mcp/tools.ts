@@ -236,8 +236,15 @@ const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 export type PublicTool = Omit<ToolDefinition, "handler">;
 
-export function listTools(): PublicTool[] {
-  return TOOLS.map(({ name, description, inputSchema }) => ({
+// Returns the visible tool catalog, optionally filtered to an agent's
+// allowlist. Pass `actor` so agent-bound API keys see only the tools
+// they were granted; user-bound keys see everything.
+export function listTools(actor?: Actor): PublicTool[] {
+  const allowed = actor?.agent?.allowedTools;
+  const source = allowed
+    ? TOOLS.filter((t) => allowed.includes(t.name))
+    : TOOLS;
+  return source.map(({ name, description, inputSchema }) => ({
     name,
     description,
     inputSchema,
@@ -257,6 +264,16 @@ export async function callTool(
     throw new RpcError(
       RpcErrorCode.METHOD_NOT_FOUND,
       `Unknown tool: ${name}`,
+    );
+  }
+  // Agent-bound keys may only invoke their allowlisted tools. Surface
+  // the rejection as METHOD_NOT_FOUND so the model treats the tool as
+  // simply unavailable rather than trying to retry with different args.
+  const allowed = actor.agent?.allowedTools;
+  if (allowed && !allowed.includes(name)) {
+    throw new RpcError(
+      RpcErrorCode.METHOD_NOT_FOUND,
+      `Tool not available for this agent: ${name}`,
     );
   }
   try {

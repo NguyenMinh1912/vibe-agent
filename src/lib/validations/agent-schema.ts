@@ -5,6 +5,17 @@ import { PaginationSchema } from "./common";
 export const AgentExecutionModeSchema = z.enum(["plan", "execute", "ask"]);
 export type AgentExecutionMode = z.infer<typeof AgentExecutionModeSchema>;
 
+// Tool name as accepted on the wire. The server validates each entry
+// against the live MCP tool catalog; here we only enforce shape so a
+// stray empty string can't sneak through.
+const McpToolNameSchema = z
+  .string()
+  .trim()
+  .min(1, { message: "Tool name is required" })
+  .max(100);
+
+export const McpAllowedToolsSchema = z.array(McpToolNameSchema).max(64);
+
 export const CreateAgentSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
   aiProviderId: z
@@ -21,6 +32,10 @@ export const CreateAgentSchema = z.object({
     .trim()
     .min(1, { message: "Prompt template is required" })
     .max(10_000),
+  // When non-empty, the server installs MCP for the new agent in the
+  // same request: generates an api key, stores the allowlist, and the
+  // returned DTO carries `mcp.enabled = true`.
+  mcpAllowedTools: McpAllowedToolsSchema.optional(),
 });
 export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
 
@@ -37,8 +52,19 @@ export const UpdateAgentSchema = z
   });
 export type UpdateAgentInput = z.infer<typeof UpdateAgentSchema>;
 
+export const McpInstallSchema = z.object({
+  allowedTools: McpAllowedToolsSchema,
+});
+export type McpInstallInput = z.infer<typeof McpInstallSchema>;
+
 export const ListAgentsQuerySchema = PaginationSchema;
 export type ListAgentsQuery = z.infer<typeof ListAgentsQuerySchema>;
+
+export type AgentMcpDTO = {
+  enabled: boolean;
+  allowedTools: string[];
+  apiKeyPrefix: string | null;
+};
 
 export type AgentDTO = {
   id: string;
@@ -47,6 +73,12 @@ export type AgentDTO = {
   model: string;
   executionMode: AgentExecutionMode;
   promptTemplate: string;
+  mcp: AgentMcpDTO;
   createdAt: string;
   updatedAt: string;
+};
+
+export type McpToolInfo = {
+  name: string;
+  description: string;
 };

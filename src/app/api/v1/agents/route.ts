@@ -20,8 +20,8 @@ export const GET = handler(async (req) => {
 });
 
 export const POST = handler(async (req) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const input = await parseJson(req, CreateAgentSchema);
-  const agent = await createAgent(input);
+  const agent = await createAgent(input, session.user.id);
   return created(agent);
 });

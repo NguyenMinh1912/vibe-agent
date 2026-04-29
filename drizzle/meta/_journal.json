@@ -169,6 +169,13 @@
       "when": 1778169600000,
       "tag": "0023_strange_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1777453951435,
+      "tag": "0024_panoramic_sunfire",
+      "breakpoints": true
     }
   ]
 }

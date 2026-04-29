@@ -1,5 +1,6 @@
 "use client";
 
+import { Plug } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 
@@ -30,6 +31,7 @@ import {
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
+import { AgentMcpDialog } from "./agent-mcp-dialog";
 import {
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
@@ -104,6 +106,11 @@ export function AgentFormDialog({
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
+  // In create mode the agent doesn't exist yet, so we collect the MCP
+  // allowlist into form state and pass it on the create POST. In edit
+  // mode the dialog calls the dedicated /agents/:id/mcp endpoints.
+  const [pendingMcpTools, setPendingMcpTools] = useState<string[]>([]);
 
   // When the provider changes, clamp the model to one this provider exposes.
   // Done in the onChange handler (not an effect) so we set both bits of state
@@ -157,6 +164,9 @@ export function AgentFormDialog({
           model,
           executionMode,
           promptTemplate,
+          ...(pendingMcpTools.length > 0
+            ? { mcpAllowedTools: pendingMcpTools }
+            : {}),
         });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -296,6 +306,12 @@ export function AgentFormDialog({
             </p>
           </div>
 
+          <McpSection
+            agent={agent}
+            pendingMcpTools={pendingMcpTools}
+            onOpenDialog={() => setMcpDialogOpen(true)}
+          />
+
           {error ? (
             <p className="text-sm text-destructive" role="alert">
               {error}
@@ -321,7 +337,58 @@ export function AgentFormDialog({
             </Button>
           </DialogFooter>
         </form>
+
+        {mcpDialogOpen ? (
+          <AgentMcpDialog
+            open
+            onOpenChange={setMcpDialogOpen}
+            agent={agent}
+            initialAllowedTools={pendingMcpTools}
+            onSubmit={(tools) => setPendingMcpTools(tools)}
+            onChanged={() => router.refresh()}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function McpSection({
+  agent,
+  pendingMcpTools,
+  onOpenDialog,
+}: {
+  agent: AgentDTO | undefined;
+  pendingMcpTools: string[];
+  onOpenDialog: () => void;
+}) {
+  const installed = Boolean(agent?.mcp.enabled);
+  const installedCount = agent?.mcp.allowedTools.length ?? 0;
+  const summary = agent
+    ? installed
+      ? `MCP enabled — ${installedCount} tool${installedCount === 1 ? "" : "s"}`
+      : "MCP not installed"
+    : pendingMcpTools.length > 0
+      ? `${pendingMcpTools.length} tool${pendingMcpTools.length === 1 ? "" : "s"} selected — installs on create`
+      : "MCP not installed";
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 p-2">
+      <div className="text-xs">
+        <p className="font-medium">Project MCP access</p>
+        <p className="text-muted-foreground">{summary}</p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={onOpenDialog}
+      >
+        <Plug className="size-3.5" />
+        {installed || pendingMcpTools.length > 0
+          ? "Configure MCP"
+          : "Install MCP"}
+      </Button>
+    </div>
   );
 }

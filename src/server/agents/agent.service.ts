@@ -1,10 +1,15 @@
 import "server-only";
 
+import { eq } from "drizzle-orm";
+
 import { ApiError } from "@/lib/api";
+import { db } from "@/lib/db";
 import type { Agent } from "@/lib/db/schema/agents";
+import { apiKeys } from "@/lib/db/schema/api-keys";
 import type {
   AgentDTO,
   AgentExecutionMode,
+  AgentMcpDTO,
   CreateAgentInput,
   ListAgentsQuery,
   UpdateAgentInput,
@@ -18,8 +23,32 @@ import {
   listAgentsPage,
   updateAgent as updateAgentRow,
 } from "./agent.repository";
+import { installAgentMcp } from "./mcp.service";
 
-function toAgentDTO(row: Agent): AgentDTO {
+async function buildMcpDTO(row: Agent): Promise<AgentMcpDTO> {
+  if (!row.mcpApiKeyId) {
+    return { enabled: false, allowedTools: [], apiKeyPrefix: null };
+  }
+  const [keyRow] = await db
+    .select({ prefix: apiKeys.prefix, revokedAt: apiKeys.revokedAt })
+    .from(apiKeys)
+    .where(eq(apiKeys.id, row.mcpApiKeyId))
+    .limit(1);
+  // A revoked or missing key means the link is dead — treat the agent
+  // as not-installed so the UI offers a fresh install rather than a
+  // misleading "enabled" badge.
+  if (!keyRow || keyRow.revokedAt) {
+    return { enabled: false, allowedTools: [], apiKeyPrefix: null };
+  }
+  return {
+    enabled: true,
+    allowedTools: row.mcpAllowedTools ?? [],
+    apiKeyPrefix: keyRow.prefix,
+  };
+}
+
+async function toAgentDTO(row: Agent): Promise<AgentDTO> {
+  const mcp = await buildMcpDTO(row);
   return {
     id: row.id,
     name: row.name,
@@ -27,6 +56,7 @@ function toAgentDTO(row: Agent): AgentDTO {
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
     promptTemplate: row.promptTemplate,
+    mcp,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -55,8 +85,9 @@ export async function listAgents(q: ListAgentsQuery): Promise<{
   pageSize: number;
 }> {
   const { items, total } = await listAgentsPage(q);
+  const dtos = await Promise.all(items.map(toAgentDTO));
   return {
-    items: items.map(toAgentDTO),
+    items: dtos,
     total,
     page: q.page,
     pageSize: q.pageSize,
@@ -71,6 +102,7 @@ export async function getAgentById(id: string): Promise<AgentDTO> {
 
 export async function createAgent(
   input: CreateAgentInput,
+  ownerUserId: string,
 ): Promise<AgentDTO> {
   await assertModelBelongsToProvider(input.aiProviderId, input.model);
   const row = await insertAgent({
@@ -80,6 +112,16 @@ export async function createAgent(
     executionMode: input.executionMode,
     promptTemplate: input.promptTemplate,
   });
+
+  // Optional one-shot MCP install. We do it after insert (rather than
+  // in the same INSERT) so the api_keys row can FK back to the agent
+  // owner cleanly and so the install path stays unified with the
+  // dedicated /agents/:id/mcp endpoint.
+  if (input.mcpAllowedTools && input.mcpAllowedTools.length > 0) {
+    await installAgentMcp(row.id, ownerUserId, row.name, input.mcpAllowedTools);
+    const refreshed = await findAgentById(row.id);
+    if (refreshed) return toAgentDTO(refreshed);
+  }
   return toAgentDTO(row);
 }
 
