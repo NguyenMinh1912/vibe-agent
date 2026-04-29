@@ -10,3 +10,7 @@ export { getIssueDiff } from "./diff";
 export type { DiffFile, DiffFileStatus, IssueDiff } from "./diff";
 export { createPullRequest } from "./pr";
 export type { CreatePullRequestResult } from "./pr";
+export {
+  type IssueEvent,
+  subscribeProjectIssues,
+} from "./issue.events";
