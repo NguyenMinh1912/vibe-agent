@@ -1,0 +1,100 @@
+"use client";
+
+import { Bot, Info } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  ChatMessageBubble,
+  ChatTypingIndicator,
+} from "./chat-message-bubble";
+import { ChatInput, type ChatInputHandle } from "./chat-input";
+import type { ChatConversation, ChatMessage } from "./chat.types";
+
+type Props = {
+  conversation: ChatConversation;
+  onSendMessage: (text: string) => Promise<ChatMessage> | ChatMessage;
+};
+
+export function ChatWindow({ conversation, onSendMessage }: Props) {
+  const [pending, setPending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<ChatInputHandle | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [conversation.messages.length, pending]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [conversation.id]);
+
+  const handleSend = async (text: string) => {
+    setPending(true);
+    try {
+      await onSendMessage(text);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="flex min-w-0 flex-1 flex-col bg-background">
+      <header className="flex items-center gap-3 border-b border-border/60 px-5 py-3">
+        <div className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Bot className="size-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-sm font-semibold tracking-tight">
+            {conversation.title}
+          </h2>
+          <p className="truncate text-xs text-muted-foreground">
+            Chatting with {conversation.agentName}
+          </p>
+        </div>
+      </header>
+
+      <div className="flex-1 overflow-y-auto px-5 py-6">
+        <div className="mx-auto flex max-w-3xl flex-col gap-5">
+          {conversation.messages.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-6 text-center">
+              <Bot className="mx-auto mb-2 size-6 text-muted-foreground" />
+              <p className="text-sm font-medium">
+                Say hi to {conversation.agentName}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Type a message below to start the conversation.
+              </p>
+            </div>
+          ) : (
+            conversation.messages.map((m) => (
+              <ChatMessageBubble
+                key={m.id}
+                message={m}
+                agentName={conversation.agentName}
+              />
+            ))
+          )}
+          {pending ? (
+            <ChatTypingIndicator agentName={conversation.agentName} />
+          ) : null}
+          {conversation.messages.length > 0 && !pending ? (
+            <div className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-muted-foreground">
+              <Info className="size-3" />
+              Replies are simulated until backend chat is wired up.
+            </div>
+          ) : null}
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+
+      <ChatInput
+        ref={inputRef}
+        disabled={pending}
+        placeholder={`Message ${conversation.agentName}…`}
+        onSend={(text) => {
+          void handleSend(text);
+        }}
+      />
+    </section>
+  );
+}
