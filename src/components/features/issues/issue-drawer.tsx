@@ -3,7 +3,7 @@
 import { Maximize2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useTransition } from "react";
 
 import {
   Sheet,
@@ -47,28 +47,67 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const issueId = searchParams.get("issue");
-  const sessionId = searchParams.get("session");
+  const urlIssueId = searchParams.get("issue");
+  const urlSessionId = searchParams.get("session");
+  // Mirror URL params in local state so closing the (nested) drawers updates
+  // the controlled `open` prop immediately. router.replace() is wrapped in a
+  // transition that also triggers an RSC roundtrip, so reading `open`
+  // straight from useSearchParams leaves the Sheet open until the transition
+  // commits — long enough for React to log a "rendering took too long"
+  // warning and for the user to perceive the drawer as stuck.
+  const [issueId, setIssueId] = useState<string | null>(urlIssueId);
+  const [sessionId, setSessionId] = useState<string | null>(urlSessionId);
+  const [trackedUrlIssue, setTrackedUrlIssue] = useState<string | null>(
+    urlIssueId,
+  );
+  const [trackedUrlSession, setTrackedUrlSession] = useState<string | null>(
+    urlSessionId,
+  );
+  const [, startUrlSync] = useTransition();
+
+  // Sync URL → local state when the URL changes from outside (browser
+  // back/forward, programmatic push from a link). Local edits already
+  // updated the matching tracked value to the new URL value, so this only
+  // fires when the URL diverges from what we last saw.
+  if (trackedUrlIssue !== urlIssueId) {
+    setTrackedUrlIssue(urlIssueId);
+    setIssueId(urlIssueId);
+  }
+  if (trackedUrlSession !== urlSessionId) {
+    setTrackedUrlSession(urlSessionId);
+    setSessionId(urlSessionId);
+  }
+
   const issue = issueId ? issues.find((i) => i.id === issueId) ?? null : null;
   const open = Boolean(issueId);
 
+  const syncUrl = useCallback(
+    (next: { issue: string | null; session: string | null }) => {
+      startUrlSync(() => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (next.issue) params.set("issue", next.issue);
+        else params.delete("issue");
+        if (next.session) params.set("session", next.session);
+        else params.delete("session");
+        const qs = params.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      });
+    },
+    [pathname, router, searchParams],
+  );
+
   const close = useCallback(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("issue");
-    params.delete("session");
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [pathname, router, searchParams]);
+    setIssueId(null);
+    setSessionId(null);
+    syncUrl({ issue: null, session: null });
+  }, [syncUrl]);
 
   const setSelectedSession = useCallback(
     (id: string | null) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (id) params.set("session", id);
-      else params.delete("session");
-      const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      setSessionId(id);
+      syncUrl({ issue: issueId, session: id });
     },
-    [pathname, router, searchParams],
+    [issueId, syncUrl],
   );
 
   return (
