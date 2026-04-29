@@ -40,9 +40,10 @@ import { PreviewButton } from "./preview-button";
 type Props = {
   project: ProjectDTO;
   issues: IssueDTO[];
+  onIssueUpdate?: (updated: IssueDTO) => void;
 };
 
-export function IssueDrawer({ project, issues }: Props) {
+export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -96,6 +97,9 @@ export function IssueDrawer({ project, issues }: Props) {
                   defaultTitle={issue.title}
                   defaultBody={issue.description ?? ""}
                   existingPrUrl={issue.prUrl}
+                  onCreated={(url) =>
+                    onIssueUpdate?.({ ...issue, prUrl: url })
+                  }
                 />
                 <OpenInVSCodeButton issueId={issue.id} />
                 <OpenInTerminalButton issueId={issue.id} onOpened={close} />
