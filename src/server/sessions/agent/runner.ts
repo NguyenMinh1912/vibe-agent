@@ -16,6 +16,7 @@ import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
+import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 
 import { findSessionById, updateSession } from "../session.repository";
 import { tmuxHasSession } from "../tmux";
@@ -473,6 +474,7 @@ export class AgentRunner {
           const issue = await findIssueById(issueId);
           if (issue && issue.status === "in_progress") {
             await updateIssueRow(issueId, { status: "in_review" });
+            await refreshIssueAgentSnapshot(issueId);
           }
         }
       } catch (err) {
