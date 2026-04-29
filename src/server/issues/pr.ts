@@ -32,9 +32,9 @@ export async function createPullRequest(
 
   const worktreePath = await ensureIssueWorktree({
     repoPath: project.repoPath,
-    issueId,
+    issueKey: issue.key,
   });
-  const branchName = issueBranchName(issueId);
+  const branchName = issueBranchName(issue.key);
 
   // Push the branch so gh can target it. -u sets the upstream on first push.
   try {

@@ -23,6 +23,7 @@ export const PERMISSION_MODE: Record<AgentMode, string> = {
 
 export type SpawnSpec = {
   sessionId: string;
+  issueKey: string;
   cwd: string;
   prompt: string;
   model: AgentModel;
@@ -43,8 +44,11 @@ export type LaunchResult = RunPaths & {
   tmuxName: string;
 };
 
-export function tmuxAgentName(sessionId: string): string {
-  return `vibeag-${sessionId.slice(0, 8)}`;
+// Agent-tmux session names are prefixed with the issue key for at-a-glance
+// identification. The session-UUID slice disambiguates concurrent agent
+// runs for the same issue.
+export function tmuxAgentName(issueKey: string, sessionId: string): string {
+  return `vibeag-${issueKey}-${sessionId.slice(0, 8)}`;
 }
 
 export function runPaths(sessionId: string): RunPaths {
@@ -63,7 +67,7 @@ export class ProcessLauncher {
   // file which a separate `tail -f` reads back into the parser; the exit
   // code is written to a sentinel file the runner polls for completion.
   async launch(spec: SpawnSpec): Promise<LaunchResult> {
-    const tmuxName = tmuxAgentName(spec.sessionId);
+    const tmuxName = tmuxAgentName(spec.issueKey, spec.sessionId);
     const paths = runPaths(spec.sessionId);
 
     // Write the prompt to its own file. The script reads it back via

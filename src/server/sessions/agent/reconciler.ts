@@ -8,7 +8,7 @@ import {
 import { tmuxHasSession } from "../tmux";
 
 import type { IAgentEventStore } from "./agent.types";
-import { runPaths, tmuxAgentName } from "./process-launcher";
+import { runPaths } from "./process-launcher";
 import { AgentRunner } from "./runner";
 import { updateSessionAndPublish } from "./session-state";
 
@@ -24,12 +24,17 @@ export async function reconcileRunningSessions(deps: {
   if (rows.length === 0) return;
 
   for (const row of rows) {
+    // Legacy rows from before tmux names were persisted fall back to the
+    // historical `vibeag-<sessionId8>` shape; new rows always have a name
+    // saved by the runner, so the fallback is best-effort only.
+    const tmuxName =
+      row.agentTmuxSessionName ?? `vibeag-${row.id.slice(0, 8)}`;
     try {
       await reconcileOne({
         sessionId: row.id,
         issueId: row.issueId,
         agentId: row.agentId,
-        tmuxName: row.agentTmuxSessionName ?? tmuxAgentName(row.id),
+        tmuxName,
         ndjsonOffset: row.agentNdjsonOffset,
         runner: deps.runner,
         store: deps.store,

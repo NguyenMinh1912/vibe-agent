@@ -187,7 +187,7 @@ export async function getIssueDiff(issueId: string): Promise<IssueDiff> {
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
 
-  const wt = issueWorktreePath(project.repoPath, issueId);
+  const wt = issueWorktreePath(project.repoPath, issue.key);
 
   // The worktree is created lazily (first session start or "open in editor").
   // Before any session has run there's nothing to diff — return empty rather

@@ -117,7 +117,7 @@ export async function cleanupIssueResources(
   if (project) {
     await removeIssueWorktree({
       repoPath: project.repoPath,
-      issueId: id,
+      issueKey: issue.key,
     }).catch(() => undefined);
   }
 
@@ -140,7 +140,7 @@ export async function deleteIssue(id: string): Promise<void> {
   if (project) {
     await removeIssueWorktree({
       repoPath: project.repoPath,
-      issueId: id,
+      issueKey: issue.key,
     }).catch(() => undefined);
   }
 

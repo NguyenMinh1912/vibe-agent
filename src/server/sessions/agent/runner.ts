@@ -122,6 +122,7 @@ export class AgentRunner {
     try {
       result = await launcher.launch({
         sessionId,
+        issueKey: issue.key,
         cwd: row.worktreePath,
         prompt: input.prompt,
         model,
