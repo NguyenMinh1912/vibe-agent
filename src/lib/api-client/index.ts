@@ -43,13 +43,6 @@ export {
   listCommentsRequest,
   updateCommentRequest,
 } from "./comments";
-export {
-  createDocRequest,
-  deleteDocRequest,
-  getDocRequest,
-  listDocsRequest,
-  updateDocRequest,
-} from "./docs";
 export { listInboxIssuesRequest } from "./inbox";
 export {
   createAgentRequest,
