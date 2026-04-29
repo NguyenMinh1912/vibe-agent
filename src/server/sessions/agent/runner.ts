@@ -56,6 +56,10 @@ type AttachArgs = {
   exitPath: string;
   scriptPath: string;
   promptPath: string;
+  // Bytes already consumed and persisted from the NDJSON file. The
+  // tail attaches at this offset so re-attach after a Next.js restart
+  // doesn't re-emit events that are already in session_agent_events.
+  ndjsonOffset: number;
 };
 
 export class AgentRunner {
@@ -135,9 +139,13 @@ export class AgentRunner {
     }
 
     // Persist the tmux session name so the post-restart reconciler can
-    // rediscover this run without scanning every tmux session.
+    // rediscover this run without scanning every tmux session. Reset
+    // the NDJSON offset to 0 so a restart of an already-resumed session
+    // doesn't try to skip past data the new file no longer contains
+    // (the launcher truncates ndjsonPath on each run).
     await updateSession(sessionId, {
       agentTmuxSessionName: result.tmuxName,
+      agentNdjsonOffset: 0,
     });
 
     this.attachToOutput({
@@ -150,6 +158,7 @@ export class AgentRunner {
       exitPath: result.exitPath,
       scriptPath: result.scriptPath,
       promptPath: result.promptPath,
+      ndjsonOffset: 0,
     });
   }
 
@@ -169,14 +178,20 @@ export class AgentRunner {
       exitPath,
       scriptPath,
       promptPath,
+      ndjsonOffset,
     } = args;
     const { bus, store, registry } = this.deps;
 
-    const tail = spawn("tail", ["-c", "+1", "-f", ndjsonPath], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    // tail's `-c +N` is 1-indexed: +1 means "start at the first byte",
+    // +(offset+1) means "skip the first <offset> bytes that we already
+    // consumed and persisted in a prior run of this process".
+    const tail = spawn(
+      "tail",
+      ["-c", `+${ndjsonOffset + 1}`, "-f", ndjsonPath],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
 
-    const parser = new NdjsonStreamParser();
+    const parser = new NdjsonStreamParser(ndjsonOffset);
     let claudeSessionId: string | undefined;
     let resultText: string | undefined;
     let lastAssistantText: string | undefined;
@@ -193,7 +208,9 @@ export class AgentRunner {
         }
         if (event.assistantText) lastAssistantText = event.assistantText;
         if (event.resultText) resultText = event.resultText;
-        void store.append(sessionId, event.raw);
+        // Pass the post-line byte offset so the store advances
+        // sessions.agent_ndjson_offset in the same transaction.
+        void store.append(sessionId, event.raw, event.endOffset);
       }
     });
 
@@ -317,6 +334,10 @@ export class AgentRunner {
     exitPath: string;
     scriptPath: string;
     promptPath: string;
+    // Bytes of NDJSON that were already persisted to session_agent_events
+    // before the crash. Anything past this offset is replayed and stored
+    // here so events emitted while the server was down aren't lost.
+    ndjsonOffset: number;
   }): Promise<void> {
     const status: RunStatus =
       args.exitCode === 0 ? "succeeded" : "failed";
@@ -328,19 +349,28 @@ export class AgentRunner {
       // ignore
     }
 
-    // Best-effort transcript replay so resultText / lastAssistantText
-    // make it into the finish comment even though we never had a live
-    // tail attached.
+    // Replay (and persist) any events that landed in the file after the
+    // last offset committed pre-crash. We slice the raw byte buffer at
+    // the saved offset — slicing the decoded string would be wrong if
+    // the file contained multi-byte UTF-8 characters.
     let resultText: string | undefined;
     let lastAssistantText: string | undefined;
     let claudeSessionId: string | undefined;
     try {
-      const ndjson = await readFile(args.ndjsonPath, "utf8");
-      const parser = new NdjsonStreamParser();
-      for (const event of parser.feed(ndjson)) {
-        if (event.claudeSessionId) claudeSessionId = event.claudeSessionId;
-        if (event.assistantText) lastAssistantText = event.assistantText;
-        if (event.resultText) resultText = event.resultText;
+      const buf = await readFile(args.ndjsonPath);
+      if (buf.length > args.ndjsonOffset) {
+        const remaining = buf.subarray(args.ndjsonOffset).toString("utf8");
+        const parser = new NdjsonStreamParser(args.ndjsonOffset);
+        for (const event of parser.feed(remaining)) {
+          if (event.claudeSessionId) claudeSessionId = event.claudeSessionId;
+          if (event.assistantText) lastAssistantText = event.assistantText;
+          if (event.resultText) resultText = event.resultText;
+          await this.deps.store.append(
+            args.sessionId,
+            event.raw,
+            event.endOffset,
+          );
+        }
       }
     } catch {
       // transcript may be missing if the script never wrote anything

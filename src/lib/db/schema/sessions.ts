@@ -1,4 +1,5 @@
 import {
+  bigint,
   integer,
   jsonb,
   pgEnum,
@@ -39,6 +40,12 @@ export const sessions = pgTable("sessions", {
   status: sessionStatusEnum("status").notNull().default("pending"),
   agentClaudeSessionId: text("agent_claude_session_id"),
   agentTmuxSessionName: text("agent_tmux_session_name"),
+  // Bytes of /tmp/vibe-agent-<id>.ndjson already turned into stored
+  // events. Used to skip already-processed lines when the runner
+  // re-attaches after a Next.js restart.
+  agentNdjsonOffset: bigint("agent_ndjson_offset", { mode: "number" })
+    .notNull()
+    .default(0),
   agentModel: text("agent_model"),
   agentMode: text("agent_mode"),
   agentRunStatus: agentRunStatusEnum("agent_run_status")

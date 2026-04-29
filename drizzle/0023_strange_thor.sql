@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "agent_ndjson_offset" bigint DEFAULT 0 NOT NULL;

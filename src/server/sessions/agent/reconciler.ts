@@ -30,6 +30,7 @@ export async function reconcileRunningSessions(deps: {
         issueId: row.issueId,
         agentId: row.agentId,
         tmuxName: row.agentTmuxSessionName ?? tmuxAgentName(row.id),
+        ndjsonOffset: row.agentNdjsonOffset,
         runner: deps.runner,
         store: deps.store,
       });
@@ -47,27 +48,32 @@ async function reconcileOne(args: {
   issueId: string;
   agentId: string | null;
   tmuxName: string;
+  ndjsonOffset: number;
   runner: AgentRunner;
   store: IAgentEventStore;
 }): Promise<void> {
-  const { sessionId, issueId, agentId, tmuxName, runner, store } = args;
+  const { sessionId, issueId, agentId, tmuxName, ndjsonOffset, runner, store } =
+    args;
   const paths = runPaths(sessionId);
 
   if (await tmuxHasSession(tmuxName)) {
-    // Agent is still running — pick the NDJSON tail back up.
+    // Agent is still running — pick the NDJSON tail back up from the
+    // last byte we'd already persisted, so we don't replay events
+    // that are already in session_agent_events.
     runner.reattach({
       sessionId,
       issueId,
       agentId,
       tmuxName,
+      ndjsonOffset,
       ...paths,
     });
     return;
   }
 
   if (existsSync(paths.exitPath)) {
-    // Run finished while we were down; replay transcript + post the
-    // finish comment so nothing is silently lost.
+    // Run finished while we were down; replay any tail-end events
+    // past ndjsonOffset and post the finish comment.
     let exitCode: number | null = null;
     try {
       const raw = readFileSync(paths.exitPath, "utf8").trim();
@@ -81,6 +87,7 @@ async function reconcileOne(args: {
       issueId,
       agentId,
       exitCode,
+      ndjsonOffset,
       ...paths,
     });
     return;

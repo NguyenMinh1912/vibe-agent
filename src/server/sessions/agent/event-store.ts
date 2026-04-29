@@ -19,15 +19,25 @@ export class AgentEventStore implements IAgentEventStore {
 
   constructor(private readonly bus: IAgentEventBus) {}
 
-  async append(sessionId: string, rawEvent: unknown): Promise<void> {
+  // ndjsonOffset, when provided, is persisted in the same transaction
+  // as the event insert so the resume offset never points past an
+  // event that wasn't actually stored.
+  async append(
+    sessionId: string,
+    rawEvent: unknown,
+    ndjsonOffset?: number,
+  ): Promise<void> {
     const prev = this.writeQueues.get(sessionId) ?? Promise.resolve();
     const next = prev.then(async () => {
       const seq = await nextAgentSeq(sessionId);
-      const row = await insertAgentEvent({
-        sessionId,
-        seq,
-        event: rawEvent as object,
-      });
+      const row = await insertAgentEvent(
+        {
+          sessionId,
+          seq,
+          event: rawEvent as object,
+        },
+        ndjsonOffset,
+      );
       this.bus.broadcast(sessionId, {
         id: row.id,
         seq: row.seq,
