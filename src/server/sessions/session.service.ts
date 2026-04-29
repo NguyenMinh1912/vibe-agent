@@ -14,6 +14,7 @@ import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
+import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 import { findProjectById } from "@/server/projects/project.repository";
 
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
@@ -150,6 +151,7 @@ export async function startSession(
       // so we leave them alone.
       if (issue.status === "backlog") {
         await updateIssueRow(issue.id, { status: "in_progress" });
+        await refreshIssueAgentSnapshot(issue.id);
       }
       const reread = await findSessionById(created.id);
       if (reread) {
