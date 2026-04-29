@@ -7,6 +7,7 @@ import {
   Cpu,
   Home,
   Inbox,
+  MessageSquare,
   Search,
   Star,
   Terminal,
@@ -36,6 +37,7 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
   { href: "/sessions", label: "Sessions", icon: Terminal },
+  { href: "/chat", label: "Chat", icon: MessageSquare },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/ai-providers", label: "AI Providers", icon: Cpu },
 ];

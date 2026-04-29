@@ -73,3 +73,11 @@ export {
   sendGlobalTerminalInputRequest,
 } from "./global-terminal";
 export { browseFolderRequest } from "./filesystem";
+export {
+  createChatConversationRequest,
+  deleteChatConversationRequest,
+  getChatConversationRequest,
+  listChatConversationsRequest,
+  sendChatMessageRequest,
+  updateChatConversationRequest,
+} from "./chat";
