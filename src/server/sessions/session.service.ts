@@ -16,7 +16,7 @@ import {
 } from "@/server/issues/issue.repository";
 import { findProjectById } from "@/server/projects/project.repository";
 
-import { persistAndBroadcast, sendAgentMessage } from "./agent";
+import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
@@ -287,6 +287,13 @@ export async function stopPreviewSession(
 export async function stopSession(id: string): Promise<SessionDTO> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
+
+  // The headless agent runs in its own tmux, separate from the terminal.
+  // Without cancelling it here, killing the terminal tmux below leaves the
+  // agent process alive and the UI stuck with agentRunStatus="running",
+  // which keeps the Send button disabled. cancelAgentRun is a no-op when
+  // no run is registered for this session, so it's safe to always call.
+  await cancelAgentRun(id);
 
   if (row.tmuxSessionName) {
     await tmuxKillSession(row.tmuxSessionName);
