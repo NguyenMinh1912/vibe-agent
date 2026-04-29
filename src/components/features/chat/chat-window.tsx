@@ -1,41 +1,39 @@
 "use client";
 
 import { Bot, Info } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
+import type { ChatConversationDetailDTO } from "@/lib/validations/chat-schema";
+
+import { ChatInput, type ChatInputHandle } from "./chat-input";
 import {
   ChatMessageBubble,
   ChatTypingIndicator,
 } from "./chat-message-bubble";
-import { ChatInput, type ChatInputHandle } from "./chat-input";
-import type { ChatConversation, ChatMessage } from "./chat.types";
 
 type Props = {
-  conversation: ChatConversation;
-  onSendMessage: (text: string) => Promise<ChatMessage> | ChatMessage;
+  conversation: ChatConversationDetailDTO;
+  loading: boolean;
+  sending: boolean;
+  onSendMessage: (text: string) => Promise<void> | void;
 };
 
-export function ChatWindow({ conversation, onSendMessage }: Props) {
-  const [pending, setPending] = useState(false);
+export function ChatWindow({
+  conversation,
+  loading,
+  sending,
+  onSendMessage,
+}: Props) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<ChatInputHandle | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [conversation.messages.length, pending]);
+  }, [conversation.messages.length, sending]);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, [conversation.id]);
-
-  const handleSend = async (text: string) => {
-    setPending(true);
-    try {
-      await onSendMessage(text);
-    } finally {
-      setPending(false);
-    }
-  };
 
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
@@ -55,7 +53,11 @@ export function ChatWindow({ conversation, onSendMessage }: Props) {
 
       <div className="flex-1 overflow-y-auto px-5 py-6">
         <div className="mx-auto flex max-w-3xl flex-col gap-5">
-          {conversation.messages.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+              Loading conversation…
+            </div>
+          ) : conversation.messages.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-6 text-center">
               <Bot className="mx-auto mb-2 size-6 text-muted-foreground" />
               <p className="text-sm font-medium">
@@ -74,10 +76,10 @@ export function ChatWindow({ conversation, onSendMessage }: Props) {
               />
             ))
           )}
-          {pending ? (
+          {sending ? (
             <ChatTypingIndicator agentName={conversation.agentName} />
           ) : null}
-          {conversation.messages.length > 0 && !pending ? (
+          {conversation.messages.length > 0 && !sending && !loading ? (
             <div className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-muted-foreground">
               <Info className="size-3" />
               Replies are simulated until backend chat is wired up.
@@ -89,10 +91,10 @@ export function ChatWindow({ conversation, onSendMessage }: Props) {
 
       <ChatInput
         ref={inputRef}
-        disabled={pending}
+        disabled={sending || loading}
         placeholder={`Message ${conversation.agentName}…`}
         onSend={(text) => {
-          void handleSend(text);
+          void onSendMessage(text);
         }}
       />
     </section>

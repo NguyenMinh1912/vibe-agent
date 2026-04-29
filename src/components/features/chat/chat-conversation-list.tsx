@@ -10,12 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDate } from "@/lib/date-format";
+import type { ChatConversationDTO } from "@/lib/validations/chat-schema";
 import { cn } from "@/lib/utils";
 
-import type { ChatConversation } from "./chat.types";
-
 type Props = {
-  conversations: ChatConversation[];
+  conversations: ChatConversationDTO[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
@@ -58,10 +57,7 @@ export function ChatConversationList({
         ) : (
           <ul className="flex flex-col gap-0.5">
             {conversations.map((conv) => {
-              const lastMessage = conv.messages[conv.messages.length - 1];
-              const preview =
-                lastMessage?.content.replace(/\s+/g, " ").trim() ??
-                "No messages yet";
+              const preview = conv.lastMessagePreview ?? "No messages yet";
               const isActive = conv.id === activeId;
               return (
                 <li key={conv.id}>

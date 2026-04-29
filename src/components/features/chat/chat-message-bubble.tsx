@@ -2,12 +2,11 @@
 
 import { Bot, User } from "lucide-react";
 
+import type { ChatMessageDTO } from "@/lib/validations/chat-schema";
 import { cn } from "@/lib/utils";
 
-import type { ChatMessage } from "./chat.types";
-
 type Props = {
-  message: ChatMessage;
+  message: ChatMessageDTO;
   agentName: string;
 };
 

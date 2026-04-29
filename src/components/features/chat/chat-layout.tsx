@@ -1,107 +1,111 @@
 "use client";
 
-import { Bot, MessageSquarePlus, Sparkles } from "lucide-react";
+import { Bot, MessageSquarePlus, Sparkles, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
+import type { ChatConversationDTO } from "@/lib/validations/chat-schema";
 
 import { ChatConversationList } from "./chat-conversation-list";
 import { ChatWindow } from "./chat-window";
-import type { ChatMessage } from "./chat.types";
 import { NewConversationDialog } from "./new-conversation-dialog";
-import { useChatConversations } from "./use-chat-conversations";
+import { useChatStore } from "./use-chat-store";
 
 type Props = {
   agents: AgentDTO[];
+  initialConversations: ChatConversationDTO[];
 };
 
-export function ChatLayout({ agents }: Props) {
+export function ChatLayout({ agents, initialConversations }: Props) {
   const {
     conversations,
-    createConversation,
-    deleteConversation,
-    appendMessage,
-  } = useChatConversations();
+    activeId,
+    detail,
+    loadingDetail,
+    sending,
+    error,
+    select,
+    create,
+    remove,
+    send,
+    clearError,
+  } = useChatStore(initialConversations);
 
-  const [activeId, setActiveId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-
-  const activeConversation = useMemo(() => {
-    if (!activeId) return null;
-    return conversations.find((c) => c.id === activeId) ?? null;
-  }, [conversations, activeId]);
 
   const handleNew = useCallback(() => setDialogOpen(true), []);
 
   const handleAgentPick = useCallback(
-    (agent: AgentDTO) => {
-      const conv = createConversation({
-        agentId: agent.id,
-        agentName: agent.name,
-      });
-      setActiveId(conv.id);
+    async (agent: AgentDTO) => {
+      await create(agent.id);
     },
-    [createConversation],
+    [create],
   );
 
   const handleDelete = useCallback(
-    (id: string) => {
-      deleteConversation(id);
-      setActiveId((current) => (current === id ? null : current));
+    async (id: string) => {
+      await remove(id);
     },
-    [deleteConversation],
-  );
-
-  const handleSendMessage = useCallback(
-    async (text: string): Promise<ChatMessage> => {
-      const conv = activeConversation;
-      if (!conv) throw new Error("No active conversation");
-      appendMessage(conv.id, { role: "user", content: text });
-      await new Promise((resolve) =>
-        setTimeout(resolve, 600 + Math.random() * 600),
-      );
-      const reply = appendMessage(conv.id, {
-        role: "assistant",
-        content: simulateAgentReply(conv.agentName, text),
-      });
-      return reply;
-    },
-    [activeConversation, appendMessage],
+    [remove],
   );
 
   const noAgents = agents.length === 0;
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] min-h-0">
-      <ChatConversationList
-        conversations={conversations}
-        activeId={activeId}
-        onSelect={setActiveId}
-        onNew={handleNew}
-        onDelete={handleDelete}
-      />
+    <div className="flex h-[calc(100vh-3rem)] min-h-0 flex-col">
+      {error ? (
+        <div className="flex items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={clearError}
+            aria-label="Dismiss error"
+            className="rounded p-0.5 hover:bg-destructive/20"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
 
-      {activeConversation ? (
-        <ChatWindow
-          key={activeConversation.id}
-          conversation={activeConversation}
-          onSendMessage={handleSendMessage}
-        />
-      ) : (
-        <EmptyState
-          noAgents={noAgents}
-          hasConversations={conversations.length > 0}
+      <div className="flex min-h-0 flex-1">
+        <ChatConversationList
+          conversations={conversations}
+          activeId={activeId}
+          onSelect={(id) => void select(id)}
           onNew={handleNew}
+          onDelete={handleDelete}
         />
-      )}
+
+        {detail ? (
+          <ChatWindow
+            key={detail.id}
+            conversation={detail}
+            loading={loadingDetail}
+            sending={sending}
+            onSendMessage={(text) => void send(text)}
+          />
+        ) : activeId && loadingDetail ? (
+          <section className="flex min-w-0 flex-1 items-center justify-center bg-background text-sm text-muted-foreground">
+            Loading conversation…
+          </section>
+        ) : (
+          <EmptyState
+            noAgents={noAgents}
+            hasConversations={conversations.length > 0}
+            onNew={handleNew}
+          />
+        )}
+      </div>
 
       <NewConversationDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         agents={agents}
-        onSelect={handleAgentPick}
+        onSelect={(agent) => {
+          void handleAgentPick(agent);
+        }}
       />
     </div>
   );
@@ -164,26 +168,4 @@ function EmptyState({
       </div>
     </section>
   );
-}
-
-function simulateAgentReply(agentName: string, userMessage: string): string {
-  const greetings = [
-    `Got it — let's dig in.`,
-    `Thanks for the message!`,
-    `Sure thing.`,
-    `Happy to help.`,
-  ];
-  const greeting = greetings[Math.floor(Math.random() * greetings.length)];
-  const echo =
-    userMessage.length > 200
-      ? `${userMessage.slice(0, 200).trim()}…`
-      : userMessage.trim();
-
-  return [
-    `${greeting} I'm ${agentName}, and this is a simulated reply.`,
-    "",
-    `You said: "${echo}"`,
-    "",
-    "Once the chat backend is connected, I'll respond using my configured model and prompt template. For now this thread is saved in your browser so you can keep iterating on the UX.",
-  ].join("\n");
 }
