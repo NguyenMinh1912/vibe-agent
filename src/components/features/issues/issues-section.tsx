@@ -1,22 +1,45 @@
 "use client";
 
 import { LayoutGrid, List as ListIcon, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { IssueDTO } from "@/lib/validations/issue-schema";
+import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
+import { STATUS_OPTIONS } from "./issue-display";
 import { IssueKanban } from "./issue-kanban";
 import { IssueList } from "./issue-list";
 import { NewIssueButton } from "./new-issue-button";
+import { StatusFilter } from "./status-filter";
 
 type ViewMode = "list" | "kanban";
 
 const VIEW_STORAGE_KEY = "vibe-agent:issues-view-mode";
+const STATUS_FILTER_STORAGE_KEY = "vibe-agent:issues-status-filter";
 
 function parseView(value: string | null): ViewMode {
   return value === "kanban" ? "kanban" : "list";
+}
+
+function parseStatusFilter(value: string | null): Set<IssueStatus> {
+  if (!value) return new Set();
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return new Set();
+    const valid = new Set<IssueStatus>();
+    for (const entry of parsed) {
+      if (
+        typeof entry === "string" &&
+        (STATUS_OPTIONS as readonly string[]).includes(entry)
+      ) {
+        valid.add(entry as IssueStatus);
+      }
+    }
+    return valid;
+  } catch {
+    return new Set();
+  }
 }
 
 export function IssuesSection({
@@ -39,13 +62,23 @@ export function IssuesSection({
   onIssueCreated?: (issue: IssueDTO) => void;
 }) {
   const [view, setViewState] = useState<ViewMode>("list");
+  const [statusFilter, setStatusFilterState] = useState<Set<IssueStatus>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
-      const parsed = parseView(stored);
-      setViewState(parsed);
+      const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      setViewState(parseView(storedView));
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
+    try {
+      const storedFilter = window.localStorage.getItem(
+        STATUS_FILTER_STORAGE_KEY,
+      );
+      setStatusFilterState(parseStatusFilter(storedFilter));
     } catch {
       // Ignore storage failures (private mode, quota, etc.).
     }
@@ -62,13 +95,38 @@ export function IssuesSection({
     }
   }
 
+  function setStatusFilter(next: Set<IssueStatus>) {
+    setStatusFilterState(next);
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        STATUS_FILTER_STORAGE_KEY,
+        JSON.stringify(Array.from(next)),
+      );
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
+  }
+
+  const filteredIssues = useMemo(() => {
+    if (statusFilter.size === 0) return issues;
+    return issues.filter((issue) => statusFilter.has(issue.status));
+  }, [issues, statusFilter]);
+
+  const filterActive = statusFilter.size > 0;
+  const visibleCount = filteredIssues.length;
+  const countLabel = filterActive
+    ? `${visibleCount} of ${total} ${total === 1 ? "issue" : "issues"}`
+    : `${total} ${total === 1 ? "issue" : "issues"}`;
+
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-muted-foreground">
-          {total} {total === 1 ? "issue" : "issues"}
+          {countLabel}
         </h2>
         <div className="flex items-center gap-2">
+          <StatusFilter selected={statusFilter} onChange={setStatusFilter} />
           <div
             role="tablist"
             aria-label="Issue view mode"
@@ -96,10 +154,14 @@ export function IssuesSection({
       </div>
 
       {view === "kanban" ? (
-        <IssueKanban issues={issues} />
+        <IssueKanban issues={filteredIssues} />
+      ) : filterActive && filteredIssues.length === 0 && issues.length > 0 ? (
+        <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
+          No issues match the selected status filter.
+        </div>
       ) : (
         <>
-          <IssueList issues={issues} />
+          <IssueList issues={filteredIssues} />
           {hasMore && onLoadMore ? (
             <div className="flex flex-col items-center gap-2 pt-2">
               <Button
