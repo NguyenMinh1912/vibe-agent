@@ -12,6 +12,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import { formatDateTime } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 import { CommentsSection } from "./comments/comments-section";
@@ -22,11 +23,6 @@ import {
   InlineTitle,
   useInlineIssue,
 } from "./inline-issue-fields";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 type Props = {
   issue: IssueDTO;
@@ -116,7 +112,7 @@ export function IssueDetailView({ issue: initial }: Props) {
           />
         </div>
         <p className="text-xs text-muted-foreground" suppressHydrationWarning>
-          Updated {dateFormat.format(new Date(issue.updatedAt))}
+          Updated {formatDateTime(issue.updatedAt)}
         </p>
       </header>
 

@@ -12,15 +12,11 @@ import {
   PriorityIcon,
   StatusIcon,
 } from "@/components/ui";
+import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-});
 
 type Props = {
   issue: IssueDTO;
@@ -99,7 +95,7 @@ export function IssueRow({
         className="text-muted-foreground"
       />
       <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">
-        {dateFormat.format(new Date(issue.updatedAt))}
+        {formatDateShort(issue.updatedAt)}
       </span>
       <div onClick={stop} className="shrink-0">
         <DropdownMenu>

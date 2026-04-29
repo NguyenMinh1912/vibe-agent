@@ -6,13 +6,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatDate } from "@/lib/date-format";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
 
 export function ProjectList({ projects }: { projects: ProjectDTO[] }) {
   return (
@@ -37,7 +32,7 @@ export function ProjectList({ projects }: { projects: ProjectDTO[] }) {
                 {project.repoPath}
               </CardDescription>
               <p className="pt-1 text-xs text-muted-foreground">
-                Created {dateFormat.format(new Date(project.createdAt))}
+                Created {formatDate(project.createdAt)}
               </p>
             </CardHeader>
           </Card>

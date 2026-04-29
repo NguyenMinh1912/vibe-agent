@@ -15,6 +15,7 @@ import {
 
 import { PriorityIcon, StatusIcon } from "@/components/ui";
 import { updateIssueRequest } from "@/lib/api-client/issues";
+import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
@@ -25,11 +26,6 @@ import {
   dbStatusToIcon,
 } from "./issue-display";
 import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-});
 
 const DRAG_MIME = "application/x-vibe-issue";
 
@@ -323,7 +319,7 @@ function KanbanCard({
       </div>
       <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-mono">{issue.key}</span>
-        <span>{dateFormat.format(new Date(issue.updatedAt))}</span>
+        <span>{formatDateShort(issue.updatedAt)}</span>
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { SessionsSection } from "@/components/features/sessions";
+import { formatDateTime } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
@@ -35,11 +36,6 @@ import {
 import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { PreviewButton } from "./preview-button";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 type Props = {
   project: ProjectDTO;
@@ -186,9 +182,9 @@ function DrawerBody({
           />
         </dd>
         <dt className="text-muted-foreground">Updated</dt>
-        <dd>{dateFormat.format(new Date(issue.updatedAt))}</dd>
+        <dd>{formatDateTime(issue.updatedAt)}</dd>
         <dt className="text-muted-foreground">Created</dt>
-        <dd>{dateFormat.format(new Date(issue.createdAt))}</dd>
+        <dd>{formatDateTime(issue.createdAt)}</dd>
       </dl>
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-wide text-muted-foreground">

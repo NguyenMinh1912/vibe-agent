@@ -7,17 +7,9 @@ import {
   dbPriorityToIcon,
   dbStatusToIcon,
 } from "@/components/features/issues/issue-display";
+import { formatDateShort, formatTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { InboxIssueDTO } from "@/lib/validations/issue-schema";
-
-const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-});
-const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-});
 
 function formatRelative(iso: string): string {
   const then = new Date(iso).getTime();
@@ -28,9 +20,9 @@ function formatRelative(iso: string): string {
   const day = 24 * hour;
   if (diff < min) return "now";
   if (diff < hour) return `${Math.floor(diff / min)}m`;
-  if (diff < day) return TIME_FORMAT.format(then);
+  if (diff < day) return formatTime(then);
   if (diff < 7 * day) return `${Math.floor(diff / day)}d`;
-  return DATE_FORMAT.format(then);
+  return formatDateShort(then);
 }
 
 function snippet(text: string, max = 90): string {

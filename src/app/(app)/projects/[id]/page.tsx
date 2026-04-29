@@ -2,18 +2,13 @@ import { BookOpen, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { IssueDrawer } from "@/components/features/issues/issue-drawer";
-import { IssuesSection } from "@/components/features/issues/issues-section";
+import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
 import { Button } from "@/components/ui/button";
 import { ErrorCode, isApiError } from "@/lib/api";
+import { formatDateTime } from "@/lib/date-format";
 import { IdSchema } from "@/lib/validations/common";
 import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export default async function ProjectDetailPage({
   params,
@@ -35,7 +30,7 @@ export default async function ProjectDetailPage({
   const { items: issues, total } = await listIssues({
     projectId: parsed.data.id,
     page: 1,
-    pageSize: 50,
+    pageSize: 10,
   });
 
   return (
@@ -69,17 +64,15 @@ export default async function ProjectDetailPage({
           {project.repoPath}
         </p>
         <p className="text-xs text-muted-foreground">
-          Created {dateFormat.format(new Date(project.createdAt))}
+          Created {formatDateTime(project.createdAt)}
         </p>
       </header>
 
-      <IssuesSection
-        projectId={parsed.data.id}
-        issues={issues}
+      <ProjectIssuesPanel
+        project={project}
+        initialIssues={issues}
         total={total}
       />
-
-      <IssueDrawer project={project} issues={issues} />
     </div>
   );
 }
