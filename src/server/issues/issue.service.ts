@@ -2,12 +2,15 @@ import "server-only";
 
 import { ApiError } from "@/lib/api";
 import type { Issue } from "@/lib/db/schema/issues";
+import type { Session } from "@/lib/db/schema/sessions";
 import type {
   CreateIssueInput,
+  IssueAgentSnapshot,
   IssueDTO,
   ListIssuesQuery,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
+import type { AgentRunStatus } from "@/lib/validations/session-schema";
 import {
   allocateNextIssueNumber,
   findProjectById,
@@ -15,6 +18,7 @@ import {
 import { publishSessionEvent } from "@/server/sessions/session.events";
 import {
   deleteSession as deleteSessionRow,
+  findLatestAgentSessionByIssue,
   listSessionsByIssue,
 } from "@/server/sessions/session.repository";
 import { tmuxKillSession } from "@/server/sessions/tmux";
@@ -24,12 +28,21 @@ import { publishIssueEvent } from "./issue.events";
 import {
   deleteIssue as deleteIssueRow,
   findIssueById,
+  findLatestAgentSessionsForIssues,
   insertIssue,
   listIssuesPage,
   updateIssue as updateIssueRow,
 } from "./issue.repository";
 
-function toIssueDTO(row: Issue): IssueDTO {
+function sessionToAgentSnapshot(s: Session): IssueAgentSnapshot {
+  return {
+    status: s.agentRunStatus as AgentRunStatus,
+    currentTask: s.currentTask,
+    updatedAt: s.updatedAt.toISOString(),
+  };
+}
+
+function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -39,6 +52,7 @@ function toIssueDTO(row: Issue): IssueDTO {
     status: row.status,
     priority: row.priority,
     prUrl: row.prUrl,
+    agent: agent ? sessionToAgentSnapshot(agent) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -51,8 +65,11 @@ export async function listIssues(q: ListIssuesQuery): Promise<{
   pageSize: number;
 }> {
   const { items, total } = await listIssuesPage(q);
+  const sessionsByIssue = await findLatestAgentSessionsForIssues(
+    items.map((i) => i.id),
+  );
   return {
-    items: items.map(toIssueDTO),
+    items: items.map((row) => toIssueDTO(row, sessionsByIssue.get(row.id) ?? null)),
     total,
     page: q.page,
     pageSize: q.pageSize,
@@ -62,7 +79,21 @@ export async function listIssues(q: ListIssuesQuery): Promise<{
 export async function getIssueById(id: string): Promise<IssueDTO> {
   const row = await findIssueById(id);
   if (!row) throw ApiError.notFound("Issue not found");
-  return toIssueDTO(row);
+  const agent = await findLatestAgentSessionByIssue(id);
+  return toIssueDTO(row, agent);
+}
+
+// Refresh and re-broadcast an issue's snapshot. Called from the session
+// pipeline when agentRunStatus or currentTask changes so the project
+// issues list updates live without needing a separate stream.
+export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
+  const row = await findIssueById(id);
+  if (!row) return;
+  const agent = await findLatestAgentSessionByIssue(id);
+  publishIssueEvent(row.projectId, {
+    type: "issue.updated",
+    issue: toIssueDTO(row, agent),
+  });
 }
 
 export async function createIssue(
@@ -94,7 +125,8 @@ export async function updateIssue(
 ): Promise<IssueDTO> {
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
-  const dto = toIssueDTO(row);
+  const agent = await findLatestAgentSessionByIssue(id);
+  const dto = toIssueDTO(row, agent);
   publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
   return dto;
 }

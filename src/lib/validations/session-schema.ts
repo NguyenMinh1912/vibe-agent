@@ -69,6 +69,9 @@ export type SessionDTO = {
   agentModel: AgentModel | null;
   agentMode: AgentMode | null;
   agentRunStatus: AgentRunStatus;
+  // Latest in-progress todo from the agent's TodoWrite stream — null when
+  // the run isn't actively working on a tracked task.
+  currentTask: string | null;
   agentId: string | null;
   createdAt: string;
   updatedAt: string;

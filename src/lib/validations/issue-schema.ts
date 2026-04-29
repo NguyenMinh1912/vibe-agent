@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PaginationSchema } from "./common";
+import type { AgentRunStatus } from "./session-schema";
 
 export const IssueStatusSchema = z.enum([
   "backlog",
@@ -53,6 +54,14 @@ export const ListIssuesQuerySchema = PaginationSchema.extend({
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 
+// Live snapshot of the issue's most recent agent session — used by the
+// issues list to surface "is the agent working" + "what is it doing now".
+export type IssueAgentSnapshot = {
+  status: AgentRunStatus;
+  currentTask: string | null;
+  updatedAt: string;
+};
+
 export type IssueDTO = {
   id: string;
   projectId: string;
@@ -64,6 +73,7 @@ export type IssueDTO = {
   status: IssueStatus;
   priority: IssuePriority;
   prUrl: string | null;
+  agent: IssueAgentSnapshot | null;
   createdAt: string;
   updatedAt: string;
 };
