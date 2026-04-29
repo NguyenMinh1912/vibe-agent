@@ -1,6 +1,8 @@
 import "server-only";
 
-import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { readFile, unlink } from "node:fs/promises";
 
 import { ApiError } from "@/lib/api";
 import type {
@@ -16,6 +18,7 @@ import {
 } from "@/server/issues/issue.repository";
 
 import { findSessionById, updateSession } from "../session.repository";
+import { tmuxHasSession } from "../tmux";
 
 import type {
   IAgentEventBus,
@@ -28,7 +31,11 @@ import {
   type RunStatus,
 } from "./finish-comment";
 import { killProcessGroup } from "./process-killer";
-import { ProcessLauncher } from "./process-launcher";
+import {
+  ProcessLauncher,
+  runPaths,
+  type LaunchResult,
+} from "./process-launcher";
 import { updateSessionAndPublish } from "./session-state";
 import { NdjsonStreamParser } from "./stream-parser";
 
@@ -37,6 +44,18 @@ export type AgentRunnerDeps = {
   store: IAgentEventStore;
   registry: IRunRegistry;
   launcher: ProcessLauncher;
+};
+
+type AttachArgs = {
+  sessionId: string;
+  issueId: string;
+  agentId: string | null;
+  tmuxName: string;
+  ndjsonPath: string;
+  errPath: string;
+  exitPath: string;
+  scriptPath: string;
+  promptPath: string;
 };
 
 export class AgentRunner {
@@ -95,9 +114,10 @@ export class AgentRunner {
       },
     });
 
-    let proc: ChildProcess;
+    let result: LaunchResult;
     try {
-      proc = launcher.launch({
+      result = await launcher.launch({
+        sessionId,
         cwd: row.worktreePath,
         prompt: input.prompt,
         model,
@@ -114,35 +134,55 @@ export class AgentRunner {
       throw ApiError.unprocessable("Failed to spawn claude CLI");
     }
 
-    const handle: RunHandle = { proc, cancelled: false };
-    registry.register(sessionId, handle);
+    // Persist the tmux session name so the post-restart reconciler can
+    // rediscover this run without scanning every tmux session.
+    await updateSession(sessionId, {
+      agentTmuxSessionName: result.tmuxName,
+    });
 
-    this.wireProcess({
+    this.attachToOutput({
       sessionId,
       issueId: row.issueId,
       agentId: row.agentId,
-      handle,
+      tmuxName: result.tmuxName,
+      ndjsonPath: result.ndjsonPath,
+      errPath: result.errPath,
+      exitPath: result.exitPath,
+      scriptPath: result.scriptPath,
+      promptPath: result.promptPath,
     });
   }
 
-  private wireProcess(args: {
-    sessionId: string;
-    issueId: string;
-    agentId: string | null;
-    handle: RunHandle;
-  }): void {
-    const { sessionId, issueId, agentId, handle } = args;
+  // Spawns a `tail -f` reader against the agent's NDJSON output file and
+  // wires it into the same parser/store/bus pipeline the in-process child
+  // used to feed. Also starts the exit-sentinel poll that finalises the
+  // run when the launcher script writes its exit code (or when the tmux
+  // session disappears unexpectedly — e.g. after a cancel).
+  attachToOutput(args: AttachArgs): void {
+    const {
+      sessionId,
+      issueId,
+      agentId,
+      tmuxName,
+      ndjsonPath,
+      errPath,
+      exitPath,
+      scriptPath,
+      promptPath,
+    } = args;
     const { bus, store, registry } = this.deps;
-    const proc = handle.proc;
-    const parser = new NdjsonStreamParser();
 
-    let stderrBuf = "";
+    const tail = spawn("tail", ["-c", "+1", "-f", ndjsonPath], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    const parser = new NdjsonStreamParser();
     let claudeSessionId: string | undefined;
     let resultText: string | undefined;
     let lastAssistantText: string | undefined;
 
-    proc.stdout?.setEncoding("utf8");
-    proc.stdout?.on("data", (chunk: string) => {
+    tail.stdout?.setEncoding("utf8");
+    tail.stdout?.on("data", (chunk: string) => {
       for (const event of parser.feed(chunk)) {
         if (event.claudeSessionId && event.claudeSessionId !== claudeSessionId) {
           claudeSessionId = event.claudeSessionId;
@@ -157,22 +197,33 @@ export class AgentRunner {
       }
     });
 
-    proc.stderr?.setEncoding("utf8");
-    proc.stderr?.on("data", (chunk: string) => {
-      stderrBuf += chunk;
-    });
-
-    proc.on("error", (err) => {
+    tail.on("error", (err) => {
       void store.append(sessionId, { type: "error", message: err.message });
     });
 
-    proc.on("close", (code) => {
+    let finalized = false;
+    let polling = false;
+
+    const finalizeWith = async (exitCode: number | null): Promise<void> => {
+      if (finalized) return;
+      finalized = true;
+      clearInterval(handle.exitPollTimer);
+      // Allow tail one tick to flush remaining buffered output before
+      // we kill it; otherwise the final assistant message can be lost.
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        tail.kill("SIGTERM");
+      } catch {
+        // already exited
+      }
       registry.remove(sessionId);
+
       const status: RunStatus = handle.cancelled
         ? "cancelled"
-        : code === 0
+        : exitCode === 0
           ? "succeeded"
           : "failed";
+
       // Broadcast the synthetic run_status terminal event first, so the
       // Stop-button UI re-enables the input the instant the proc exits.
       // The slow work below (issue-comment write) used to gate this, which
@@ -183,21 +234,146 @@ export class AgentRunner {
         event: {
           type: "run_status",
           status,
-          exitCode: code,
+          exitCode,
         },
         createdAt: new Date().toISOString(),
       });
+
+      let stderrBuf = "";
+      try {
+        stderrBuf = await readFile(errPath, "utf8");
+      } catch {
+        // err file may already be cleaned up or never created
+      }
+
       void this.finalize({
         sessionId,
         issueId,
         agentId,
         status,
-        exitCode: code,
+        exitCode,
         stderrBuf,
         resultText,
         lastAssistantText,
         claudeSessionId,
+        cleanupPaths: [ndjsonPath, errPath, exitPath, scriptPath, promptPath],
       });
+    };
+
+    const exitPollTimer = setInterval(() => {
+      if (polling) return;
+      polling = true;
+      void (async () => {
+        try {
+          if (existsSync(exitPath)) {
+            let code: number | null = null;
+            try {
+              const raw = readFileSync(exitPath, "utf8").trim();
+              const parsed = Number.parseInt(raw, 10);
+              code = Number.isFinite(parsed) ? parsed : null;
+            } catch {
+              code = null;
+            }
+            await finalizeWith(code);
+            return;
+          }
+          // Fallback: tmux died without writing the exit sentinel —
+          // typical for cancel (kill-session SIGKILL) or a tmux crash.
+          const stillRunning = await tmuxHasSession(tmuxName);
+          if (!stillRunning) {
+            await finalizeWith(null);
+          }
+        } finally {
+          polling = false;
+        }
+      })();
+    }, 500);
+
+    const handle: RunHandle = {
+      tmuxName,
+      tail,
+      exitPollTimer,
+      cancelled: false,
+    };
+    registry.register(sessionId, handle);
+  }
+
+  // Re-attach to a run that's still alive in tmux after a Next.js restart.
+  // The run was already broadcast as "running" before the crash, so we
+  // skip the start-of-run plumbing and pick up the NDJSON tail mid-stream.
+  reattach(args: AttachArgs): void {
+    this.attachToOutput(args);
+  }
+
+  // Used by the reconciler when a run finished while the server was down:
+  // its exit sentinel exists but no in-memory finalisation ever ran.
+  async finalizeAfterCrash(args: {
+    sessionId: string;
+    issueId: string;
+    agentId: string | null;
+    exitCode: number | null;
+    ndjsonPath: string;
+    errPath: string;
+    exitPath: string;
+    scriptPath: string;
+    promptPath: string;
+  }): Promise<void> {
+    const status: RunStatus =
+      args.exitCode === 0 ? "succeeded" : "failed";
+
+    let stderrBuf = "";
+    try {
+      stderrBuf = await readFile(args.errPath, "utf8");
+    } catch {
+      // ignore
+    }
+
+    // Best-effort transcript replay so resultText / lastAssistantText
+    // make it into the finish comment even though we never had a live
+    // tail attached.
+    let resultText: string | undefined;
+    let lastAssistantText: string | undefined;
+    let claudeSessionId: string | undefined;
+    try {
+      const ndjson = await readFile(args.ndjsonPath, "utf8");
+      const parser = new NdjsonStreamParser();
+      for (const event of parser.feed(ndjson)) {
+        if (event.claudeSessionId) claudeSessionId = event.claudeSessionId;
+        if (event.assistantText) lastAssistantText = event.assistantText;
+        if (event.resultText) resultText = event.resultText;
+      }
+    } catch {
+      // transcript may be missing if the script never wrote anything
+    }
+
+    this.deps.bus.broadcast(args.sessionId, {
+      id: `run-end-${Date.now()}`,
+      seq: -1,
+      event: {
+        type: "run_status",
+        status,
+        exitCode: args.exitCode,
+      },
+      createdAt: new Date().toISOString(),
+    });
+
+    await this.finalize({
+      sessionId: args.sessionId,
+      issueId: args.issueId,
+      agentId: args.agentId,
+      status,
+      exitCode: args.exitCode,
+      stderrBuf,
+      resultText,
+      lastAssistantText,
+      claudeSessionId,
+      cleanupPaths: [
+        args.ndjsonPath,
+        args.errPath,
+        args.exitPath,
+        args.scriptPath,
+        args.promptPath,
+      ],
     });
   }
 
@@ -211,6 +387,7 @@ export class AgentRunner {
     resultText: string | undefined;
     lastAssistantText: string | undefined;
     claudeSessionId: string | undefined;
+    cleanupPaths: string[];
   }): Promise<void> {
     const {
       sessionId,
@@ -222,6 +399,7 @@ export class AgentRunner {
       resultText,
       lastAssistantText,
       claudeSessionId,
+      cleanupPaths,
     } = args;
     const { store } = this.deps;
 
@@ -250,22 +428,34 @@ export class AgentRunner {
       resultText,
       lastAssistantText,
     });
-    if (!commentBody) return;
-    try {
-      await createAgentIssueComment(issueId, agentId, sessionId, commentBody);
-      // A successful run that produced a comment is the "ready for review"
-      // signal — bump in_progress issues to in_review. We re-read the issue
-      // here so a concurrent user edit (e.g. someone manually moved it to
-      // "done") wins over the bump.
-      if (status === "succeeded") {
-        const issue = await findIssueById(issueId);
-        if (issue && issue.status === "in_progress") {
-          await updateIssueRow(issueId, { status: "in_review" });
+    if (commentBody) {
+      try {
+        await createAgentIssueComment(issueId, agentId, sessionId, commentBody);
+        // A successful run that produced a comment is the "ready for review"
+        // signal — bump in_progress issues to in_review. We re-read the issue
+        // here so a concurrent user edit (e.g. someone manually moved it to
+        // "done") wins over the bump.
+        if (status === "succeeded") {
+          const issue = await findIssueById(issueId);
+          if (issue && issue.status === "in_progress") {
+            await updateIssueRow(issueId, { status: "in_review" });
+          }
         }
+      } catch (err) {
+        // Don't fail the run if commenting fails.
+        console.error("Failed to post agent-finish comment", err);
       }
-    } catch (err) {
-      // Don't fail the run if commenting fails.
-      console.error("Failed to post agent-finish comment", err);
+    }
+
+    // Best-effort cleanup of the launcher's temp files. Any failure here
+    // is fine: /tmp gets reaped on reboot, and the reconciler is keyed on
+    // session.agentRunStatus, not the file presence.
+    for (const p of cleanupPaths) {
+      void unlink(p).catch(() => {});
     }
   }
 }
+
+// Re-exported helpers for the reconciler so it can reconstruct paths
+// without importing from the launcher directly.
+export { runPaths };

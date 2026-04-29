@@ -38,6 +38,7 @@ export const sessions = pgTable("sessions", {
   tmuxSessionName: text("tmux_session_name"),
   status: sessionStatusEnum("status").notNull().default("pending"),
   agentClaudeSessionId: text("agent_claude_session_id"),
+  agentTmuxSessionName: text("agent_tmux_session_name"),
   agentModel: text("agent_model"),
   agentMode: text("agent_mode"),
   agentRunStatus: agentRunStatusEnum("agent_run_status")

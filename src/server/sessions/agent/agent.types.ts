@@ -5,7 +5,9 @@ import type { AgentEventDTO } from "@/lib/validations/session-schema";
 export type AgentEventListener = (event: AgentEventDTO) => void;
 
 export type RunHandle = {
-  proc: ChildProcess;
+  tmuxName: string;
+  tail: ChildProcess;
+  exitPollTimer: ReturnType<typeof setInterval>;
   cancelled: boolean;
 };
 

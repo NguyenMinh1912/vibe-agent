@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "agent_tmux_session_name" text;
