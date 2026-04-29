@@ -11,6 +11,7 @@ import {
   issueBranchName,
 } from "@/server/sessions/worktree";
 
+import { publishIssueEvent } from "./issue.events";
 import { findIssueById, updateIssue } from "./issue.repository";
 
 const execFileP = promisify(execFile);
@@ -85,7 +86,24 @@ export async function createPullRequest(
       `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
     );
   }
-  await updateIssue(issueId, { prUrl: url });
+  const updated = await updateIssue(issueId, { prUrl: url });
+  if (updated) {
+    publishIssueEvent(updated.projectId, {
+      type: "issue.updated",
+      issue: {
+        id: updated.id,
+        projectId: updated.projectId,
+        key: updated.key,
+        title: updated.title,
+        description: updated.description,
+        status: updated.status,
+        priority: updated.priority,
+        prUrl: updated.prUrl,
+        createdAt: updated.createdAt.toISOString(),
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+    });
+  }
   return { url };
 }
 

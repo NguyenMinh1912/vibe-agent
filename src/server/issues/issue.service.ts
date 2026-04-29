@@ -20,6 +20,7 @@ import {
 import { tmuxKillSession } from "@/server/sessions/tmux";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
 
+import { publishIssueEvent } from "./issue.events";
 import {
   deleteIssue as deleteIssueRow,
   findIssueById,
@@ -82,7 +83,9 @@ export async function createIssue(
     ...(input.status ? { status: input.status } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
   });
-  return toIssueDTO(row);
+  const dto = toIssueDTO(row);
+  publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
+  return dto;
 }
 
 export async function updateIssue(
@@ -91,7 +94,9 @@ export async function updateIssue(
 ): Promise<IssueDTO> {
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
-  return toIssueDTO(row);
+  const dto = toIssueDTO(row);
+  publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
+  return dto;
 }
 
 // Tear down every running session and the issue's worktree without
@@ -146,4 +151,5 @@ export async function deleteIssue(id: string): Promise<void> {
 
   const ok = await deleteIssueRow(id);
   if (!ok) throw ApiError.notFound("Issue not found");
+  publishIssueEvent(issue.projectId, { type: "issue.deleted", issueId: id });
 }
