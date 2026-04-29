@@ -4,15 +4,11 @@ import { Loader2, Play, Plus, Sparkles, Terminal } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { statusBadgeVariant } from "./status";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 type Props = {
   sessions: SessionDTO[];
@@ -143,7 +139,7 @@ function SessionRow({
           {session.status}
         </Badge>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {dateFormat.format(new Date(session.createdAt))}
+          {formatDateTime(session.createdAt)}
         </span>
       </button>
     </li>
