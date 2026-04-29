@@ -63,10 +63,12 @@ export function IssueDetailView({ issue: initial }: Props) {
   );
   const [, startUrlSync] = useTransition();
 
-  // Sync URL → local state when the URL changes from outside (back/forward,
-  // a link click, or PreviewButton setting ?session=<id>). Local edits
-  // already advanced trackedUrlSession to match, so this only fires for
-  // outside-driven navigation.
+  // Sync URL → local state when the URL changes (whether from outside
+  // navigation or our own router.replace transition committing). trackedUrl
+  // mirrors the *URL*, not the local pick — so we leave it alone in
+  // setSelectedSession below and only update it here when urlSessionId
+  // actually changes. For an external change (back/forward, PreviewButton),
+  // this also propagates the new id into selectedSessionId.
   if (trackedUrlSession !== urlSessionId) {
     setTrackedUrlSession(urlSessionId);
     setSelectedSessionId(urlSessionId);
@@ -99,7 +101,6 @@ export function IssueDetailView({ issue: initial }: Props) {
   const setSelectedSession = useCallback(
     (id: string | null) => {
       setSelectedSessionId(id);
-      setTrackedUrlSession(id);
       startUrlSync(() => {
         const params = new URLSearchParams(searchParams.toString());
         if (id) params.set("session", id);
