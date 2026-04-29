@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -11,6 +12,8 @@ import {
   UpdateProjectSchema,
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
+
+import { FolderPickerDialog } from "./folder-picker-dialog";
 
 type Props = {
   project: ProjectDTO;
@@ -29,6 +32,7 @@ export function ProjectSettingsForm({ project }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
@@ -97,6 +101,7 @@ export function ProjectSettingsForm({ project }: Props) {
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <div className="space-y-2">
         <Label htmlFor="project-name">Name</Label>
@@ -115,16 +120,28 @@ export function ProjectSettingsForm({ project }: Props) {
 
       <div className="space-y-2">
         <Label htmlFor="project-repo-path">Repository path</Label>
-        <Input
-          id="project-repo-path"
-          value={repoPath}
-          onChange={(e) => setRepoPath(e.target.value)}
-          required
-          maxLength={1024}
-          spellCheck={false}
-          autoComplete="off"
-          disabled={saving}
-        />
+        <div className="flex gap-2">
+          <Input
+            id="project-repo-path"
+            value={repoPath}
+            onChange={(e) => setRepoPath(e.target.value)}
+            required
+            maxLength={1024}
+            spellCheck={false}
+            autoComplete="off"
+            disabled={saving}
+            className="font-mono text-sm"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPickerOpen(true)}
+            disabled={saving}
+          >
+            <FolderOpen className="size-4" />
+            Browse
+          </Button>
+        </div>
         <p className="text-xs text-muted-foreground">
           Absolute path to the git repo where session worktrees will be
           created.
@@ -250,5 +267,12 @@ export function ProjectSettingsForm({ project }: Props) {
         </Button>
       </div>
     </form>
+    <FolderPickerDialog
+      open={pickerOpen}
+      initialPath={repoPath.trim() || undefined}
+      onOpenChange={setPickerOpen}
+      onSelect={(path) => setRepoPath(path)}
+    />
+    </>
   );
 }
