@@ -29,6 +29,7 @@ type Props = {
   defaultTitle: string;
   defaultBody: string;
   existingPrUrl?: string | null;
+  onCreated?: (url: string) => void;
 };
 
 export function CreatePrButton({
@@ -36,6 +37,7 @@ export function CreatePrButton({
   defaultTitle,
   defaultBody,
   existingPrUrl,
+  onCreated,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -84,6 +86,7 @@ export function CreatePrButton({
       });
       setCreatedUrl(result.url);
       setCreateAnother(false);
+      onCreated?.(result.url);
       // Pull the persisted prUrl back into any server-rendered parent.
       router.refresh();
     } catch (err) {

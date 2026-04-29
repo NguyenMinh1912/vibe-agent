@@ -58,6 +58,12 @@ export function ProjectIssuesPanel({
     setIssues((prev) => [issue, ...prev.filter((i) => i.id !== issue.id)]);
   }, []);
 
+  const handleIssueUpdate = useCallback((updated: IssueDTO) => {
+    setIssues((prev) =>
+      prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)),
+    );
+  }, []);
+
   return (
     <>
       <IssuesSection
@@ -70,7 +76,11 @@ export function ProjectIssuesPanel({
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
       />
-      <IssueDrawer project={project} issues={issues} />
+      <IssueDrawer
+        project={project}
+        issues={issues}
+        onIssueUpdate={handleIssueUpdate}
+      />
     </>
   );
 }
