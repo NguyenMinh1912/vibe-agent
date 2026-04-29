@@ -1,8 +1,12 @@
 import "server-only";
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { chmod, writeFile } from "node:fs/promises";
 
 import type { AgentMode, AgentModel } from "@/lib/validations/session-schema";
+
+import { tmuxNewSession } from "../tmux";
+
+import { shellQuote } from "./shell-quote";
 
 export const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 
@@ -18,6 +22,7 @@ export const PERMISSION_MODE: Record<AgentMode, string> = {
 };
 
 export type SpawnSpec = {
+  sessionId: string;
   cwd: string;
   prompt: string;
   model: AgentModel;
@@ -26,37 +31,86 @@ export type SpawnSpec = {
   claudeConfigDir?: string | null;
 };
 
+export type RunPaths = {
+  ndjsonPath: string;
+  errPath: string;
+  exitPath: string;
+  scriptPath: string;
+  promptPath: string;
+};
+
+export type LaunchResult = RunPaths & {
+  tmuxName: string;
+};
+
+export function tmuxAgentName(sessionId: string): string {
+  return `vibeag-${sessionId.slice(0, 8)}`;
+}
+
+export function runPaths(sessionId: string): RunPaths {
+  return {
+    ndjsonPath: `/tmp/vibe-agent-${sessionId}.ndjson`,
+    errPath: `/tmp/vibe-agent-${sessionId}.err`,
+    exitPath: `/tmp/vibe-agent-${sessionId}.exit`,
+    scriptPath: `/tmp/vibe-agent-${sessionId}.sh`,
+    promptPath: `/tmp/vibe-agent-${sessionId}.prompt`,
+  };
+}
+
 export class ProcessLauncher {
-  launch(spec: SpawnSpec): ChildProcess {
-    const args = [
-      "-p",
-      spec.prompt,
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      "--model",
-      spec.model,
-      "--permission-mode",
-      PERMISSION_MODE[spec.mode],
-    ];
-    if (spec.resumeClaudeSessionId) {
-      args.push("--resume", spec.resumeClaudeSessionId);
-    }
+  // Spawn the claude CLI inside a dedicated tmux session so the agent
+  // process survives Next.js restarts. NDJSON output is redirected to a
+  // file which a separate `tail -f` reads back into the parser; the exit
+  // code is written to a sentinel file the runner polls for completion.
+  async launch(spec: SpawnSpec): Promise<LaunchResult> {
+    const tmuxName = tmuxAgentName(spec.sessionId);
+    const paths = runPaths(spec.sessionId);
 
-    const env = {
-      ...process.env,
-      ...(spec.claudeConfigDir
-        ? { CLAUDE_CONFIG_DIR: spec.claudeConfigDir }
-        : {}),
-    };
+    // Write the prompt to its own file. The script reads it back via
+    // $(cat …), which sidesteps shell-quoting hazards entirely — bash
+    // never re-parses the contents because they're command-substituted
+    // into a double-quoted argument.
+    await writeFile(paths.promptPath, spec.prompt, "utf8");
+    // Pre-create the output sinks so the runner's `tail -f` can attach
+    // before the script's redirection opens them. Bash's `>` truncates
+    // in place, preserving the inode tail is following.
+    await writeFile(paths.ndjsonPath, "", "utf8");
+    await writeFile(paths.errPath, "", "utf8");
 
-    return spawn(CLAUDE_BIN, args, {
+    const claudeBin = shellQuote(CLAUDE_BIN);
+    const promptPathQ = shellQuote(paths.promptPath);
+    const modelQ = shellQuote(spec.model);
+    const modeQ = shellQuote(PERMISSION_MODE[spec.mode]);
+    const ndjsonQ = shellQuote(paths.ndjsonPath);
+    const errQ = shellQuote(paths.errPath);
+    const exitQ = shellQuote(paths.exitPath);
+    const resumeArg = spec.resumeClaudeSessionId
+      ? ` --resume ${shellQuote(spec.resumeClaudeSessionId)}`
+      : "";
+    const envPrefix = spec.claudeConfigDir
+      ? `CLAUDE_CONFIG_DIR=${shellQuote(spec.claudeConfigDir)} `
+      : "";
+
+    const script =
+      `#!/bin/bash\n` +
+      `${envPrefix}${claudeBin} \\\n` +
+      `  -p "$(cat ${promptPathQ})" \\\n` +
+      `  --output-format stream-json \\\n` +
+      `  --verbose \\\n` +
+      `  --model ${modelQ} \\\n` +
+      `  --permission-mode ${modeQ}${resumeArg} \\\n` +
+      `  > ${ndjsonQ} 2> ${errQ}\n` +
+      `echo $? > ${exitQ}\n`;
+
+    await writeFile(paths.scriptPath, script, "utf8");
+    await chmod(paths.scriptPath, 0o755);
+
+    await tmuxNewSession({
+      name: tmuxName,
       cwd: spec.cwd,
-      stdio: ["ignore", "pipe", "pipe"],
-      env,
-      // Make claude a process-group leader so the killer can signal the
-      // whole group (claude + any tool-call subprocesses) at once.
-      detached: true,
+      command: paths.scriptPath,
     });
+
+    return { tmuxName, ...paths };
   }
 }

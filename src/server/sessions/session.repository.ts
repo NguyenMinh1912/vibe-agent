@@ -89,6 +89,15 @@ export async function deleteSession(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+export async function findSessionsByAgentRunStatus(
+  status: Session["agentRunStatus"],
+): Promise<Session[]> {
+  return db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.agentRunStatus, status));
+}
+
 export async function listAllSessions(): Promise<
   Array<{
     session: Session;

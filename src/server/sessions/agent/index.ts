@@ -5,6 +5,7 @@ import type { AgentEventDTO, SendAgentMessageInput } from "@/lib/validations/ses
 import { AgentEventBus } from "./event-bus";
 import { AgentEventStore } from "./event-store";
 import { ProcessLauncher } from "./process-launcher";
+import { reconcileRunningSessions as reconcileWithDeps } from "./reconciler";
 import { RunRegistry } from "./run-registry";
 import { AgentRunner } from "./runner";
 import type { AgentEventListener } from "./agent.types";
@@ -51,4 +52,8 @@ export function sendAgentMessage(
   input: SendAgentMessageInput,
 ): Promise<void> {
   return runner.start(sessionId, input);
+}
+
+export function reconcileRunningSessions(): Promise<void> {
+  return reconcileWithDeps({ runner, store });
 }
