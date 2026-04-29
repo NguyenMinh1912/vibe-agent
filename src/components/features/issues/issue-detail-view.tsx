@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 
 import { SessionTerminalPane } from "@/components/features/sessions/session-terminal-pane";
 import { SessionsList } from "@/components/features/sessions/sessions-list";
@@ -48,7 +48,30 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const selectedSessionId = searchParams.get("session");
+  const urlSessionId = searchParams.get("session");
+  // Mirror ?session in local state so closing the terminal pane removes it
+  // from the UI immediately. router.replace() wraps the URL update in a
+  // transition (plus an RSC roundtrip), so reading selectedSessionId straight
+  // from useSearchParams leaves the pane mounted until the transition
+  // commits — long enough for React to log "rendering took too long" and for
+  // the user to perceive the close button as broken.
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
+    urlSessionId,
+  );
+  const [trackedUrlSession, setTrackedUrlSession] = useState<string | null>(
+    urlSessionId,
+  );
+  const [, startUrlSync] = useTransition();
+
+  // Sync URL → local state when the URL changes from outside (back/forward,
+  // a link click, or PreviewButton setting ?session=<id>). Local edits
+  // already advanced trackedUrlSession to match, so this only fires for
+  // outside-driven navigation.
+  if (trackedUrlSession !== urlSessionId) {
+    setTrackedUrlSession(urlSessionId);
+    setSelectedSessionId(urlSessionId);
+  }
+
   const selectedSession = selectedSessionId
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
     : null;
@@ -75,11 +98,15 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   const setSelectedSession = useCallback(
     (id: string | null) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (id) params.set("session", id);
-      else params.delete("session");
-      const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      setSelectedSessionId(id);
+      setTrackedUrlSession(id);
+      startUrlSync(() => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (id) params.set("session", id);
+        else params.delete("session");
+        const qs = params.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      });
     },
     [pathname, router, searchParams],
   );
