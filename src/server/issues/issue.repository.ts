@@ -20,12 +20,19 @@ export async function listIssuesPage({
   projectId: string;
   page: number;
   pageSize: number;
-  status?: IssueStatus;
+  status?: IssueStatus | IssueStatus[];
   priority?: IssuePriority;
 }): Promise<{ items: Issue[]; total: number }> {
   const offset = (page - 1) * pageSize;
   const filters: SQL[] = [eq(issues.projectId, projectId)];
-  if (status) filters.push(eq(issues.status, status));
+  if (status) {
+    const statusList = Array.isArray(status) ? status : [status];
+    if (statusList.length === 1) {
+      filters.push(eq(issues.status, statusList[0]));
+    } else if (statusList.length > 1) {
+      filters.push(inArray(issues.status, statusList));
+    }
+  }
   if (priority) filters.push(eq(issues.priority, priority));
   const where = filters.length === 1 ? filters[0] : and(...filters);
 
