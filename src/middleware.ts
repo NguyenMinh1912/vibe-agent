@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/config/env";
 import { verifySessionToken } from "@/server/auth/jwt";
 
-const PROTECTED_PREFIXES = ["/home", "/projects", "/issues", "/inbox"];
+const PROTECTED_PREFIXES = ["/home", "/projects", "/issues"];
 const AUTH_ONLY_PATHS = ["/login", "/register"];
 const DEFAULT_AUTHED_REDIRECT = "/home";
 const DEFAULT_UNAUTHED_REDIRECT = "/login";
@@ -53,7 +53,6 @@ export const config = {
     "/home/:path*",
     "/projects/:path*",
     "/issues/:path*",
-    "/inbox/:path*",
     "/login",
     "/register",
   ],

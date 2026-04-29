@@ -230,7 +230,7 @@ used to keep Radix + interactive widgets out of SSR.
 
 - `⌘K` — command palette (global).
 - `C` — create new issue (when list is focused).
-- `G` then `I` — go to inbox. `G` then `P` — go to projects.
+- `G` then `P` — go to projects.
 - `E` — edit focused issue. `Esc` — close dialog / leave edit.
 - `J` / `K` — next / prev item in list.
 - `⌘Enter` — submit form / send terminal line.

@@ -6,7 +6,6 @@ import {
   CircleDot,
   Cpu,
   Home,
-  Inbox,
   MessageSquare,
   Search,
   Star,
@@ -34,7 +33,6 @@ import { SidebarWorkspaceSection } from "./sidebar-workspace-section";
 
 const primaryNav: SidebarNavItem[] = [
   { href: "/home", label: "Home", icon: Home },
-  { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/issues", label: "My Issues", icon: CircleDot },
   { href: "/sessions", label: "Sessions", icon: Terminal },
   { href: "/chat", label: "Chat", icon: MessageSquare },

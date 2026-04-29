@@ -18,7 +18,6 @@ import { useSidebar } from "./sidebar-provider";
 
 const titles: Record<string, string> = {
   "/home": "Home",
-  "/inbox": "Inbox",
   "/issues": "Issues",
   "/projects": "Projects",
 };
