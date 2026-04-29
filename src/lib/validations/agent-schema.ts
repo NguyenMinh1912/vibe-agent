@@ -82,3 +82,16 @@ export type McpToolInfo = {
   name: string;
   description: string;
 };
+
+// Shape of the rendered mcp.json returned by GET /api/v1/agents/:id/mcp/config.
+// The Authorization header carries the plaintext bearer token — handle with
+// care on the client (only used for copy-to-clipboard).
+export type RenderedMcpConfigDTO = {
+  mcpServers: {
+    vibe: {
+      type: "http";
+      url: string;
+      headers: { Authorization: string };
+    };
+  };
+};
