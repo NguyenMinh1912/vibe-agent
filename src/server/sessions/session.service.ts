@@ -93,17 +93,17 @@ export async function startSession(
   });
 
   // All sessions for an issue share a single worktree + branch.
-  const worktreePath = issueWorktreePath(project.repoPath, issue.id);
-  const branchName = issueBranchName(issue.id);
-  let name = tmuxName(created.id);
+  const worktreePath = issueWorktreePath(project.repoPath, issue.key);
+  const branchName = issueBranchName(issue.key);
+  let name = tmuxName(issue.key, created.id);
   if (await tmuxHasSession(name)) {
-    name = `vibe-${created.id}`;
+    name = `vibe-${issue.key}-${created.id}`;
   }
 
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
-      issueId: issue.id,
+      issueKey: issue.key,
     });
     await tmuxBootstrap({
       name,
@@ -204,26 +204,26 @@ export async function startOrRestartPreviewSession(
     }));
 
   // All sessions for an issue (including preview) share one worktree.
-  const worktreePath = issueWorktreePath(project.repoPath, issue.id);
-  const branchName = issueBranchName(issue.id);
+  const worktreePath = issueWorktreePath(project.repoPath, issue.key);
+  const branchName = issueBranchName(issue.key);
 
   // Always tear down any prior tmux process for this session before
   // re-bootstrapping, to avoid attaching a stale pane.
   if (sessionRow.tmuxSessionName) {
     await tmuxKillSession(sessionRow.tmuxSessionName);
   }
-  let name = tmuxName(sessionRow.id);
+  let name = tmuxName(issue.key, sessionRow.id);
   if (await tmuxHasSession(name)) {
     await tmuxKillSession(name);
   }
   if (await tmuxHasSession(name)) {
-    name = `vibe-${sessionRow.id}`;
+    name = `vibe-${issue.key}-${sessionRow.id}`;
   }
 
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
-      issueId: issue.id,
+      issueKey: issue.key,
     });
     await tmuxBootstrap({
       name,

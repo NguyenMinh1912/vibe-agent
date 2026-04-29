@@ -13,7 +13,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const project = await getProjectById(issue.projectId);
   const worktreePath = await ensureIssueWorktree({
     repoPath: project.repoPath,
-    issueId,
+    issueKey: issue.key,
   });
 
   const term = await createGlobalTerminal(session.user.id, {

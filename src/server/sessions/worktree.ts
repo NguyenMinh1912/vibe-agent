@@ -8,55 +8,44 @@ import { ApiError } from "@/lib/api";
 
 const execFileP = promisify(execFile);
 
-// Worktrees live in a sibling directory next to the project repo, e.g.
-// `/workspace/myrepo` → `/workspace/myrepo.worktrees/<issueId>/<sessionId>`.
-// This keeps each project's worktrees co-located with its repo and out of
-// the repo's own working tree.
-export function worktreePathFor(
-  repoPath: string,
-  issueId: string,
-  sessionId: string,
-): string {
-  const dir = path.dirname(repoPath);
-  const base = path.basename(repoPath);
-  return path.join(dir, `${base}.worktrees`, issueId, sessionId);
-}
-
 // One worktree per issue, shared by every session for that issue. Lives
-// directly under the project's `.worktrees` dir keyed by issue id.
-export function issueWorktreePath(repoPath: string, issueId: string): string {
+// directly under the project's `.worktrees` dir keyed by the human-readable
+// issue key (e.g. `<repo>.worktrees/ABC-1`) so the path is recognisable on
+// disk. Issue keys are constrained to `[A-Z][A-Z0-9]+-\d+`, so they are
+// safe to use as a path segment without escaping.
+export function issueWorktreePath(repoPath: string, issueKey: string): string {
   const dir = path.dirname(repoPath);
   const base = path.basename(repoPath);
-  return path.join(dir, `${base}.worktrees`, issueId);
+  return path.join(dir, `${base}.worktrees`, issueKey);
 }
 
-export function issueBranchName(issueId: string): string {
-  return `vibe/${issueId.slice(0, 8)}-editor`;
+export function issueBranchName(issueKey: string): string {
+  return `vibe/${issueKey}-editor`;
 }
 
 export async function ensureIssueWorktree({
   repoPath,
-  issueId,
+  issueKey,
 }: {
   repoPath: string;
-  issueId: string;
+  issueKey: string;
 }): Promise<string> {
-  const worktreePath = issueWorktreePath(repoPath, issueId);
-  const branchName = issueBranchName(issueId);
+  const worktreePath = issueWorktreePath(repoPath, issueKey);
+  const branchName = issueBranchName(issueKey);
   await ensureWorktree({ repoPath, worktreePath, branchName });
   return worktreePath;
 }
 
 export async function removeIssueWorktree({
   repoPath,
-  issueId,
+  issueKey,
 }: {
   repoPath: string;
-  issueId: string;
+  issueKey: string;
 }): Promise<void> {
   await removeWorktree({
     repoPath,
-    worktreePath: issueWorktreePath(repoPath, issueId),
+    worktreePath: issueWorktreePath(repoPath, issueKey),
   });
 }
 

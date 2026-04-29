@@ -7,8 +7,11 @@ import { ApiError } from "@/lib/api";
 
 const execFileP = promisify(execFile);
 
-export function tmuxName(sessionId: string): string {
-  return `vibe-${sessionId.slice(0, 8)}`;
+// Terminal-tmux session names are prefixed with the issue key so they're
+// easy to identify in `tmux ls`. A short slice of the session UUID keeps
+// concurrent sessions for the same issue uniquely named.
+export function tmuxName(issueKey: string, sessionId: string): string {
+  return `vibe-${issueKey}-${sessionId.slice(0, 8)}`;
 }
 
 export function logPath(sessionId: string): string {
