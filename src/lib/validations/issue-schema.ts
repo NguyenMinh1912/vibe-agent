@@ -68,21 +68,6 @@ export type IssueDTO = {
   updatedAt: string;
 };
 
-export const ListInboxQuerySchema = z.object({
-  limit: z.coerce.number().int().positive().max(100).default(50),
-});
-export type ListInboxQuery = z.infer<typeof ListInboxQuerySchema>;
-
-export type InboxIssueDTO = IssueDTO & {
-  projectName: string;
-  lastActivityAt: string;
-  lastCommentAt: string | null;
-  lastCommentPreview: string | null;
-  lastCommentAuthor: string | null;
-  lastCommentActorType: "user" | "agent" | null;
-  commentCount: number;
-};
-
 export type DiffFileStatus =
   | "added"
   | "modified"
