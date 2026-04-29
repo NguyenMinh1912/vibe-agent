@@ -27,6 +27,7 @@ export function IssuesSection({
   loadingMore = false,
   loadMoreError = null,
   onLoadMore,
+  onIssueCreated,
 }: {
   projectId: string;
   issues: IssueDTO[];
@@ -35,6 +36,7 @@ export function IssuesSection({
   loadingMore?: boolean;
   loadMoreError?: string | null;
   onLoadMore?: () => void;
+  onIssueCreated?: (issue: IssueDTO) => void;
 }) {
   const [view, setViewState] = useState<ViewMode>("list");
 
@@ -85,7 +87,11 @@ export function IssuesSection({
               icon={<LayoutGrid className="size-3.5" />}
             />
           </div>
-          <NewIssueButton projectId={projectId} size="sm" />
+          <NewIssueButton
+            projectId={projectId}
+            size="sm"
+            onCreated={onIssueCreated}
+          />
         </div>
       </div>
 

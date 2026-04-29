@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { ApiClientError } from "@/lib/api-client/fetch";
 import { listIssuesRequest } from "@/lib/api-client/issues";
@@ -54,6 +54,10 @@ export function ProjectIssuesPanel({
     }
   }
 
+  const handleIssueCreated = useCallback((issue: IssueDTO) => {
+    setIssues((prev) => [issue, ...prev.filter((i) => i.id !== issue.id)]);
+  }, []);
+
   return (
     <>
       <IssuesSection
@@ -64,6 +68,7 @@ export function ProjectIssuesPanel({
         loadingMore={loadingMore}
         loadMoreError={loadMoreError}
         onLoadMore={handleLoadMore}
+        onIssueCreated={handleIssueCreated}
       />
       <IssueDrawer project={project} issues={issues} />
     </>
