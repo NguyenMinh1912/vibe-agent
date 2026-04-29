@@ -1,5 +1,5 @@
 {
-  "id": "3ecab6f6-1f69-45de-b107-1bd210930ac1",
+  "id": "a5782a32-432f-4253-a79a-44ef4f4bbfbb",
   "prevId": "05a49164-a87f-4135-bc1d-0754ae5fc036",
   "version": "7",
   "dialect": "postgresql",
@@ -455,6 +455,12 @@
           "notNull": true,
           "default": "'idle'"
         },
+        "current_task": {
+          "name": "current_task",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "agent_id": {
           "name": "agent_id",
           "type": "uuid",
@@ -817,25 +823,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "mcp_allowed_tools": {
-          "name": "mcp_allowed_tools",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "mcp_api_key_id": {
-          "name": "mcp_api_key_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mcp_token": {
-          "name": "mcp_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -864,19 +851,6 @@
             "id"
           ],
           "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "agents_mcp_api_key_id_api_keys_id_fk": {
-          "name": "agents_mcp_api_key_id_api_keys_id_fk",
-          "tableFrom": "agents",
-          "tableTo": "api_keys",
-          "columnsFrom": [
-            "mcp_api_key_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

@@ -20,6 +20,20 @@ export async function listSessionsByIssue(
     .orderBy(desc(sessions.createdAt));
 }
 
+// Most recently updated agent session for the issue. Drives the agent
+// status badge + current task shown on the issue list row.
+export async function findLatestAgentSessionByIssue(
+  issueId: string,
+): Promise<Session | null> {
+  const [row] = await db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.issueId, issueId), eq(sessions.kind, "agent")))
+    .orderBy(desc(sessions.updatedAt))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function findPreviewSessionByIssue(
   issueId: string,
 ): Promise<Session | null> {

@@ -174,7 +174,14 @@
       "idx": 24,
       "version": "7",
       "when": 1778256000000,
-      "tag": "0024_panoramic_sunfire",
+      "tag": "0024_lowly_hercules",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1778342400000,
+      "tag": "0025_panoramic_sunfire",
       "breakpoints": true
     }
   ]

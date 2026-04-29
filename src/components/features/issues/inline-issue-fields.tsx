@@ -2,7 +2,13 @@
 
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import {
   DropdownMenu,
@@ -166,10 +172,34 @@ type InlineDescriptionProps = {
   onSave: (next: string | null) => Promise<boolean> | void;
 };
 
+// Read-only descriptions taller than this collapse behind a "Show more"
+// toggle so long content doesn't push sessions/comments off-screen.
+const DESCRIPTION_COLLAPSE_PX = 240;
+
 export function InlineDescription({ value, onSave }: InlineDescriptionProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(value);
   const [saving, setSaving] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
+  const [naturalHeight, setNaturalHeight] = useState(0);
+  const measureRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (editing) return;
+    const el = measureRef.current;
+    if (!el) return;
+    setNaturalHeight(el.getBoundingClientRect().height);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      setNaturalHeight(entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [editing, value]);
+
+  const isOverflowing = naturalHeight > DESCRIPTION_COLLAPSE_PX;
+  const showCollapsed = collapsed && isOverflowing;
 
   function start() {
     setDraft(value);
@@ -226,17 +256,47 @@ export function InlineDescription({ value, onSave }: InlineDescriptionProps) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={start}
-      className="block w-full rounded-sm p-2 -mx-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {value ? (
-        <RichTextEditor value={value} editable={false} hideBubbleMenu />
-      ) : (
-        <p className="text-sm text-muted-foreground">Add a description…</p>
-      )}
-    </button>
+    <div className="space-y-1">
+      <div className="relative">
+        <button
+          type="button"
+          onClick={start}
+          className="block w-full rounded-sm p-2 -mx-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <div
+            className={cn(
+              "overflow-hidden",
+              showCollapsed ? "max-h-60" : "max-h-none",
+            )}
+          >
+            <div ref={measureRef}>
+              {value ? (
+                <RichTextEditor value={value} editable={false} hideBubbleMenu />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Add a description…
+                </p>
+              )}
+            </div>
+          </div>
+        </button>
+        {showCollapsed ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background to-transparent"
+          />
+        ) : null}
+      </div>
+      {isOverflowing ? (
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          className="rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {collapsed ? "Show more" : "Show less"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

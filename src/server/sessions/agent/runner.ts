@@ -18,6 +18,7 @@ import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
+import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 
 import { findSessionById, updateSession } from "../session.repository";
 import { tmuxHasSession } from "../tmux";
@@ -461,6 +462,9 @@ export class AgentRunner {
     try {
       await updateSessionAndPublish(sessionId, {
         agentRunStatus: status,
+        // Clear the issue list's "currently working on" line — the agent
+        // is no longer actively driving any todo once the run terminates.
+        currentTask: null,
         ...(claudeSessionId ? { agentClaudeSessionId: claudeSessionId } : {}),
       });
     } catch (err) {
@@ -494,6 +498,7 @@ export class AgentRunner {
           const issue = await findIssueById(issueId);
           if (issue && issue.status === "in_progress") {
             await updateIssueRow(issueId, { status: "in_review" });
+            await refreshIssueAgentSnapshot(issueId);
           }
         }
       } catch (err) {
