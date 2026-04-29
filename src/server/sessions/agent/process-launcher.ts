@@ -30,6 +30,12 @@ export type SpawnSpec = {
   mode: AgentMode;
   resumeClaudeSessionId?: string | null;
   claudeConfigDir?: string | null;
+  // When provided, the agent has MCP installed: the launcher writes a
+  // `.mcp.json` into the session's tmp dir and passes
+  // `--mcp-config <path> --strict-mcp-config` to claude. Strict mode
+  // ensures only this config is loaded — any `.mcp.json` checked in to
+  // the worktree is ignored.
+  mcpConfig?: unknown | null;
 };
 
 export type RunPaths = {
@@ -38,6 +44,7 @@ export type RunPaths = {
   exitPath: string;
   scriptPath: string;
   promptPath: string;
+  mcpConfigPath: string;
 };
 
 export type LaunchResult = RunPaths & {
@@ -58,6 +65,7 @@ export function runPaths(sessionId: string): RunPaths {
     exitPath: `/tmp/vibe-agent-${sessionId}.exit`,
     scriptPath: `/tmp/vibe-agent-${sessionId}.sh`,
     promptPath: `/tmp/vibe-agent-${sessionId}.prompt`,
+    mcpConfigPath: `/tmp/vibe-agent-${sessionId}.mcp.json`,
   };
 }
 
@@ -95,6 +103,20 @@ export class ProcessLauncher {
       ? `CLAUDE_CONFIG_DIR=${shellQuote(spec.claudeConfigDir)} `
       : "";
 
+    let mcpArg = "";
+    if (spec.mcpConfig) {
+      await writeFile(
+        paths.mcpConfigPath,
+        JSON.stringify(spec.mcpConfig, null, 2),
+        "utf8",
+      );
+      // 0600 — the file holds a bearer token for this app's MCP endpoint.
+      await chmod(paths.mcpConfigPath, 0o600);
+      mcpArg =
+        ` --mcp-config ${shellQuote(paths.mcpConfigPath)}` +
+        ` --strict-mcp-config`;
+    }
+
     const script =
       `#!/bin/bash\n` +
       `${envPrefix}${claudeBin} \\\n` +
@@ -102,7 +124,7 @@ export class ProcessLauncher {
       `  --output-format stream-json \\\n` +
       `  --verbose \\\n` +
       `  --model ${modelQ} \\\n` +
-      `  --permission-mode ${modeQ}${resumeArg} \\\n` +
+      `  --permission-mode ${modeQ}${resumeArg}${mcpArg} \\\n` +
       `  > ${ndjsonQ} 2> ${errQ}\n` +
       `echo $? > ${exitQ}\n`;
 

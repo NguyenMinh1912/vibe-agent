@@ -53,7 +53,7 @@ async function dispatch(
     case "ping":
       return {};
     case "tools/list":
-      return { tools: listTools() };
+      return { tools: listTools(actor) };
     case "tools/call": {
       const name = params.name;
       if (typeof name !== "string") {

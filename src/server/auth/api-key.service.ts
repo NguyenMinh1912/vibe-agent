@@ -7,6 +7,7 @@ import type { ApiKey } from "@/lib/db/schema/api-keys";
 
 import {
   findActiveApiKeyByHash,
+  findAgentByMcpApiKeyId,
   findApiKeyByIdForUser,
   insertApiKey,
   listApiKeysByUser,
@@ -117,6 +118,11 @@ export async function resolveApiKeySession(
   // Fire-and-forget: bumping last_used_at must not slow down the request.
   void touchApiKey(row.id).catch(() => undefined);
 
+  // Agent-bound key? Attach the allowlist so the MCP server can scope
+  // tools/list and tools/call. User-bound keys leave `agent` undefined,
+  // preserving the unrestricted MCP behavior.
+  const agent = await findAgentByMcpApiKeyId(row.id);
+
   return {
     user: {
       id: user.id,
@@ -127,5 +133,6 @@ export async function resolveApiKeySession(
     // way to terminate them. Surface a far-future expiry so callers that
     // check `expiresAt` don't trip.
     expiresAt: new Date("9999-12-31T00:00:00Z"),
+    ...(agent ? { agent } : {}),
   };
 }

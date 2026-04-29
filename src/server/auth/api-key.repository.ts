@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { agents } from "@/lib/db/schema/agents";
 import {
   apiKeys,
   type ApiKey,
@@ -69,4 +70,22 @@ export async function touchApiKey(id: string): Promise<void> {
     .update(apiKeys)
     .set({ lastUsedAt: new Date() })
     .where(eq(apiKeys.id, id));
+}
+
+// Look up the agent (if any) whose MCP token is backed by this api_keys
+// row. Used by resolveApiKeySession to attach allowedTools to the actor
+// so the MCP server can scope tools/list and tools/call per agent.
+export async function findAgentByMcpApiKeyId(
+  apiKeyId: string,
+): Promise<{ id: string; allowedTools: string[] } | null> {
+  const [row] = await db
+    .select({
+      id: agents.id,
+      allowedTools: agents.mcpAllowedTools,
+    })
+    .from(agents)
+    .where(eq(agents.mcpApiKeyId, apiKeyId))
+    .limit(1);
+  if (!row) return null;
+  return { id: row.id, allowedTools: row.allowedTools ?? [] };
 }

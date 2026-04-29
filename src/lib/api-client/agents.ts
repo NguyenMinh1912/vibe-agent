@@ -2,6 +2,8 @@ import type {
   AgentDTO,
   CreateAgentInput,
   ListAgentsQuery,
+  McpInstallInput,
+  McpToolInfo,
   UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
 
@@ -44,4 +46,32 @@ export function updateAgentRequest(
 
 export function deleteAgentRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/agents/${id}`, { method: "DELETE" });
+}
+
+export function listMcpToolsRequest(): Promise<McpToolInfo[]> {
+  return apiFetch<McpToolInfo[]>("/api/v1/mcp/tools", { method: "GET" });
+}
+
+export function installAgentMcpRequest(
+  id: string,
+  input: McpInstallInput,
+): Promise<AgentDTO> {
+  return apiFetch<AgentDTO>(`/api/v1/agents/${id}/mcp`, {
+    method: "POST",
+    json: input,
+  });
+}
+
+export function updateAgentMcpRequest(
+  id: string,
+  input: McpInstallInput,
+): Promise<AgentDTO> {
+  return apiFetch<AgentDTO>(`/api/v1/agents/${id}/mcp`, {
+    method: "PATCH",
+    json: input,
+  });
+}
+
+export function uninstallAgentMcpRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/agents/${id}/mcp`, { method: "DELETE" });
 }

@@ -10,6 +10,8 @@ import type {
   AgentModel,
   SendAgentMessageInput,
 } from "@/lib/validations/session-schema";
+import { env } from "@/config/env";
+import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
 import {
@@ -57,6 +59,7 @@ type AttachArgs = {
   exitPath: string;
   scriptPath: string;
   promptPath: string;
+  mcpConfigPath: string;
   // Bytes already consumed and persisted from the NDJSON file. The
   // tail attaches at this offset so re-attach after a Next.js restart
   // doesn't re-emit events that are already in session_agent_events.
@@ -119,6 +122,15 @@ export class AgentRunner {
       },
     });
 
+    // If the agent has MCP installed, render the per-run config that the
+    // claude CLI will read via --mcp-config. We only build it when the
+    // agent has a token + at least one allowed tool — an empty allowlist
+    // would advertise zero tools, which is just noise.
+    const mcpConfig =
+      agent?.mcpToken && (agent?.mcpAllowedTools?.length ?? 0) > 0
+        ? renderMcpConfig({ token: agent.mcpToken, baseUrl: env.APP_URL })
+        : null;
+
     let result: LaunchResult;
     try {
       result = await launcher.launch({
@@ -130,6 +142,7 @@ export class AgentRunner {
         mode,
         resumeClaudeSessionId: row.agentClaudeSessionId,
         claudeConfigDir: agent?.provider?.claudeConfigDir ?? null,
+        mcpConfig,
       });
     } catch (err) {
       await updateSessionAndPublish(sessionId, { agentRunStatus: "failed" });
@@ -160,6 +173,7 @@ export class AgentRunner {
       exitPath: result.exitPath,
       scriptPath: result.scriptPath,
       promptPath: result.promptPath,
+      mcpConfigPath: result.mcpConfigPath,
       ndjsonOffset: 0,
     });
   }
@@ -180,6 +194,7 @@ export class AgentRunner {
       exitPath,
       scriptPath,
       promptPath,
+      mcpConfigPath,
       ndjsonOffset,
     } = args;
     const { bus, store, registry } = this.deps;
@@ -275,7 +290,14 @@ export class AgentRunner {
         resultText,
         lastAssistantText,
         claudeSessionId,
-        cleanupPaths: [ndjsonPath, errPath, exitPath, scriptPath, promptPath],
+        cleanupPaths: [
+          ndjsonPath,
+          errPath,
+          exitPath,
+          scriptPath,
+          promptPath,
+          mcpConfigPath,
+        ],
       });
     };
 
@@ -336,6 +358,7 @@ export class AgentRunner {
     exitPath: string;
     scriptPath: string;
     promptPath: string;
+    mcpConfigPath: string;
     // Bytes of NDJSON that were already persisted to session_agent_events
     // before the crash. Anything past this offset is replayed and stored
     // here so events emitted while the server was down aren't lost.
@@ -405,6 +428,7 @@ export class AgentRunner {
         args.exitPath,
         args.scriptPath,
         args.promptPath,
+        args.mcpConfigPath,
       ],
     });
   }

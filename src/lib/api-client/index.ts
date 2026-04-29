@@ -47,7 +47,11 @@ export {
   createAgentRequest,
   deleteAgentRequest,
   getAgentRequest,
+  installAgentMcpRequest,
   listAgentsRequest,
+  listMcpToolsRequest,
+  uninstallAgentMcpRequest,
+  updateAgentMcpRequest,
   updateAgentRequest,
 } from "./agents";
 export {
