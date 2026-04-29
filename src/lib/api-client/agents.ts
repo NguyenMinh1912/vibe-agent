@@ -4,6 +4,7 @@ import type {
   ListAgentsQuery,
   McpInstallInput,
   McpToolInfo,
+  RenderedMcpConfigDTO,
   UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
 
@@ -74,4 +75,12 @@ export function updateAgentMcpRequest(
 
 export function uninstallAgentMcpRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/agents/${id}/mcp`, { method: "DELETE" });
+}
+
+export function getAgentMcpConfigRequest(
+  id: string,
+): Promise<RenderedMcpConfigDTO> {
+  return apiFetch<RenderedMcpConfigDTO>(`/api/v1/agents/${id}/mcp/config`, {
+    method: "GET",
+  });
 }

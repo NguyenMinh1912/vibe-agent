@@ -6,6 +6,7 @@ export {
   updateAgent,
 } from "./agent.service";
 export {
+  getRenderedAgentMcpConfig,
   installAgentMcp,
   listAvailableMcpTools,
   renderMcpConfig,

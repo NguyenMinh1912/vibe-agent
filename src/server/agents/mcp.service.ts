@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
+import { env } from "@/config/env";
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { agents } from "@/lib/db/schema/agents";
@@ -185,4 +186,27 @@ export function renderMcpConfig(args: {
       },
     },
   };
+}
+
+// Render the agent's mcp.json with the plaintext bearer token. Used by
+// the detail drawer's copy-to-clipboard action so the user can paste a
+// drop-in config into another Claude CLI / Desktop install. Throws if
+// MCP isn't installed for this agent — there is no token to render.
+export async function getRenderedAgentMcpConfig(
+  agentId: string,
+): Promise<RenderedMcpConfig> {
+  const row = await findAgentById(agentId);
+  if (!row) throw ApiError.notFound("Agent not found");
+  if (!row.mcpApiKeyId || !row.mcpToken) {
+    throw ApiError.unprocessable("MCP is not installed for this agent");
+  }
+  const [keyRow] = await db
+    .select({ revokedAt: apiKeys.revokedAt })
+    .from(apiKeys)
+    .where(eq(apiKeys.id, row.mcpApiKeyId))
+    .limit(1);
+  if (!keyRow || keyRow.revokedAt) {
+    throw ApiError.unprocessable("MCP is not installed for this agent");
+  }
+  return renderMcpConfig({ token: row.mcpToken, baseUrl: env.APP_URL });
 }

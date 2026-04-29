@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { getAgentMcpConfigRequest } from "@/lib/api-client/agents";
+import { ApiClientError } from "@/lib/api-client/fetch";
 import { formatDateTime } from "@/lib/date-format";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
@@ -169,7 +171,7 @@ function DrawerBody({
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
             mcp.json
           </p>
-          <CopyButton value={mcpConfig} />
+          <CopyButton agent={agent} fallback={mcpConfig} />
         </div>
         {agent.mcp.enabled ? (
           <p className="text-xs text-muted-foreground">
@@ -204,18 +206,44 @@ function DrawerBody({
   );
 }
 
-function CopyButton({ value }: { value: string }) {
+// When MCP is installed, the click fetches the rendered mcp.json from the
+// server (which includes the plaintext bearer token) and copies that. When
+// MCP is not installed there is nothing to fetch, so it falls back to the
+// redacted preview so the copy still produces a useful template.
+function CopyButton({
+  agent,
+  fallback,
+}: {
+  agent: AgentDTO;
+  fallback: string;
+}) {
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   async function handleCopy() {
+    if (loading) return;
+    setError(null);
+    setLoading(true);
     try {
-      await navigator.clipboard.writeText(value);
+      const text = agent.mcp.enabled
+        ? JSON.stringify(await getAgentMcpConfigRequest(agent.id), null, 2)
+        : fallback;
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard may be unavailable in non-secure contexts; ignore
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to copy mcp.json",
+      );
+    } finally {
+      setLoading(false);
     }
   }
+
+  const title = error ?? (copied ? "Copied" : "Copy mcp.json");
 
   return (
     <Button
@@ -223,16 +251,15 @@ function CopyButton({ value }: { value: string }) {
       variant="ghost"
       size="icon-sm"
       onClick={handleCopy}
-      title={copied ? "Copied" : "Copy mcp.json"}
+      disabled={loading}
+      title={title}
     >
       {copied ? (
         <Check className="size-4 text-emerald-500" />
       ) : (
         <Copy className="size-4" />
       )}
-      <span className="sr-only">
-        {copied ? "Copied" : "Copy mcp.json"}
-      </span>
+      <span className="sr-only">{title}</span>
     </Button>
   );
 }
