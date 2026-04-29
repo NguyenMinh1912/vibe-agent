@@ -4,26 +4,55 @@ import type {
   CreatePrInput,
   IssueDiffDTO,
   IssueDTO,
-  ListIssuesQuery,
+  IssuePriority,
+  IssueStatus,
   PullRequestDTO,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
-import { apiFetch } from "./fetch";
+import { apiFetch, apiFetchWithMeta } from "./fetch";
 
-export function listIssuesRequest(
-  query: { projectId: string } & Partial<Omit<ListIssuesQuery, "projectId">>,
-): Promise<IssueDTO[]> {
+export type ListIssuesRequestInput = {
+  projectId: string;
+  page?: number;
+  pageSize?: number;
+  status?: IssueStatus | IssueStatus[];
+  priority?: IssuePriority;
+};
+
+export type ListIssuesPage = {
+  items: IssueDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export async function listIssuesRequest(
+  query: ListIssuesRequestInput,
+): Promise<ListIssuesPage> {
   const params = new URLSearchParams();
   params.set("projectId", query.projectId);
   if (query.page) params.set("page", String(query.page));
   if (query.pageSize) params.set("pageSize", String(query.pageSize));
-  if (query.status) params.set("status", query.status);
+  if (query.status) {
+    const statuses = Array.isArray(query.status) ? query.status : [query.status];
+    for (const s of statuses) params.append("status", s);
+  }
   if (query.priority) params.set("priority", query.priority);
-  return apiFetch<IssueDTO[]>(`/api/v1/issues?${params.toString()}`, {
-    method: "GET",
-  });
+  const { data, meta } = await apiFetchWithMeta<IssueDTO[]>(
+    `/api/v1/issues?${params.toString()}`,
+    { method: "GET" },
+  );
+  return {
+    items: data,
+    total: typeof meta?.total === "number" ? meta.total : data.length,
+    page: typeof meta?.page === "number" ? meta.page : query.page ?? 1,
+    pageSize:
+      typeof meta?.pageSize === "number"
+        ? meta.pageSize
+        : query.pageSize ?? data.length,
+  };
 }
 
 export function getIssueRequest(id: string): Promise<IssueDTO> {

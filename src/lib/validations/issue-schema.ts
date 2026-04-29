@@ -47,9 +47,13 @@ export const UpdateIssueSchema = z
   });
 export type UpdateIssueInput = z.infer<typeof UpdateIssueSchema>;
 
+// `status` accepts either a single value or repeated `?status=…&status=…`
+// query params, which Next's URLSearchParams surfaces as an array.
 export const ListIssuesQuerySchema = PaginationSchema.extend({
   projectId: z.string().uuid(),
-  status: IssueStatusSchema.optional(),
+  status: z
+    .union([IssueStatusSchema, z.array(IssueStatusSchema).min(1)])
+    .optional(),
   priority: IssuePrioritySchema.optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
