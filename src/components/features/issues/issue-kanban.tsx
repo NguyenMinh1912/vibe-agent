@@ -19,6 +19,7 @@ import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
+import { AgentStatusIndicator } from "./agent-status-indicator";
 import {
   STATUS_LABEL_DB,
   STATUS_OPTIONS,
@@ -317,6 +318,12 @@ function KanbanCard({
           className="mt-0.5 shrink-0 text-muted-foreground"
         />
       </div>
+      {issue.agent && (
+        <AgentStatusIndicator
+          agent={issue.agent}
+          className="mt-2 max-w-full"
+        />
+      )}
       <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-mono">{issue.key}</span>
         <span>{formatDateShort(issue.updatedAt)}</span>

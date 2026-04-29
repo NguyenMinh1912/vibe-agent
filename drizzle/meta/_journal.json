@@ -169,6 +169,13 @@
       "when": 1778169600000,
       "tag": "0023_strange_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1777452299041,
+      "tag": "0024_lowly_hercules",
+      "breakpoints": true
     }
   ]
 }

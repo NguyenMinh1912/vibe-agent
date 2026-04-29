@@ -16,6 +16,7 @@ import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
+import { AgentStatusIndicator } from "./agent-status-indicator";
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
 
 type Props = {
@@ -89,7 +90,11 @@ export function IssueRow({
       <span className="shrink-0 font-mono text-xs text-muted-foreground">
         {issue.key}
       </span>
-      <span className="flex-1 truncate">{issue.title}</span>
+      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+      <AgentStatusIndicator
+        agent={issue.agent}
+        className="hidden max-w-[16rem] sm:flex"
+      />
       <PriorityIcon
         priority={dbPriorityToIcon(issue.priority)}
         className="text-muted-foreground"

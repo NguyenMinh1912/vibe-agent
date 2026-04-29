@@ -1,9 +1,10 @@
 import "server-only";
 
-import { and, count, desc, eq, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { issues, type Issue, type NewIssue } from "@/lib/db/schema/issues";
+import { sessions, type Session } from "@/lib/db/schema/sessions";
 import type {
   IssuePriority,
   IssueStatus,
@@ -39,6 +40,27 @@ export async function listIssuesPage({
     db.select({ value: count() }).from(issues).where(where),
   ]);
   return { items, total: totalRows[0]?.value ?? 0 };
+}
+
+// Most recently updated agent session per issue. Used to enrich the
+// issue list with a live agent status badge + current task, without
+// pulling the full session history.
+export async function findLatestAgentSessionsForIssues(
+  issueIds: string[],
+): Promise<Map<string, Session>> {
+  const out = new Map<string, Session>();
+  if (issueIds.length === 0) return out;
+  const rows = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(eq(sessions.kind, "agent"), inArray(sessions.issueId, issueIds)),
+    )
+    .orderBy(desc(sessions.updatedAt));
+  for (const row of rows) {
+    if (!out.has(row.issueId)) out.set(row.issueId, row);
+  }
+  return out;
 }
 
 export async function findIssueById(id: string): Promise<Issue | null> {

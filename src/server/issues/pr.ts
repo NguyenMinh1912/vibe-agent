@@ -11,6 +11,8 @@ import {
   issueBranchName,
 } from "@/server/sessions/worktree";
 
+import { findLatestAgentSessionByIssue } from "@/server/sessions/session.repository";
+
 import { publishIssueEvent } from "./issue.events";
 import { findIssueById, updateIssue } from "./issue.repository";
 
@@ -88,6 +90,7 @@ export async function createPullRequest(
   }
   const updated = await updateIssue(issueId, { prUrl: url });
   if (updated) {
+    const agent = await findLatestAgentSessionByIssue(updated.id);
     publishIssueEvent(updated.projectId, {
       type: "issue.updated",
       issue: {
@@ -99,6 +102,13 @@ export async function createPullRequest(
         status: updated.status,
         priority: updated.priority,
         prUrl: updated.prUrl,
+        agent: agent
+          ? {
+              status: agent.agentRunStatus,
+              currentTask: agent.currentTask,
+              updatedAt: agent.updatedAt.toISOString(),
+            }
+          : null,
         createdAt: updated.createdAt.toISOString(),
         updatedAt: updated.updatedAt.toISOString(),
       },

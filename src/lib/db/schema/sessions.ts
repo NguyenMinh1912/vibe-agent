@@ -51,6 +51,10 @@ export const sessions = pgTable("sessions", {
   agentRunStatus: agentRunStatusEnum("agent_run_status")
     .notNull()
     .default("idle"),
+  // Latest in-progress todo extracted from the agent's TodoWrite stream.
+  // Refreshed by the event store as the run emits new TodoWrite calls and
+  // cleared when the run finalises so the issue list shows live progress.
+  currentTask: text("current_task"),
   agentId: uuid("agent_id").references(() => agents.id, {
     onDelete: "set null",
   }),

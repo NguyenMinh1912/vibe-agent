@@ -437,6 +437,9 @@ export class AgentRunner {
     try {
       await updateSessionAndPublish(sessionId, {
         agentRunStatus: status,
+        // Clear the issue list's "currently working on" line — the agent
+        // is no longer actively driving any todo once the run terminates.
+        currentTask: null,
         ...(claudeSessionId ? { agentClaudeSessionId: claudeSessionId } : {}),
       });
     } catch (err) {
