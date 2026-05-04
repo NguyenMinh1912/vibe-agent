@@ -157,15 +157,6 @@ function DrawerBody({
         </dd>
       </dl>
 
-      <section className="space-y-2">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          Prompt template
-        </p>
-        <pre className="whitespace-pre-wrap rounded-md border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed">
-          {agent.promptTemplate}
-        </pre>
-      </section>
-
       {agent.templates.length > 0 ? (
         <section className="space-y-2">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">

@@ -27,11 +27,7 @@ export const CreateAgentSchema = z.object({
     .min(1, { message: "Model is required" })
     .max(100),
   executionMode: AgentExecutionModeSchema,
-  promptTemplate: z
-    .string()
-    .trim()
-    .min(1, { message: "Prompt template is required" })
-    .max(10_000),
+  promptTemplate: z.string().trim().max(10_000).optional(),
   // When non-empty, the server installs MCP for the new agent in the
   // same request: generates an api key, stores the allowlist, and the
   // returned DTO carries `mcp.enabled = true`.

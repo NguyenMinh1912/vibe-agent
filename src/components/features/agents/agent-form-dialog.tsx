@@ -127,9 +127,6 @@ export function AgentFormDialog({
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     agent?.executionMode ?? "execute",
   );
-  const [promptTemplate, setPromptTemplate] = useState(
-    agent?.promptTemplate ?? "",
-  );
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
     initLocalTemplates(agent?.templates ?? []),
   );
@@ -225,8 +222,6 @@ export function AgentFormDialog({
         if (model !== agent.model) patch.model = model;
         if (executionMode !== agent.executionMode)
           patch.executionMode = executionMode;
-        if (promptTemplate !== agent.promptTemplate)
-          patch.promptTemplate = promptTemplate;
 
         if (Object.keys(patch).length > 0) {
           const parsed = UpdateAgentSchema.safeParse(patch);
@@ -244,7 +239,6 @@ export function AgentFormDialog({
           aiProviderId,
           model,
           executionMode,
-          promptTemplate,
           ...(pendingMcpTools.length > 0
             ? { mcpAllowedTools: pendingMcpTools }
             : {}),
@@ -280,8 +274,8 @@ export function AgentFormDialog({
           <DialogTitle>{isEdit ? "Edit agent" : "New agent"}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "Update the agent's name, provider, model, execution mode, or prompt template."
-              : "Define a reusable agent with a provider, model, execution mode, and prompt template."}
+              ? "Update the agent's name, provider, model, or execution mode."
+              : "Define a reusable agent with a provider, model, and execution mode."}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -366,26 +360,6 @@ export function AgentFormDialog({
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="agent-prompt">Prompt template</Label>
-            <Textarea
-              id="agent-prompt"
-              placeholder={
-                "You are a senior engineer.\n\n# Task: {{title}}\n\n{{description}}"
-              }
-              value={promptTemplate}
-              onChange={(e) => setPromptTemplate(e.target.value)}
-              required
-              maxLength={10_000}
-              rows={8}
-            />
-            <p className="text-xs text-muted-foreground">
-              Variables: <code>{"{{title}}"}</code>,{" "}
-              <code>{"{{description}}"}</code>. If omitted, the issue is
-              appended after the template.
-            </p>
           </div>
 
           <NamedTemplatesSection
