@@ -35,7 +35,7 @@ export function MentionPicker({
   return (
     <div
       className={cn(
-        "absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-hidden rounded-md border border-border bg-popover shadow-md",
+        "absolute left-0 right-0 bottom-full z-20 mb-1 max-h-64 overflow-hidden rounded-md border border-border bg-popover shadow-md",
       )}
       // Prevent the textarea's onBlur from firing while clicking inside.
       onMouseDown={(e) => e.preventDefault()}
