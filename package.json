@@ -13,7 +13,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx scripts/seed/index.ts"
+    "db:seed": "tsx scripts/seed/index.ts",
+    "db:seed:prod": "tsx scripts/seed/prod/index.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.5",
