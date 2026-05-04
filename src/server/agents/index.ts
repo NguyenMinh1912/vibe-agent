@@ -11,6 +11,13 @@ export {
   updateAgentTemplateById,
 } from "./agent.service";
 export {
+  createAgentConfigTemplate,
+  deleteAgentConfigTemplateById,
+  getAgentConfigTemplateById,
+  listAgentConfigTemplateService,
+  updateAgentConfigTemplateById,
+} from "./agent-config-template.service";
+export {
   getRenderedAgentMcpConfig,
   installAgentMcp,
   listAvailableMcpTools,

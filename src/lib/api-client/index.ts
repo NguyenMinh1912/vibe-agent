@@ -90,3 +90,10 @@ export {
   sendChatMessageRequest,
   updateChatConversationRequest,
 } from "./chat";
+export {
+  createAgentConfigTemplateRequest,
+  deleteAgentConfigTemplateRequest,
+  getAgentConfigTemplateRequest,
+  listAgentConfigTemplatesRequest,
+  updateAgentConfigTemplateRequest,
+} from "./agent-config-templates";

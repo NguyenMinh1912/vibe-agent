@@ -2,7 +2,7 @@
 
 import { Plug, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +21,7 @@ import {
   createAgentRequest,
   createAgentTemplateRequest,
   deleteAgentTemplateRequest,
+  listAgentConfigTemplatesRequest,
   updateAgentRequest,
   updateAgentTemplateRequest,
 } from "@/lib/api-client";
@@ -28,6 +29,7 @@ import {
   CreateAgentSchema,
   CreateAgentTemplateSchema,
   UpdateAgentSchema,
+  type AgentConfigTemplateDTO,
   type AgentDTO,
   type AgentExecutionMode,
   type AgentTemplateDTO,
@@ -138,6 +140,32 @@ export function AgentFormDialog({
   // allowlist into form state and pass it on the create POST. In edit
   // mode the dialog calls the dedicated /agents/:id/mcp endpoints.
   const [pendingMcpTools, setPendingMcpTools] = useState<string[]>([]);
+  const [configTemplates, setConfigTemplates] = useState<AgentConfigTemplateDTO[] | null>(null);
+  const [promptTemplate, setPromptTemplate] = useState(agent?.promptTemplate ?? "");
+
+  // Load predefined config templates once when opening in create mode.
+  useEffect(() => {
+    if (!open || isEdit) return;
+    let cancelled = false;
+    listAgentConfigTemplatesRequest()
+      .then((items) => { if (!cancelled) setConfigTemplates(items); })
+      .catch(() => { if (!cancelled) setConfigTemplates([]); });
+    return () => { cancelled = true; };
+  }, [open, isEdit]);
+
+  function applyConfigTemplate(templateId: string) {
+    const tpl = configTemplates?.find((t) => t.id === templateId);
+    if (!tpl) return;
+    setName(tpl.name);
+    setPromptTemplate(tpl.promptTemplate);
+    // Clamp the template model to one this provider exposes, if a match exists.
+    if (selectedProvider?.models.some((m) => m.name === tpl.model)) {
+      setModel(tpl.model);
+    }
+    if (tpl.mcpAllowedTools.length > 0) {
+      setPendingMcpTools(tpl.mcpAllowedTools);
+    }
+  }
 
   // When the provider changes, clamp the model to one this provider exposes.
   // Done in the onChange handler (not an effect) so we set both bits of state
@@ -153,6 +181,10 @@ export function AgentFormDialog({
 
   function handleOpenChange(next: boolean) {
     if (submitting) return;
+    if (!next && !isEdit) {
+      setConfigTemplates(null);
+      setPromptTemplate("");
+    }
     onOpenChange(next);
   }
 
@@ -222,6 +254,8 @@ export function AgentFormDialog({
         if (model !== agent.model) patch.model = model;
         if (executionMode !== agent.executionMode)
           patch.executionMode = executionMode;
+        if (promptTemplate !== agent.promptTemplate)
+          patch.promptTemplate = promptTemplate;
 
         if (Object.keys(patch).length > 0) {
           const parsed = UpdateAgentSchema.safeParse(patch);
@@ -239,6 +273,7 @@ export function AgentFormDialog({
           aiProviderId,
           model,
           executionMode,
+          ...(promptTemplate ? { promptTemplate } : {}),
           ...(pendingMcpTools.length > 0
             ? { mcpAllowedTools: pendingMcpTools }
             : {}),
@@ -279,6 +314,27 @@ export function AgentFormDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+          {!isEdit && configTemplates && configTemplates.length > 0 ? (
+            <div className="space-y-2">
+              <Label htmlFor="agent-config-template">Start from template</Label>
+              <select
+                id="agent-config-template"
+                className={selectClass}
+                defaultValue=""
+                onChange={(e) => applyConfigTemplate(e.target.value)}
+              >
+                <option value="">— none —</option>
+                {configTemplates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Selecting a template pre-fills name, model, and prompt.
+              </p>
+            </div>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="agent-name">Name</Label>
             <Input
@@ -360,6 +416,22 @@ export function AgentFormDialog({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="agent-prompt-template">Prompt template</Label>
+            <Textarea
+              id="agent-prompt-template"
+              placeholder={"You are a helpful coding assistant.\n\n{{title}}\n\n{{description}}"}
+              value={promptTemplate}
+              onChange={(e) => setPromptTemplate(e.target.value)}
+              maxLength={10_000}
+              rows={4}
+              className="text-xs"
+            />
+            <p className="text-xs text-muted-foreground">
+              Use <code>{"{{title}}"}</code> and <code>{"{{description}}"}</code> to inject issue details.
+            </p>
           </div>
 
           <NamedTemplatesSection

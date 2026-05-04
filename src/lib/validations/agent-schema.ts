@@ -122,6 +122,36 @@ export type McpToolInfo = {
   description: string;
 };
 
+export const CreateAgentConfigTemplateSchema = z.object({
+  name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  promptTemplate: z.string().trim().max(10_000).default(""),
+  model: z.string().trim().min(1, { message: "Model is required" }).max(100),
+  mcpAllowedTools: McpAllowedToolsSchema.optional(),
+});
+export type CreateAgentConfigTemplateInput = z.infer<typeof CreateAgentConfigTemplateSchema>;
+
+export const UpdateAgentConfigTemplateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    promptTemplate: z.string().trim().max(10_000).optional(),
+    model: z.string().trim().min(1).max(100).optional(),
+    mcpAllowedTools: McpAllowedToolsSchema.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one field is required",
+  });
+export type UpdateAgentConfigTemplateInput = z.infer<typeof UpdateAgentConfigTemplateSchema>;
+
+export type AgentConfigTemplateDTO = {
+  id: string;
+  name: string;
+  promptTemplate: string;
+  model: string;
+  mcpAllowedTools: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
 // Shape of the rendered mcp.json returned by GET /api/v1/agents/:id/mcp/config.
 // The Authorization header carries the plaintext bearer token — handle with
 // care on the client (only used for copy-to-clipboard).
