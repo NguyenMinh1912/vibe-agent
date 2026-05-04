@@ -1,0 +1,207 @@
+import type { Server } from "node:http";
+
+import { serve } from "@hono/node-server";
+import {
+  AgentCleanupRequestSchema,
+  AgentLaunchRequestSchema,
+  BrowseFolderRequestSchema,
+  CreatePullRequestRequestSchema,
+  EnsureIssueWorktreeRequestSchema,
+  GetDiffRequestSchema,
+  OpenEditorRequestSchema,
+  PROTOCOL_VERSION,
+  RemoveIssueWorktreeRequestSchema,
+  SearchProjectFilesRequestSchema,
+  TmuxBootstrapRequestSchema,
+  TmuxHasSessionRequestSchema,
+  TmuxKillSessionRequestSchema,
+  TmuxSendKeysRequestSchema,
+} from "@vibe/host-protocol";
+import { Hono } from "hono";
+
+import { cleanupAgentRun } from "./agent/cleanup";
+import { launchAgent } from "./agent/launcher";
+import { bearerAuth } from "./auth";
+import { getDiff } from "./diff";
+import { openInVSCode } from "./editor";
+import { browseFolder } from "./filesystem/browse";
+import { searchProjectFiles } from "./filesystem/search";
+import { toErrorBody } from "./lib/error";
+import { createPullRequest } from "./pr";
+import { agentOutputStream } from "./streaming/agent-output";
+import { echoStream } from "./streaming/echo";
+import { registerStream } from "./streaming/registry";
+import { attachStreamingServer } from "./streaming/server";
+import { terminalOutputStream } from "./streaming/terminal-output";
+import {
+  tmuxBootstrap,
+  tmuxHasSession,
+  tmuxKillSession,
+  tmuxSendKeyRaw,
+  tmuxSendKeysLiteral,
+} from "./tmux";
+import {
+  ensureIssueWorktree,
+  removeIssueWorktree,
+} from "./worktree";
+
+const SERVICE_NAME = "@vibe/host";
+
+const token = process.env.HOST_SERVICE_TOKEN;
+if (!token) {
+  console.error(
+    "[host] refusing to start: HOST_SERVICE_TOKEN must be set " +
+      "(it's the shared secret the web app uses to call this service)",
+  );
+  process.exit(1);
+}
+
+const app = new Hono();
+
+// Translate thrown HostErrors into structured JSON the web's HTTP client
+// can rehydrate into ApiError. Catches everything else as a 500.
+app.onError((err, c) => {
+  const { body, status } = toErrorBody(err);
+  return c.json(body, status as 400 | 401 | 403 | 404 | 409 | 422 | 500);
+});
+
+// Public liveness probe. Outside the auth middleware so orchestrators
+// don't need the token.
+app.get("/health", (c) =>
+  c.json({ ok: true as const, version: PROTOCOL_VERSION, name: SERVICE_NAME }),
+);
+
+app.use("*", bearerAuth(token));
+
+// All authenticated endpoints live under /v1 so we have room to evolve.
+const v1 = new Hono();
+
+// Same payload as /health, but behind auth — this is what the web's
+// HostClient calls. Two paths exist on purpose: liveness vs. functional check.
+v1.get("/health", (c) =>
+  c.json({ ok: true as const, version: PROTOCOL_VERSION, name: SERVICE_NAME }),
+);
+
+// Empty for now. Phase 5 wires this to the real run registry once the
+// agent runtime moves into this service.
+v1.get("/sessions/running", (c) => c.json([]));
+
+// ---- Filesystem (Phase 2 — first module ported) ----------------------
+
+// GET because browse is idempotent and trivially cacheable; query string
+// keeps the URL inspectable from curl/logs.
+v1.get("/filesystem/browse", async (c) => {
+  const input = BrowseFolderRequestSchema.parse({
+    path: c.req.query("path"),
+  });
+  return c.json(await browseFolder(input));
+});
+
+// POST because the body carries an absolute repoPath that's awkward to
+// shoehorn into a query string and shouldn't end up in access logs.
+v1.post("/filesystem/search", async (c) => {
+  const input = SearchProjectFilesRequestSchema.parse(await c.req.json());
+  return c.json(await searchProjectFiles(input));
+});
+
+// ---- Editor ----------------------------------------------------------
+
+v1.post("/editor/open", async (c) => {
+  const input = OpenEditorRequestSchema.parse(await c.req.json());
+  return c.json(await openInVSCode(input));
+});
+
+// ---- Worktrees -------------------------------------------------------
+
+v1.post("/worktrees/ensure", async (c) => {
+  const input = EnsureIssueWorktreeRequestSchema.parse(await c.req.json());
+  return c.json(await ensureIssueWorktree(input));
+});
+
+v1.post("/worktrees/remove", async (c) => {
+  const input = RemoveIssueWorktreeRequestSchema.parse(await c.req.json());
+  return c.json(await removeIssueWorktree(input));
+});
+
+// ---- Diff / PR -------------------------------------------------------
+
+v1.post("/git/diff", async (c) => {
+  const input = GetDiffRequestSchema.parse(await c.req.json());
+  return c.json(await getDiff(input));
+});
+
+v1.post("/git/pr", async (c) => {
+  const input = CreatePullRequestRequestSchema.parse(await c.req.json());
+  return c.json(await createPullRequest(input));
+});
+
+// ---- Tmux primitives -------------------------------------------------
+
+v1.post("/tmux/bootstrap", async (c) => {
+  const input = TmuxBootstrapRequestSchema.parse(await c.req.json());
+  await tmuxBootstrap(input);
+  return c.json({});
+});
+
+v1.post("/tmux/has-session", async (c) => {
+  const input = TmuxHasSessionRequestSchema.parse(await c.req.json());
+  return c.json({ exists: await tmuxHasSession(input.name) });
+});
+
+v1.post("/tmux/kill-session", async (c) => {
+  const input = TmuxKillSessionRequestSchema.parse(await c.req.json());
+  await tmuxKillSession(input.name);
+  return c.json({});
+});
+
+v1.post("/tmux/send-keys", async (c) => {
+  const input = TmuxSendKeysRequestSchema.parse(await c.req.json());
+  if (input.raw) {
+    await tmuxSendKeyRaw(input.name, input.data);
+  } else {
+    await tmuxSendKeysLiteral(input.name, input.data);
+  }
+  return c.json({});
+});
+
+// ---- Agent runtime ---------------------------------------------------
+
+// First slice of the agent-runtime port: the launcher only. It writes
+// the /tmp files (prompt, NDJSON sink, stderr sink, exit sentinel,
+// .mcp.json, launcher script) and spawns `claude` in a dedicated tmux
+// session. The runner (NDJSON tail, exit-poll, finalize) still lives on
+// the web side for now and reads the files directly — so this endpoint
+// is only useful when web and host share /tmp, i.e. they're on the same
+// machine. Subsequent commits move tail + cancel + cleanup to the host.
+v1.post("/agent/launch", async (c) => {
+  const input = AgentLaunchRequestSchema.parse(await c.req.json());
+  return c.json(await launchAgent(input));
+});
+
+v1.post("/agent/cleanup", async (c) => {
+  const input = AgentCleanupRequestSchema.parse(await c.req.json());
+  await cleanupAgentRun(input);
+  return c.json({});
+});
+
+app.route("/v1", v1);
+
+// ---- Streaming subscriptions -----------------------------------------
+
+registerStream("echo", echoStream);
+registerStream("terminal-output", terminalOutputStream);
+registerStream("agent-output", agentOutputStream);
+
+const port = Number(process.env.PORT ?? 4000);
+
+const server = serve({ fetch: app.fetch, port }, (info) => {
+  console.log(
+    `[host] listening on http://127.0.0.1:${info.port} ` +
+      `(protocol ${PROTOCOL_VERSION})`,
+  );
+});
+
+// We don't enable HTTP/2 in the serve() options, so the returned server
+// is always a node:http Server. Narrow it for the WS upgrade handler,
+// which is HTTP/1.1-only.
+attachStreamingServer({ server: server as Server, token });

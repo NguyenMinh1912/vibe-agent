@@ -12,21 +12,25 @@ WORKDIR /app
 # ---------- Dependencies ----------
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json ./apps/web/
+COPY apps/host/package.json ./apps/host/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 # ---------- Build ----------
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=deps /app/apps/host/node_modules ./apps/host/node_modules
 COPY . .
-# Skip the predev hook — it copies .env.example to .env, which we don't want
-# baked into the image.
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm build
+RUN pnpm --filter @vibe/web build
 
 # ---------- Production deps only ----------
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json ./apps/web/
+COPY apps/host/package.json ./apps/host/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod
 
@@ -63,14 +67,17 @@ ENV NODE_ENV=production \
 # Copy production artifacts. We deliberately do NOT use Next's `standalone`
 # output because the project hasn't opted into it; copying node_modules keeps
 # things explicit and matches `pnpm start` (= `next start`).
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder   /app/.next         ./.next
-COPY --from=builder   /app/public        ./public
-COPY --from=builder   /app/package.json  ./package.json
-COPY --from=builder   /app/next.config.ts ./next.config.ts
-COPY --from=builder   /app/drizzle       ./drizzle
-COPY --from=builder   /app/drizzle.config.ts ./drizzle.config.ts
-COPY --from=builder   /app/scripts       ./scripts
+COPY --from=prod-deps /app/node_modules                  ./node_modules
+COPY --from=prod-deps /app/apps/web/node_modules         ./apps/web/node_modules
+COPY --from=builder   /app/apps/web/.next                ./apps/web/.next
+COPY --from=builder   /app/apps/web/public               ./apps/web/public
+COPY --from=builder   /app/apps/web/package.json         ./apps/web/package.json
+COPY --from=builder   /app/apps/web/next.config.ts       ./apps/web/next.config.ts
+COPY --from=builder   /app/apps/web/drizzle              ./apps/web/drizzle
+COPY --from=builder   /app/apps/web/drizzle.config.ts    ./apps/web/drizzle.config.ts
+COPY --from=builder   /app/apps/web/scripts              ./apps/web/scripts
+COPY --from=builder   /app/package.json                  ./package.json
+COPY --from=builder   /app/pnpm-workspace.yaml           ./pnpm-workspace.yaml
 
 # Persistent home for the `node` user — Claude Code stores its config there
 # (~/.claude), and per-issue git worktrees default to <repoPath>.worktrees/
@@ -80,6 +87,8 @@ RUN mkdir -p /home/node/.claude /workspace \
 USER node
 
 EXPOSE 3000
+
+WORKDIR /app/apps/web
 
 # tini reaps zombie children — important because each session spawns
 # tmux + claude + tool subprocesses.

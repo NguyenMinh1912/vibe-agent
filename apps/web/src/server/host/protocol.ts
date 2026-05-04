@@ -1,0 +1,184 @@
+/**
+ * Host service boundary contract.
+ *
+ * Every method here will eventually be served by a separate `host-service`
+ * process (see `docs/HOST_SERVICE_MIGRATION_PLAN.md`). For now the only
+ * implementation is in-process — but routes should depend on this contract,
+ * not on the underlying `src/server/...` modules, so the boundary can move
+ * later without touching the API surface.
+ */
+
+import type {
+  AgentCleanupRequest,
+  AgentLaunchRequest,
+  AgentLaunchResponse,
+  AgentOutputChunk,
+  AgentOutputParams,
+  HealthResponse,
+  ListRunningSessionsResponse,
+  TmuxBootstrapRequest,
+} from "@vibe/host-protocol";
+
+import type {
+  BrowseFolderDTO,
+  BrowseFolderQuery,
+  ProjectFileEntryDTO,
+  SearchProjectFilesQuery,
+} from "@/lib/validations/filesystem-schema";
+import type { CreatePrInput } from "@/lib/validations/issue-schema";
+import type {
+  AgentEventDTO,
+  CreateSessionInput,
+  SendAgentMessageInput,
+  SessionDTO,
+  SessionWithIssueDTO,
+} from "@/lib/validations/session-schema";
+import type { OpenEditorResult } from "@/server/editor";
+import type { IssueDiff } from "@/server/issues/diff";
+import type { CreatePullRequestResult } from "@/server/issues/pr";
+import type { AgentEventListener } from "@/server/sessions/agent/agent.types";
+import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
+
+export interface HostClient {
+  // ---- Tmux primitives -------------------------------------------------
+  // Exposed so high-level orchestration in modules like session.service
+  // and global-terminal can route tmux side-effects through whichever
+  // HostClient is configured (in-process vs HTTP) without caring which.
+  tmuxBootstrap(input: TmuxBootstrapRequest): Promise<void>;
+  tmuxHasSession(name: string): Promise<boolean>;
+  tmuxKillSession(name: string): Promise<void>;
+  tmuxSendKeysLiteral(name: string, data: string): Promise<void>;
+
+  /**
+   * SSE-formatted ReadableStream of a tmux pane's output (`data:
+   * <base64>\n\n` frames + 15s heartbeats). Same wire format the existing
+   * session/global-terminal SSE routes return — they can swap in this
+   * stream without changing their browser-facing protocol.
+   */
+  streamTmuxOutput(
+    name: string,
+    outputPath: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  /**
+   * Spawn `claude` headlessly inside a dedicated tmux session, writing
+   * NDJSON output to a `/tmp/vibe-agent-<sessionId>.ndjson` file.
+   * Returns the tmux name + every path the runner needs to tail / poll
+   * / clean up.
+   */
+  launchAgent(spec: AgentLaunchRequest): Promise<AgentLaunchResponse>;
+
+  /**
+   * Async iterator over the parsed NDJSON events from a running agent
+   * plus a single `exit` chunk on completion. Aborts the underlying
+   * tail + exit-poll when `signal` is aborted.
+   */
+  streamAgentOutput(
+    params: AgentOutputParams,
+    signal: AbortSignal,
+  ): AsyncIterable<AgentOutputChunk>;
+
+  /**
+   * Best-effort delete of the `/tmp/vibe-agent-<sessionId>.*` files an
+   * agent run produced. Called from `finalize()` after the runner has
+   * read stderr / extracted result text from the exit chunk.
+   */
+  cleanupAgent(input: AgentCleanupRequest): Promise<void>;
+
+  // ---- Lifecycle -------------------------------------------------------
+  /**
+   * Functional health check. With the in-process impl this is local; with
+   * the HTTP impl it round-trips to the host service, so a successful call
+   * proves the boundary is wired.
+   */
+  health(): Promise<HealthResponse>;
+
+  /**
+   * Active sessions known to the host runtime. Empty until the agent
+   * runtime moves into the host service in Phase 5.
+   */
+  listRunningSessions(): Promise<ListRunningSessionsResponse>;
+
+  // ---- Filesystem ------------------------------------------------------
+  browseFolder(input: BrowseFolderQuery): Promise<BrowseFolderDTO>;
+  searchProjectFiles(
+    projectId: string,
+    query: SearchProjectFilesQuery,
+  ): Promise<ProjectFileEntryDTO[]>;
+
+  // ---- Worktrees -------------------------------------------------------
+  ensureIssueWorktree(input: {
+    repoPath: string;
+    issueKey: string;
+  }): Promise<string>;
+
+  // ---- Sessions --------------------------------------------------------
+  listAllSessions(): Promise<SessionWithIssueDTO[]>;
+  listSessionsByIssue(issueId: string): Promise<SessionDTO[]>;
+  startSession(
+    input: CreateSessionInput & { promptTemplateOverride?: string },
+  ): Promise<SessionDTO>;
+  startOrRestartPreviewSession(issueId: string): Promise<SessionDTO>;
+  stopPreviewSession(issueId: string): Promise<SessionDTO | null>;
+  findActivePreviewSession(issueId: string): Promise<SessionDTO | null>;
+  stopSession(id: string): Promise<SessionDTO>;
+  sendInput(id: string, data: string): Promise<void>;
+  streamSessionOutput(
+    id: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  // ---- Agent runtime ---------------------------------------------------
+  cancelAgentRun(sessionId: string): Promise<void>;
+  getAgentHistory(sessionId: string): Promise<AgentEventDTO[]>;
+  isAgentRunning(sessionId: string): boolean;
+  subscribeAgent(
+    sessionId: string,
+    listener: AgentEventListener,
+  ): () => void;
+  sendAgentMessage(
+    sessionId: string,
+    input: SendAgentMessageInput,
+  ): Promise<void>;
+  resumeAgentInTerminal(sessionId: string): Promise<void>;
+
+  // ---- Global terminals ------------------------------------------------
+  createGlobalTerminal(
+    userId: string,
+    input?: { title?: string; cwd?: string },
+  ): Promise<GlobalTerminalDTO>;
+  listGlobalTerminals(userId: string): Promise<GlobalTerminalDTO[]>;
+  renameGlobalTerminal(
+    id: string,
+    userId: string,
+    title: string,
+  ): Promise<GlobalTerminalDTO>;
+  deleteGlobalTerminal(id: string, userId: string): Promise<void>;
+  sendGlobalTerminalInput(
+    id: string,
+    userId: string,
+    data: string,
+  ): Promise<void>;
+  streamGlobalTerminalOutput(
+    id: string,
+    userId: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  // ---- Issues / git ----------------------------------------------------
+  getIssueDiff(issueId: string): Promise<IssueDiff>;
+  cleanupIssueResources(
+    issueId: string,
+  ): Promise<{ removedSessions: number }>;
+  createPullRequest(
+    issueId: string,
+    input: CreatePrInput,
+  ): Promise<CreatePullRequestResult>;
+
+  // ---- Editor ----------------------------------------------------------
+  openInVSCode(
+    path: string,
+    options?: { sshHost?: string | null },
+  ): Promise<OpenEditorResult>;
+}
