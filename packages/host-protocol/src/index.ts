@@ -1,0 +1,19 @@
+/**
+ * Wire-protocol contract between the web app and the host service.
+ *
+ * Both sides import from this package — the web app uses the schemas to
+ * validate responses, and the host service uses them to validate inbound
+ * requests. As more methods cross the boundary, schemas land here first
+ * and only then get wired up on either side.
+ */
+export { PROTOCOL_VERSION } from "./version";
+export {
+  HealthResponseSchema,
+  type HealthResponse,
+} from "./schemas/health";
+export {
+  ListRunningSessionsResponseSchema,
+  RunningSessionEntrySchema,
+  type ListRunningSessionsResponse,
+  type RunningSessionEntry,
+} from "./schemas/sessions";

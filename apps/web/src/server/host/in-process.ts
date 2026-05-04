@@ -1,5 +1,7 @@
 import "server-only";
 
+import { PROTOCOL_VERSION } from "@vibe/host-protocol";
+
 import { openInVSCode } from "@/server/editor";
 import { browseFolder, searchProjectFiles } from "@/server/filesystem";
 import {
@@ -44,6 +46,14 @@ import type { HostClient } from "./protocol";
  * own process and an HTTP-backed client takes over.
  */
 export const inProcessHostClient: HostClient = {
+  // Lifecycle
+  health: async () => ({
+    ok: true as const,
+    version: PROTOCOL_VERSION,
+    name: "@vibe/web (in-process)",
+  }),
+  listRunningSessions: async () => [],
+
   // Filesystem
   browseFolder,
   searchProjectFiles,

@@ -17,9 +17,15 @@ importers:
       '@hono/node-server':
         specifier: ^2.0.1
         version: 2.0.1(hono@4.12.16)
+      '@vibe/host-protocol':
+        specifier: workspace:*
+        version: link:../../packages/host-protocol
       hono:
         specifier: ^4.10.5
         version: 4.12.16
+      zod:
+        specifier: ^4.3.6
+        version: 4.3.6
     devDependencies:
       '@types/node':
         specifier: ^20
@@ -81,6 +87,9 @@ importers:
       '@tiptap/suggestion':
         specifier: ^3.22.4
         version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)
+      '@vibe/host-protocol':
+        specifier: workspace:*
+        version: link:../../packages/host-protocol
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -172,6 +181,19 @@ importers:
       tw-animate-css:
         specifier: ^1.2.5
         version: 1.4.0
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/host-protocol:
+    dependencies:
+      zod:
+        specifier: ^4.3.6
+        version: 4.3.6
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.39.4(jiti@2.6.1)
       typescript:
         specifier: ^5
         version: 5.9.3

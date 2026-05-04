@@ -9,6 +9,11 @@
  */
 
 import type {
+  HealthResponse,
+  ListRunningSessionsResponse,
+} from "@vibe/host-protocol";
+
+import type {
   BrowseFolderDTO,
   BrowseFolderQuery,
   ProjectFileEntryDTO,
@@ -29,6 +34,20 @@ import type { AgentEventListener } from "@/server/sessions/agent/agent.types";
 import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
 
 export interface HostClient {
+  // ---- Lifecycle -------------------------------------------------------
+  /**
+   * Functional health check. With the in-process impl this is local; with
+   * the HTTP impl it round-trips to the host service, so a successful call
+   * proves the boundary is wired.
+   */
+  health(): Promise<HealthResponse>;
+
+  /**
+   * Active sessions known to the host runtime. Empty until the agent
+   * runtime moves into the host service in Phase 5.
+   */
+  listRunningSessions(): Promise<ListRunningSessionsResponse>;
+
   // ---- Filesystem ------------------------------------------------------
   browseFolder(input: BrowseFolderQuery): Promise<BrowseFolderDTO>;
   searchProjectFiles(

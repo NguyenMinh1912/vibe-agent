@@ -121,7 +121,33 @@ apps/
 
 ```
 DATABASE_URL=postgresql://...
+
+# Optional, Phase 1+. When set, host-touching calls cross to the separate
+# host service over HTTP instead of running in-process.
+HOST_SERVICE_URL=http://127.0.0.1:4000
+HOST_SERVICE_TOKEN=<shared secret, must match apps/host>
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
 in project settings), placed in a sibling directory `<repoPath>.worktrees/`.
+
+### Running the host service in dev
+
+The host service is a separate process. To run it alongside the web app:
+
+```bash
+# Terminal 1: host service (auto-creates apps/host/.env from .env.example)
+pnpm host:dev
+
+# Terminal 2: web app — only needed if you want HTTP boundary instead of
+# in-process. Set both env vars in apps/web/.env first:
+#   HOST_SERVICE_URL=http://127.0.0.1:4000
+#   HOST_SERVICE_TOKEN=<same as apps/host/.env>
+pnpm dev
+
+# Verify the boundary:
+curl http://localhost:3000/api/v1/host-status
+```
+
+When `HOST_SERVICE_URL` is unset, calls stay in-process and the host
+service can be left off.
