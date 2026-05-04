@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,13 +14,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
-import { ApiClientError, createIssueRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  createIssueRequest,
+  listIssueTypesRequest,
+} from "@/lib/api-client";
 import {
   CreateIssueSchema,
   type IssueDTO,
   type IssuePriority,
   type IssueStatus,
 } from "@/lib/validations/issue-schema";
+import type { IssueTypeDTO } from "@/lib/validations/issue-type-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { cn } from "@/lib/utils";
 
@@ -119,8 +124,20 @@ function CreateIssueForm({
   const [description, setDescription] = useState<string | null>(null);
   const [status, setStatus] = useState<IssueStatus>("backlog");
   const [priority, setPriority] = useState<IssuePriority>("no_priority");
+  const [typeId, setTypeId] = useState<string>("");
+  const [issueTypes, setIssueTypes] = useState<IssueTypeDTO[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const activeProjectId = projectId ?? selectedProjectId;
+
+  useEffect(() => {
+    if (!activeProjectId) return;
+    setTypeId("");
+    listIssueTypesRequest(activeProjectId)
+      .then(setIssueTypes)
+      .catch(() => setIssueTypes([]));
+  }, [activeProjectId]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -138,6 +155,7 @@ function CreateIssueForm({
       description: description ?? undefined,
       status,
       priority,
+      typeId: typeId.length > 0 ? typeId : null,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -248,6 +266,24 @@ function CreateIssueForm({
             </select>
           </div>
         </div>
+        {issueTypes.length > 0 ? (
+          <div className="space-y-2">
+            <Label htmlFor="issue-type">Type</Label>
+            <select
+              id="issue-type"
+              className={selectClass}
+              value={typeId}
+              onChange={(e) => setTypeId(e.target.value)}
+            >
+              <option value="">No type</option>
+              {issueTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         {error ? (
           <p className="text-sm text-destructive" role="alert">
             {error}

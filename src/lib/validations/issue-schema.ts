@@ -32,6 +32,7 @@ export const CreateIssueSchema = z.object({
   description: z.string().trim().max(DESCRIPTION_MAX).optional(),
   status: IssueStatusSchema.optional(),
   priority: IssuePrioritySchema.optional(),
+  typeId: z.string().uuid().nullable().optional(),
 });
 export type CreateIssueInput = z.infer<typeof CreateIssueSchema>;
 
@@ -41,6 +42,7 @@ export const UpdateIssueSchema = z
     description: z.string().trim().max(DESCRIPTION_MAX).nullable().optional(),
     status: IssueStatusSchema.optional(),
     priority: IssuePrioritySchema.optional(),
+    typeId: z.string().uuid().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -76,6 +78,7 @@ export type IssueDTO = {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  typeId: string | null;
   prUrl: string | null;
   agent: IssueAgentSnapshot | null;
   createdAt: string;

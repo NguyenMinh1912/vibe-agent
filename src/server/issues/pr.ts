@@ -101,6 +101,7 @@ export async function createPullRequest(
         description: updated.description,
         status: updated.status,
         priority: updated.priority,
+        typeId: updated.typeId ?? null,
         prUrl: updated.prUrl,
         agent: agent
           ? {

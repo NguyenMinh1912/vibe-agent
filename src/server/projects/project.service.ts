@@ -8,6 +8,7 @@ import type {
   ProjectDTO,
   UpdateProjectInput,
 } from "@/lib/validations/project-schema";
+import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
 
 import { generateUniqueProjectKey } from "./key";
 import {
@@ -68,6 +69,18 @@ export async function createProject(
     previewScript: input.previewScript ?? null,
     vscodeSshHost: input.vscodeSshHost ?? null,
   });
+
+  const issueTypesSeed = input.issueTypes ?? [];
+  if (issueTypesSeed.length > 0) {
+    await insertIssueTypes(
+      issueTypesSeed.map((t) => ({
+        projectId: row.id,
+        name: t.name,
+        color: t.color ?? "#6B7280",
+      })),
+    );
+  }
+
   return toProjectDTO(row);
 }
 

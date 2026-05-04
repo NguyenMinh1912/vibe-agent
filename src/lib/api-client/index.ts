@@ -77,6 +77,12 @@ export {
   searchProjectFilesRequest,
 } from "./filesystem";
 export {
+  createIssueTypeRequest,
+  deleteIssueTypeRequest,
+  listIssueTypesRequest,
+  updateIssueTypeRequest,
+} from "./issue-types";
+export {
   createChatConversationRequest,
   deleteChatConversationRequest,
   getChatConversationRequest,

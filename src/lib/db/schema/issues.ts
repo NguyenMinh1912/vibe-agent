@@ -1,4 +1,6 @@
 import { pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import { issueTypes } from "./issue-types";
 import { projects } from "./projects";
 
 export const issueStatusEnum = pgEnum("issue_status", [
@@ -31,6 +33,9 @@ export const issues = pgTable("issues", {
   description: text("description"),
   status: issueStatusEnum("status").notNull().default("backlog"),
   priority: issuePriorityEnum("priority").notNull().default("no_priority"),
+  typeId: uuid("type_id").references(() => issueTypes.id, {
+    onDelete: "set null",
+  }),
   prUrl: text("pr_url"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
