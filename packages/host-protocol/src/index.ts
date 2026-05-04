@@ -37,3 +37,13 @@ export {
   type OpenEditorRequest,
   type OpenEditorResponse,
 } from "./schemas/editor";
+export {
+  EnsureIssueWorktreeRequestSchema,
+  EnsureIssueWorktreeResponseSchema,
+  RemoveIssueWorktreeRequestSchema,
+  RemoveIssueWorktreeResponseSchema,
+  type EnsureIssueWorktreeRequest,
+  type EnsureIssueWorktreeResponse,
+  type RemoveIssueWorktreeRequest,
+  type RemoveIssueWorktreeResponse,
+} from "./schemas/worktree";

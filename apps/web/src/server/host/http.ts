@@ -2,11 +2,13 @@ import "server-only";
 
 import {
   BrowseFolderResponseSchema,
+  EnsureIssueWorktreeResponseSchema,
   HealthResponseSchema,
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
+  type EnsureIssueWorktreeRequest,
   type OpenEditorRequest,
   type SearchProjectFilesRequest,
 } from "@vibe/host-protocol";
@@ -98,6 +100,14 @@ export function createHttpHostClient(opts: {
       return post("/v1/editor/open", body, (raw) =>
         OpenEditorResponseSchema.parse(raw),
       );
+    },
+
+    ensureIssueWorktree: async (input) => {
+      const body: EnsureIssueWorktreeRequest = input;
+      const result = await post("/v1/worktrees/ensure", body, (raw) =>
+        EnsureIssueWorktreeResponseSchema.parse(raw),
+      );
+      return result.worktreePath;
     },
 
     searchProjectFiles: async (projectId, query) => {

@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+
 /**
  * Errors that originate inside host modules and should be surfaced to the
  * HTTP boundary as a specific status code. The web app's HTTP HostClient
@@ -65,6 +67,16 @@ export function toErrorBody(err: unknown): {
     return {
       body: { error: { code: err.code, message: err.message } },
       status: err.status,
+    };
+  }
+  if (err instanceof ZodError) {
+    // Schema-validation failures are caller errors, not host bugs.
+    const first = err.issues[0];
+    const path = first?.path.join(".") || "(root)";
+    const message = `Invalid request: ${path}: ${first?.message ?? "validation failed"}`;
+    return {
+      body: { error: { code: "bad_request", message } },
+      status: 400,
     };
   }
   const message = err instanceof Error ? err.message : String(err);

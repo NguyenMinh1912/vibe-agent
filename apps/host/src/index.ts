@@ -1,8 +1,10 @@
 import { serve } from "@hono/node-server";
 import {
   BrowseFolderRequestSchema,
+  EnsureIssueWorktreeRequestSchema,
   OpenEditorRequestSchema,
   PROTOCOL_VERSION,
+  RemoveIssueWorktreeRequestSchema,
   SearchProjectFilesRequestSchema,
 } from "@vibe/host-protocol";
 import { Hono } from "hono";
@@ -12,6 +14,10 @@ import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
+import {
+  ensureIssueWorktree,
+  removeIssueWorktree,
+} from "./worktree";
 
 const SERVICE_NAME = "@vibe/host";
 
@@ -77,6 +83,18 @@ v1.post("/filesystem/search", async (c) => {
 v1.post("/editor/open", async (c) => {
   const input = OpenEditorRequestSchema.parse(await c.req.json());
   return c.json(await openInVSCode(input));
+});
+
+// ---- Worktrees -------------------------------------------------------
+
+v1.post("/worktrees/ensure", async (c) => {
+  const input = EnsureIssueWorktreeRequestSchema.parse(await c.req.json());
+  return c.json(await ensureIssueWorktree(input));
+});
+
+v1.post("/worktrees/remove", async (c) => {
+  const input = RemoveIssueWorktreeRequestSchema.parse(await c.req.json());
+  return c.json(await removeIssueWorktree(input));
 });
 
 app.route("/v1", v1);
