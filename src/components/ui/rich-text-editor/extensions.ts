@@ -4,18 +4,24 @@ import { Placeholder } from "@tiptap/extensions";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 
+import { FileMention, type FileMentionItem } from "./file-mention";
 import { SlashCommand } from "./slash-command";
 import type { SlashItem } from "./slash-menu";
 
 type Options = {
   placeholder?: string;
-  suggestion?: Pick<
-    SuggestionOptions<SlashItem>,
+  slashSuggestion?: Pick<SuggestionOptions<SlashItem>, "items" | "render">;
+  fileMentionSuggestion?: Pick<
+    SuggestionOptions<FileMentionItem>,
     "items" | "render"
   >;
 };
 
-export function buildExtensions({ placeholder, suggestion }: Options) {
+export function buildExtensions({
+  placeholder,
+  slashSuggestion,
+  fileMentionSuggestion,
+}: Options) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -38,6 +44,12 @@ export function buildExtensions({ placeholder, suggestion }: Options) {
       nested: true,
       HTMLAttributes: { class: "rte-task-item" },
     }),
-    ...(suggestion ? [SlashCommand.configure({ suggestion })] : []),
+    // FileMention is always loaded so existing `data-file-mention` spans
+    // in stored HTML render correctly even when the editor is read-only
+    // (no projectId, no live suggestion).
+    FileMention.configure(
+      fileMentionSuggestion ? { suggestion: fileMentionSuggestion } : {},
+    ),
+    ...(slashSuggestion ? [SlashCommand.configure({ suggestion: slashSuggestion })] : []),
   ];
 }

@@ -45,14 +45,18 @@ export {
 } from "./comments";
 export {
   createAgentRequest,
+  createAgentTemplateRequest,
   deleteAgentRequest,
+  deleteAgentTemplateRequest,
   getAgentRequest,
   installAgentMcpRequest,
   listAgentsRequest,
+  listAgentTemplatesRequest,
   listMcpToolsRequest,
   uninstallAgentMcpRequest,
   updateAgentMcpRequest,
   updateAgentRequest,
+  updateAgentTemplateRequest,
 } from "./agents";
 export {
   createAiProviderRequest,
@@ -68,7 +72,10 @@ export {
   renameGlobalTerminalRequest,
   sendGlobalTerminalInputRequest,
 } from "./global-terminal";
-export { browseFolderRequest } from "./filesystem";
+export {
+  browseFolderRequest,
+  searchProjectFilesRequest,
+} from "./filesystem";
 export {
   createChatConversationRequest,
   deleteChatConversationRequest,

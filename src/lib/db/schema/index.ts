@@ -9,3 +9,4 @@ export * from "./chat-conversations";
 export * from "./api-keys";
 export * from "./global-terminals";
 export * from "./seeds";
+export * from "./project-docs";

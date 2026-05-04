@@ -60,6 +60,48 @@ export type McpInstallInput = z.infer<typeof McpInstallSchema>;
 export const ListAgentsQuerySchema = PaginationSchema;
 export type ListAgentsQuery = z.infer<typeof ListAgentsQuerySchema>;
 
+export const CreateAgentTemplateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, { message: "Template name is required" })
+    .max(50)
+    .regex(/^[a-z0-9_-]+$/, {
+      message: "Template name must be lowercase letters, digits, hyphens, or underscores",
+    }),
+  promptTemplate: z
+    .string()
+    .trim()
+    .min(1, { message: "Prompt template is required" })
+    .max(10_000),
+});
+export type CreateAgentTemplateInput = z.infer<typeof CreateAgentTemplateSchema>;
+
+export const UpdateAgentTemplateSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .regex(/^[a-z0-9_-]+$/)
+      .optional(),
+    promptTemplate: z.string().trim().min(1).max(10_000).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one field is required",
+  });
+export type UpdateAgentTemplateInput = z.infer<typeof UpdateAgentTemplateSchema>;
+
+export type AgentTemplateDTO = {
+  id: string;
+  agentId: string;
+  name: string;
+  promptTemplate: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type AgentMcpDTO = {
   enabled: boolean;
   allowedTools: string[];
@@ -73,6 +115,7 @@ export type AgentDTO = {
   model: string;
   executionMode: AgentExecutionMode;
   promptTemplate: string;
+  templates: AgentTemplateDTO[];
   mcp: AgentMcpDTO;
   createdAt: string;
   updatedAt: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -68,9 +68,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
   const isEdit = Boolean(provider);
 
   const [name, setName] = useState(provider?.name ?? "");
-  const [claudeConfigDir, setClaudeConfigDir] = useState(
-    provider?.claudeConfigDir ?? "",
-  );
+  const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "");
+  const [apiKey, setApiKey] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
   const [models, setModels] = useState<ModelRow[]>(toFormRows(provider));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -102,20 +102,21 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
     setSubmitting(true);
 
     const cleanedModels = rowsToInput(models);
-    const trimmedConfigDir = claudeConfigDir.trim();
-    const configDirValue =
-      trimmedConfigDir.length > 0 ? trimmedConfigDir : null;
+    const trimmedBaseUrl = baseUrl.trim();
+    const baseUrlValue = trimmedBaseUrl.length > 0 ? trimmedBaseUrl : null;
+    const trimmedApiKey = apiKey.trim();
+    const apiKeyValue = trimmedApiKey.length > 0 ? trimmedApiKey : null;
 
     try {
       if (isEdit && provider) {
         const patch: UpdateAiProviderInput = {};
         if (name !== provider.name) patch.name = name;
-        if (
-          (configDirValue ?? null) !== (provider.claudeConfigDir ?? null)
-        ) {
-          patch.claudeConfigDir = configDirValue;
+        if ((baseUrlValue ?? null) !== (provider.baseUrl ?? null)) {
+          patch.baseUrl = baseUrlValue;
         }
-        // Always send models if any changed; cheap to compare by JSON.
+        if (apiKeyValue !== null) {
+          patch.apiKey = apiKeyValue;
+        }
         const currentModels = provider.models.map((m) => ({
           name: m.name,
           displayName: m.displayName,
@@ -141,7 +142,8 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
       } else {
         const parsed = CreateAiProviderSchema.safeParse({
           name,
-          claudeConfigDir: configDirValue,
+          baseUrl: baseUrlValue,
+          apiKey: apiKeyValue,
           models: cleanedModels,
         });
         if (!parsed.success) {
@@ -169,8 +171,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
             {isEdit ? "Edit AI provider" : "New AI provider"}
           </DialogTitle>
           <DialogDescription>
-            A provider groups a Claude config directory with the models it
-            exposes. Agents pick one provider and one of its models.
+            {isEdit
+              ? "Update provider settings. Leave API key empty to keep the existing one."
+              : "A config folder will be created automatically for this provider."}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -179,7 +182,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
             <Input
               id="provider-name"
               autoFocus
-              placeholder="Personal Claude"
+              placeholder="My Custom Provider"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -188,24 +191,65 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="provider-claude-config-dir">
-              Claude config directory
-            </Label>
+            <Label htmlFor="provider-base-url">Base URL</Label>
             <Input
-              id="provider-claude-config-dir"
-              value={claudeConfigDir}
-              onChange={(e) => setClaudeConfigDir(e.target.value)}
-              maxLength={1024}
+              id="provider-base-url"
+              type="url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              maxLength={2048}
               spellCheck={false}
               autoComplete="off"
-              placeholder="/home/user/.config/claude"
+              placeholder="https://api.anthropic.com"
             />
             <p className="text-xs text-muted-foreground">
-              Absolute path to a Claude Code config directory. Leave empty to
-              use the default. Lets you switch API keys or MCP servers per
-              provider.
+              API base URL for this provider. Leave empty to use the default
+              Anthropic endpoint.
             </p>
           </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="provider-api-key">API Key</Label>
+            <div className="relative">
+              <Input
+                id="provider-api-key"
+                type={showApiKey ? "text" : "password"}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                maxLength={512}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={isEdit ? "Enter new key to replace existing" : "sk-ant-…"}
+                className="pr-9"
+              />
+              <button
+                type="button"
+                aria-label={showApiKey ? "Hide API key" : "Show API key"}
+                onClick={() => setShowApiKey((v) => !v)}
+                className="absolute inset-y-0 right-0 flex items-center px-2.5 text-muted-foreground hover:text-foreground"
+              >
+                {showApiKey ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Stored in the provider&apos;s config folder, not in the database.
+            </p>
+          </div>
+
+          {isEdit && provider?.claudeConfigDir ? (
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">
+                Config directory
+              </Label>
+              <p className="font-mono text-xs text-muted-foreground break-all">
+                {provider.claudeConfigDir}
+              </p>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">

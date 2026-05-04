@@ -13,6 +13,7 @@ import type {
   SuggestionProps,
 } from "@tiptap/suggestion";
 
+import { searchProjectFilesRequest } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 import { buildExtensions } from "./extensions";
@@ -22,6 +23,11 @@ import {
   type SlashItem,
   type SlashMenuHandle,
 } from "./slash-menu";
+import {
+  FileMentionMenu,
+  type FileMentionMenuHandle,
+} from "./file-mention-menu";
+import type { FileMentionItem } from "./file-mention";
 import { BubbleToolbar } from "./bubble-toolbar";
 
 export type RichTextEditorProps = {
@@ -36,6 +42,11 @@ export type RichTextEditorProps = {
   contentClassName?: string;
   /** Disable the floating selection toolbar. */
   hideBubbleMenu?: boolean;
+  /**
+   * When set, typing `@` opens a project-file picker. The chosen file's
+   * full repo-relative path is stored on the resulting mention node.
+   */
+  projectId?: string | null;
 };
 
 const HTML_TAG_RE = /<[a-z][\s\S]*>/i;
@@ -70,13 +81,36 @@ export function RichTextEditor({
   className,
   contentClassName,
   hideBubbleMenu = false,
+  projectId,
 }: RichTextEditorProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  const suggestion = useMemo(() => buildSlashSuggestion(), []);
+  const slashSuggestion = useMemo(() => buildSlashSuggestion(), []);
+  // The suggestion config is built once when the editor mounts so prop
+  // changes don't tear down the editor (which would lose focus/selection
+  // mid-keystroke). It reads the latest projectId via a ref-backed getter
+  // — the getter is called only inside async callbacks, never during
+  // render, so the react-hooks/refs warning doesn't apply.
+  const projectIdRef = useRef<string | null | undefined>(projectId);
+  useEffect(() => {
+    projectIdRef.current = projectId;
+  }, [projectId]);
+  const getProjectId = useCallback(
+    () => projectIdRef.current ?? null,
+    [],
+  );
+  const fileMentionSuggestion = useMemo(
+    // eslint-disable-next-line react-hooks/refs -- getter is invoked only inside post-render suggestion callbacks
+    () => buildFileMentionSuggestion(getProjectId),
+    [getProjectId],
+  );
 
   const editor = useEditor({
-    extensions: buildExtensions({ placeholder, suggestion }),
+    extensions: buildExtensions({
+      placeholder,
+      slashSuggestion,
+      fileMentionSuggestion,
+    }),
     content: toEditorContent(value),
     editable,
     autofocus: autoFocus ? "end" : false,
@@ -174,21 +208,7 @@ function buildSlashSuggestion() {
         if (!popup) return;
         const rect = props.clientRect?.();
         if (!rect) return;
-        const margin = 6;
-        const popupRect = popup.getBoundingClientRect();
-        const viewportH = window.innerHeight;
-        const viewportW = window.innerWidth;
-
-        let top = rect.bottom + margin;
-        if (top + popupRect.height > viewportH - 8) {
-          top = Math.max(8, rect.top - popupRect.height - margin);
-        }
-        let left = rect.left;
-        if (left + popupRect.width > viewportW - 8) {
-          left = Math.max(8, viewportW - popupRect.width - 8);
-        }
-        popup.style.top = `${top}px`;
-        popup.style.left = `${left}px`;
+        positionPopup(popup, rect);
       }
 
       return {
@@ -260,4 +280,193 @@ function buildSlashSuggestion() {
       };
     },
   };
+}
+
+/** Build the suggestion config for the @file picker. */
+function buildFileMentionSuggestion(getProjectId: () => string | null) {
+  type MenuProps = {
+    items: FileMentionItem[];
+    loading: boolean;
+    query: string;
+    command: (item: FileMentionItem) => void;
+  };
+
+  return {
+    // Items are fetched server-side. Returning a stub keeps the Suggestion
+    // plugin's "no items" branch from firing before our async fetch
+    // resolves — actual items flow through `onUpdate` via component props.
+    items: () => [] as FileMentionItem[],
+    render: () => {
+      let component: ReactRenderer<FileMentionMenuHandle, MenuProps> | null =
+        null;
+      let popup: HTMLDivElement | null = null;
+      let scrollHandler: (() => void) | null = null;
+      let pointerGuard: ((e: PointerEvent) => void) | null = null;
+      let keyGuard: ((e: KeyboardEvent) => void) | null = null;
+      let abortCtrl: AbortController | null = null;
+      let lastQueryToken = 0;
+
+      function position(props: SuggestionProps<FileMentionItem>) {
+        if (!popup) return;
+        const rect = props.clientRect?.();
+        if (!rect) return;
+        positionPopup(popup, rect);
+      }
+
+      async function fetchAndRender(
+        query: string,
+        commandFn: (item: FileMentionItem) => void,
+      ) {
+        const projectId = getProjectId();
+        if (!projectId) {
+          component?.updateProps({
+            items: [],
+            loading: false,
+            query,
+            command: commandFn,
+          });
+          return;
+        }
+        // Cancel any prior in-flight search so out-of-order responses
+        // can't paint stale results over a fresher query.
+        abortCtrl?.abort();
+        const ctrl = new AbortController();
+        abortCtrl = ctrl;
+        const token = ++lastQueryToken;
+
+        component?.updateProps({
+          items: [],
+          loading: true,
+          query,
+          command: commandFn,
+        });
+        try {
+          const items = await searchProjectFilesRequest(projectId, {
+            q: query,
+            limit: 20,
+            signal: ctrl.signal,
+          });
+          if (token !== lastQueryToken) return;
+          component?.updateProps({
+            items,
+            loading: false,
+            query,
+            command: commandFn,
+          });
+        } catch (err) {
+          if (ctrl.signal.aborted) return;
+          if (token !== lastQueryToken) return;
+          component?.updateProps({
+            items: [],
+            loading: false,
+            query,
+            command: commandFn,
+          });
+          // Swallow — surfacing fetch errors inside an inline picker is
+          // worse UX than just showing "no matches".
+          if (process.env.NODE_ENV !== "production") {
+            console.warn("file mention search failed", err);
+          }
+        }
+      }
+
+      return {
+        onStart: (props: SuggestionProps<FileMentionItem>) => {
+          // No project — refuse to open. The user just sees an `@` they
+          // can keep typing past, with no menu in the way.
+          if (!getProjectId()) return;
+
+          const commandFn = (item: FileMentionItem) =>
+            props.command(item);
+
+          component = new ReactRenderer(FileMentionMenu, {
+            props: {
+              items: [],
+              loading: true,
+              query: props.query,
+              command: commandFn,
+            },
+            editor: props.editor,
+          });
+          popup = document.createElement("div");
+          popup.className = "rte-slash-popper";
+          popup.appendChild(component.element);
+          document.body.appendChild(popup);
+          position(props);
+
+          void fetchAndRender(props.query, commandFn);
+
+          scrollHandler = () => position(props);
+          window.addEventListener("scroll", scrollHandler, true);
+          window.addEventListener("resize", scrollHandler);
+          pointerGuard = (e) => {
+            if (popup && e.target instanceof Node && popup.contains(e.target)) {
+              e.stopPropagation();
+            }
+          };
+          keyGuard = (e) => {
+            if (e.key === "Escape" || e.key === "Esc") {
+              e.preventDefault();
+            }
+          };
+          window.addEventListener("pointerdown", pointerGuard, true);
+          window.addEventListener("keydown", keyGuard, true);
+        },
+        onUpdate: (props: SuggestionProps<FileMentionItem>) => {
+          if (!component) return;
+          const commandFn = (item: FileMentionItem) =>
+            props.command(item);
+          void fetchAndRender(props.query, commandFn);
+          position(props);
+        },
+        onKeyDown: (props: SuggestionKeyDownProps) => {
+          if (!component) return false;
+          if (props.event.key === "Escape") {
+            popup?.remove();
+            return true;
+          }
+          return component.ref?.onKeyDown(props.event) ?? false;
+        },
+        onExit: () => {
+          abortCtrl?.abort();
+          abortCtrl = null;
+          if (scrollHandler) {
+            window.removeEventListener("scroll", scrollHandler, true);
+            window.removeEventListener("resize", scrollHandler);
+            scrollHandler = null;
+          }
+          if (pointerGuard) {
+            window.removeEventListener("pointerdown", pointerGuard, true);
+            pointerGuard = null;
+          }
+          if (keyGuard) {
+            window.removeEventListener("keydown", keyGuard, true);
+            keyGuard = null;
+          }
+          popup?.remove();
+          popup = null;
+          component?.destroy();
+          component = null;
+        },
+      };
+    },
+  };
+}
+
+function positionPopup(popup: HTMLDivElement, rect: DOMRect) {
+  const margin = 6;
+  const popupRect = popup.getBoundingClientRect();
+  const viewportH = window.innerHeight;
+  const viewportW = window.innerWidth;
+
+  let top = rect.bottom + margin;
+  if (top + popupRect.height > viewportH - 8) {
+    top = Math.max(8, rect.top - popupRect.height - margin);
+  }
+  let left = rect.left;
+  if (left + popupRect.width > viewportW - 8) {
+    left = Math.max(8, viewportW - popupRect.width - 8);
+  }
+  popup.style.top = `${top}px`;
+  popup.style.left = `${left}px`;
 }
