@@ -30,7 +30,7 @@ const selectClass = cn(
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  issue: Pick<IssueDTO, "id" | "title" | "description">;
+  issue: Pick<IssueDTO, "id" | "key" | "title" | "description">;
   start: (opts?: { agentId?: string }) => Promise<SessionDTO | null>;
   busy: boolean;
   onCreated: (session: SessionDTO) => void;
@@ -93,11 +93,13 @@ export function StartBuildingDialog({
 
   const selectedAgent = agents?.find((a) => a.id === selectedAgentId) ?? null;
   const promptPreview = selectedAgent
-    ? buildAgentPrompt(
-        selectedAgent.promptTemplate,
-        issue.title,
-        issue.description,
-      )
+    ? buildAgentPrompt(selectedAgent.promptTemplate, {
+        issue_id: issue.id,
+        issue_key: issue.key,
+        title: issue.title,
+        description: issue.description ?? "",
+        user_message: "",
+      })
     : "";
   const hasAgents = (agents?.length ?? 0) > 0;
 
@@ -107,9 +109,10 @@ export function StartBuildingDialog({
         <DialogHeader>
           <DialogTitle>Start building</DialogTitle>
           <DialogDescription>
-            Pick an agent to run on this issue. Templates can reference{" "}
-            <code>{"{{title}}"}</code> and <code>{"{{description}}"}</code>; if
-            neither appears, the issue is appended after the template.
+            Pick an agent to run on this issue. Templates support{" "}
+            <code>{"{{title}}"}</code>, <code>{"{{description}}"}</code>,{" "}
+            <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>, and{" "}
+            <code>{"{{user_message}}"}</code>.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>

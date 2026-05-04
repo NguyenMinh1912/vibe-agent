@@ -422,7 +422,7 @@ export function AgentFormDialog({
             <Label htmlFor="agent-prompt-template">Prompt template</Label>
             <Textarea
               id="agent-prompt-template"
-              placeholder={"You are a helpful coding assistant.\n\n{{title}}\n\n{{description}}"}
+              placeholder={"You are a helpful coding assistant.\n\nIssue: {{issue_key}} — {{title}}\n\n{{description}}"}
               value={promptTemplate}
               onChange={(e) => setPromptTemplate(e.target.value)}
               maxLength={10_000}
@@ -430,7 +430,9 @@ export function AgentFormDialog({
               className="text-xs"
             />
             <p className="text-xs text-muted-foreground">
-              Use <code>{"{{title}}"}</code> and <code>{"{{description}}"}</code> to inject issue details.
+              Variables: <code>{"{{title}}"}</code>, <code>{"{{description}}"}</code>,{" "}
+              <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>,{" "}
+              <code>{"{{user_message}}"}</code>.
             </p>
           </div>
 

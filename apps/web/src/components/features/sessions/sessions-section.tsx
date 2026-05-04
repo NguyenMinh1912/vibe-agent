@@ -10,7 +10,7 @@ import { StartBuildingDialog } from "./start-building-dialog";
 import { useSessions } from "./use-sessions";
 
 type Props = {
-  issue: Pick<IssueDTO, "id" | "title" | "description">;
+  issue: Pick<IssueDTO, "id" | "key" | "title" | "description">;
   selectedSessionId?: string | null;
   onSelectSession?: (id: string | null) => void;
 };

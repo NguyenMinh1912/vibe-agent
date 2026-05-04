@@ -168,11 +168,13 @@ async function dispatchToAgent(args: {
     // Named template matched — resolve variables using the issue context and
     // send the rendered prompt to the existing session.
     const issue = await findIssueById(issueId);
-    const prompt = buildAgentPrompt(
-      templateMatch.template.promptTemplate,
-      issue?.title ?? "",
-      issue?.description ?? null,
-    );
+    const prompt = buildAgentPrompt(templateMatch.template.promptTemplate, {
+      issue_id: issue?.id ?? "",
+      issue_key: issue?.key ?? "",
+      title: issue?.title ?? "",
+      description: issue?.description ?? "",
+      user_message: templateMatch.rest,
+    });
     await sendAgentMessage(existing.id, { prompt });
     await postAgentProcessingAck(
       issueId,
