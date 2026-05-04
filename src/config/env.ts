@@ -20,6 +20,11 @@ const EnvSchema = z.object({
   // hands to `claude --mcp-config`. Loopback default is fine for local
   // dev; set explicitly when running behind a reverse proxy or remote.
   APP_URL: z.string().url().default("http://localhost:3000"),
+
+  // Base directory where per-provider Claude config folders are created
+  // when a provider is added with a custom baseUrl / apiKey.
+  // Defaults to ~/.vibe-agent/providers.
+  PROVIDER_CONFIGS_DIR: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

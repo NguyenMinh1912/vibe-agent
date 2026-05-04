@@ -9,6 +9,23 @@ const ConfigDirField = z
   .nullable()
   .transform((v) => (v && v.length > 0 ? v : null));
 
+// Base transforms — call .optional() at usage site so the update schema
+// gets truly optional output types (string | null | undefined).
+const BaseUrlTransform = z
+  .string()
+  .trim()
+  .url({ message: "Base URL must be a valid URL" })
+  .max(2048)
+  .nullable()
+  .transform((v: string | null) => (v && v.length > 0 ? v : null));
+
+const ApiKeyTransform = z
+  .string()
+  .trim()
+  .max(512)
+  .nullable()
+  .transform((v: string | null) => (v && v.length > 0 ? v : null));
+
 export const ProviderModelInputSchema = z.object({
   name: z
     .string()
@@ -30,6 +47,8 @@ export type ProviderModelInput = z.infer<typeof ProviderModelInputSchema>;
 
 export const CreateAiProviderSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  baseUrl: BaseUrlTransform.optional(),
+  apiKey: ApiKeyTransform.optional(),
   claudeConfigDir: ConfigDirField.optional(),
   models: z
     .array(ProviderModelInputSchema)
@@ -41,6 +60,8 @@ export type CreateAiProviderInput = z.infer<typeof CreateAiProviderSchema>;
 export const UpdateAiProviderSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
+    baseUrl: BaseUrlTransform.optional(),
+    apiKey: ApiKeyTransform.optional(),
     claudeConfigDir: ConfigDirField.optional(),
     models: z.array(ProviderModelInputSchema).min(1).max(50).optional(),
   })
@@ -62,6 +83,7 @@ export type ProviderModelDTO = {
 export type AiProviderDTO = {
   id: string;
   name: string;
+  baseUrl: string | null;
   claudeConfigDir: string | null;
   models: ProviderModelDTO[];
   createdAt: string;

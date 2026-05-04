@@ -71,8 +71,13 @@ export function ProviderList({ providers }: { providers: AiProviderDTO[] }) {
                   </DropdownMenu>
                 </div>
               </div>
-              <CardDescription className="pt-1 text-xs">
-                <span className="font-mono break-all">
+              <CardDescription className="pt-1 text-xs space-y-0.5">
+                {provider.baseUrl ? (
+                  <span className="font-mono break-all block">
+                    {provider.baseUrl}
+                  </span>
+                ) : null}
+                <span className="font-mono break-all block text-muted-foreground/70">
                   {provider.claudeConfigDir ?? "Default config"}
                 </span>
               </CardDescription>
