@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  BookText,
   ChevronRight,
   CircleDot,
   FolderKanban,
@@ -113,6 +114,7 @@ function ProjectNavItem({
 
   const subItems: SidebarNavItem[] = [
     { href: basePath, label: "Issues", icon: CircleDot },
+    { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];
 
