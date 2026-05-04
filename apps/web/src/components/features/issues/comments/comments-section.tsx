@@ -3,12 +3,15 @@
 import { useMemo, useState } from "react";
 
 import { useAuth } from "@/components/features/auth";
+import { Button } from "@/components/ui/button";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
 
 import { CommentAgentDrawer } from "./comment-agent-drawer";
 import { CommentForm } from "./comment-form";
 import { CommentItem } from "./comment-item";
 import { useComments } from "./use-comments";
+
+const PAGE_SIZE = 4;
 
 type Props = {
   issueId: string;
@@ -20,12 +23,20 @@ export function CommentsSection({ issueId }: Props) {
     useComments(issueId);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const byId = useMemo(() => {
     const map = new Map<string, CommentDTO>();
     for (const c of comments) map.set(c.id, c);
     return map;
   }, [comments]);
+
+  const visibleComments = useMemo(() => {
+    if (showAll || comments.length <= PAGE_SIZE) return comments;
+    return comments.slice(-PAGE_SIZE);
+  }, [comments, showAll]);
+
+  const hiddenCount = showAll ? 0 : Math.max(0, comments.length - PAGE_SIZE);
 
   if (!user) return null;
   const isAdmin = user.role === "admin";
@@ -50,35 +61,47 @@ export function CommentsSection({ issueId }: Props) {
           No comments yet. Be the first to start the discussion.
         </p>
       ) : (
-        <ul className="space-y-5">
-          {comments.map((comment) => (
-            <li key={comment.id}>
-              <CommentItem
-                comment={comment}
-                parent={
-                  comment.parentId ? byId.get(comment.parentId) : undefined
-                }
-                currentUserId={user.id}
-                isAdmin={isAdmin}
-                replying={replyingTo === comment.id}
-                busy={busy}
-                onStartReply={() => setReplyingTo(comment.id)}
-                onCancelReply={() => setReplyingTo(null)}
-                onSubmitReply={async (content) => {
-                  const created = await create({
-                    content,
-                    parentId: comment.id,
-                  });
-                  if (created) setReplyingTo(null);
-                  return Boolean(created);
-                }}
-                onEdit={(content) => edit(comment.id, { content })}
-                onDelete={() => remove(comment.id)}
-                onOpenSession={setOpenSessionId}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-5">
+          {hiddenCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setShowAll(true)}
+            >
+              View {hiddenCount} more comment{hiddenCount !== 1 ? "s" : ""}
+            </Button>
+          )}
+          <ul className="space-y-5">
+            {visibleComments.map((comment) => (
+              <li key={comment.id}>
+                <CommentItem
+                  comment={comment}
+                  parent={
+                    comment.parentId ? byId.get(comment.parentId) : undefined
+                  }
+                  currentUserId={user.id}
+                  isAdmin={isAdmin}
+                  replying={replyingTo === comment.id}
+                  busy={busy}
+                  onStartReply={() => setReplyingTo(comment.id)}
+                  onCancelReply={() => setReplyingTo(null)}
+                  onSubmitReply={async (content) => {
+                    const created = await create({
+                      content,
+                      parentId: comment.id,
+                    });
+                    if (created) setReplyingTo(null);
+                    return Boolean(created);
+                  }}
+                  onEdit={(content) => edit(comment.id, { content })}
+                  onDelete={() => remove(comment.id)}
+                  onOpenSession={setOpenSessionId}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <CommentForm
