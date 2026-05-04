@@ -19,7 +19,7 @@ export function DevQuickLogin({ onSelect, disabled }: DevQuickLoginProps) {
       <p className="text-xs text-muted-foreground">
         Click a user to fill the form and sign in. Run{" "}
         <code className="rounded bg-muted px-1 py-0.5 text-[11px]">
-          pnpm db:seed
+          pnpm db:seed:dev
         </code>{" "}
         first.
       </p>
