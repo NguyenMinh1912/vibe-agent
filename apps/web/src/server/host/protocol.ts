@@ -1,0 +1,113 @@
+/**
+ * Host service boundary contract.
+ *
+ * Every method here will eventually be served by a separate `host-service`
+ * process (see `docs/HOST_SERVICE_MIGRATION_PLAN.md`). For now the only
+ * implementation is in-process — but routes should depend on this contract,
+ * not on the underlying `src/server/...` modules, so the boundary can move
+ * later without touching the API surface.
+ */
+
+import type {
+  BrowseFolderDTO,
+  BrowseFolderQuery,
+  ProjectFileEntryDTO,
+  SearchProjectFilesQuery,
+} from "@/lib/validations/filesystem-schema";
+import type { CreatePrInput } from "@/lib/validations/issue-schema";
+import type {
+  AgentEventDTO,
+  CreateSessionInput,
+  SendAgentMessageInput,
+  SessionDTO,
+  SessionWithIssueDTO,
+} from "@/lib/validations/session-schema";
+import type { OpenEditorResult } from "@/server/editor";
+import type { IssueDiff } from "@/server/issues/diff";
+import type { CreatePullRequestResult } from "@/server/issues/pr";
+import type { AgentEventListener } from "@/server/sessions/agent/agent.types";
+import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
+
+export interface HostClient {
+  // ---- Filesystem ------------------------------------------------------
+  browseFolder(input: BrowseFolderQuery): Promise<BrowseFolderDTO>;
+  searchProjectFiles(
+    projectId: string,
+    query: SearchProjectFilesQuery,
+  ): Promise<ProjectFileEntryDTO[]>;
+
+  // ---- Worktrees -------------------------------------------------------
+  ensureIssueWorktree(input: {
+    repoPath: string;
+    issueKey: string;
+  }): Promise<string>;
+
+  // ---- Sessions --------------------------------------------------------
+  listAllSessions(): Promise<SessionWithIssueDTO[]>;
+  listSessionsByIssue(issueId: string): Promise<SessionDTO[]>;
+  startSession(
+    input: CreateSessionInput & { promptTemplateOverride?: string },
+  ): Promise<SessionDTO>;
+  startOrRestartPreviewSession(issueId: string): Promise<SessionDTO>;
+  stopPreviewSession(issueId: string): Promise<SessionDTO | null>;
+  findActivePreviewSession(issueId: string): Promise<SessionDTO | null>;
+  stopSession(id: string): Promise<SessionDTO>;
+  sendInput(id: string, data: string): Promise<void>;
+  streamSessionOutput(
+    id: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  // ---- Agent runtime ---------------------------------------------------
+  cancelAgentRun(sessionId: string): Promise<void>;
+  getAgentHistory(sessionId: string): Promise<AgentEventDTO[]>;
+  isAgentRunning(sessionId: string): boolean;
+  subscribeAgent(
+    sessionId: string,
+    listener: AgentEventListener,
+  ): () => void;
+  sendAgentMessage(
+    sessionId: string,
+    input: SendAgentMessageInput,
+  ): Promise<void>;
+  resumeAgentInTerminal(sessionId: string): Promise<void>;
+
+  // ---- Global terminals ------------------------------------------------
+  createGlobalTerminal(
+    userId: string,
+    input?: { title?: string; cwd?: string },
+  ): Promise<GlobalTerminalDTO>;
+  listGlobalTerminals(userId: string): Promise<GlobalTerminalDTO[]>;
+  renameGlobalTerminal(
+    id: string,
+    userId: string,
+    title: string,
+  ): Promise<GlobalTerminalDTO>;
+  deleteGlobalTerminal(id: string, userId: string): Promise<void>;
+  sendGlobalTerminalInput(
+    id: string,
+    userId: string,
+    data: string,
+  ): Promise<void>;
+  streamGlobalTerminalOutput(
+    id: string,
+    userId: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  // ---- Issues / git ----------------------------------------------------
+  getIssueDiff(issueId: string): Promise<IssueDiff>;
+  cleanupIssueResources(
+    issueId: string,
+  ): Promise<{ removedSessions: number }>;
+  createPullRequest(
+    issueId: string,
+    input: CreatePrInput,
+  ): Promise<CreatePullRequestResult>;
+
+  // ---- Editor ----------------------------------------------------------
+  openInVSCode(
+    path: string,
+    options?: { sshHost?: string | null },
+  ): Promise<OpenEditorResult>;
+}
