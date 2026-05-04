@@ -47,3 +47,19 @@ export {
   type RemoveIssueWorktreeRequest,
   type RemoveIssueWorktreeResponse,
 } from "./schemas/worktree";
+export {
+  DiffFileSchema,
+  DiffFileStatusSchema,
+  GetDiffRequestSchema,
+  GetDiffResponseSchema,
+  type DiffFile,
+  type DiffFileStatus,
+  type GetDiffRequest,
+  type GetDiffResponse,
+} from "./schemas/diff";
+export {
+  CreatePullRequestRequestSchema,
+  CreatePullRequestResponseSchema,
+  type CreatePullRequestRequest,
+  type CreatePullRequestResponse,
+} from "./schemas/pr";

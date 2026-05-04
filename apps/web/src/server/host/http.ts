@@ -2,19 +2,29 @@ import "server-only";
 
 import {
   BrowseFolderResponseSchema,
+  CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
+  GetDiffResponseSchema,
   HealthResponseSchema,
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
+  type CreatePullRequestRequest,
   type EnsureIssueWorktreeRequest,
+  type GetDiffRequest,
   type OpenEditorRequest,
   type SearchProjectFilesRequest,
 } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
+import { findIssueById } from "@/server/issues/issue.repository";
+import { finalizePullRequest } from "@/server/issues/pr";
 import { findProjectById } from "@/server/projects/project.repository";
+import {
+  issueBranchName,
+  issueWorktreePath,
+} from "@/server/sessions/worktree";
 
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
@@ -78,6 +88,16 @@ export function createHttpHostClient(opts: {
   const post = <T>(path: string, body: unknown, parse: (raw: unknown) => T) =>
     request("POST", path, body, parse);
 
+  const ensureIssueWorktreeImpl: HostClient["ensureIssueWorktree"] = async (
+    input,
+  ) => {
+    const body: EnsureIssueWorktreeRequest = input;
+    const result = await post("/v1/worktrees/ensure", body, (raw) =>
+      EnsureIssueWorktreeResponseSchema.parse(raw),
+    );
+    return result.worktreePath;
+  };
+
   return {
     ...inProcessHostClient,
 
@@ -102,13 +122,7 @@ export function createHttpHostClient(opts: {
       );
     },
 
-    ensureIssueWorktree: async (input) => {
-      const body: EnsureIssueWorktreeRequest = input;
-      const result = await post("/v1/worktrees/ensure", body, (raw) =>
-        EnsureIssueWorktreeResponseSchema.parse(raw),
-      );
-      return result.worktreePath;
-    },
+    ensureIssueWorktree: ensureIssueWorktreeImpl,
 
     searchProjectFiles: async (projectId, query) => {
       // The host service deliberately doesn't talk to the projects table —
@@ -124,6 +138,53 @@ export function createHttpHostClient(opts: {
       return post("/v1/filesystem/search", body, (raw) =>
         SearchProjectFilesResponseSchema.parse(raw),
       );
+    },
+
+    getIssueDiff: async (issueId) => {
+      // Same pattern as searchProjectFiles: host doesn't talk to the
+      // issues/projects tables, so we compute the worktree path here.
+      const issue = await findIssueById(issueId);
+      if (!issue) throw ApiError.notFound("Issue not found");
+      const project = await findProjectById(issue.projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+
+      const body: GetDiffRequest = {
+        worktreePath: issueWorktreePath(project.repoPath, issue.key),
+      };
+      return post("/v1/git/diff", body, (raw) =>
+        GetDiffResponseSchema.parse(raw),
+      );
+    },
+
+    createPullRequest: async (issueId, input) => {
+      const issue = await findIssueById(issueId);
+      if (!issue) throw ApiError.notFound("Issue not found");
+      const project = await findProjectById(issue.projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+
+      // Make sure the worktree exists on the host before pushing — same
+      // call the in-process impl does today.
+      await ensureIssueWorktreeImpl({
+        repoPath: project.repoPath,
+        issueKey: issue.key,
+      });
+
+      const body: CreatePullRequestRequest = {
+        worktreePath: issueWorktreePath(project.repoPath, issue.key),
+        branchName: issueBranchName(issue.key),
+        title: input.title,
+        body: input.body,
+        draft: input.draft,
+        base: input.base,
+      };
+      const result = await post("/v1/git/pr", body, (raw) =>
+        CreatePullRequestResponseSchema.parse(raw),
+      );
+
+      // DB write + event broadcast stay on the web side — only the
+      // git/gh shell-out moved across the boundary.
+      await finalizePullRequest(issueId, result.url);
+      return result;
     },
   };
 }

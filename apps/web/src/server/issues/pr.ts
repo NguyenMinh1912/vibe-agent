@@ -88,34 +88,46 @@ export async function createPullRequest(
       `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
     );
   }
-  const updated = await updateIssue(issueId, { prUrl: url });
-  if (updated) {
-    const agent = await findLatestAgentSessionByIssue(updated.id);
-    publishIssueEvent(updated.projectId, {
-      type: "issue.updated",
-      issue: {
-        id: updated.id,
-        projectId: updated.projectId,
-        key: updated.key,
-        title: updated.title,
-        description: updated.description,
-        status: updated.status,
-        priority: updated.priority,
-        typeId: updated.typeId ?? null,
-        prUrl: updated.prUrl,
-        agent: agent
-          ? {
-              status: agent.agentRunStatus,
-              currentTask: agent.currentTask,
-              updatedAt: agent.updatedAt.toISOString(),
-            }
-          : null,
-        createdAt: updated.createdAt.toISOString(),
-        updatedAt: updated.updatedAt.toISOString(),
-      },
-    });
-  }
+  await finalizePullRequest(issueId, url);
   return { url };
+}
+
+/**
+ * Persist the PR URL on the issue row and broadcast an `issue.updated`
+ * event. Shared between the in-process `createPullRequest` above and the
+ * HTTP HostClient impl that delegates the actual git/gh work to the host
+ * service — both still need the DB write and the live UI refresh.
+ */
+export async function finalizePullRequest(
+  issueId: string,
+  url: string,
+): Promise<void> {
+  const updated = await updateIssue(issueId, { prUrl: url });
+  if (!updated) return;
+  const agent = await findLatestAgentSessionByIssue(updated.id);
+  publishIssueEvent(updated.projectId, {
+    type: "issue.updated",
+    issue: {
+      id: updated.id,
+      projectId: updated.projectId,
+      key: updated.key,
+      title: updated.title,
+      description: updated.description,
+      status: updated.status,
+      priority: updated.priority,
+      typeId: updated.typeId ?? null,
+      prUrl: updated.prUrl,
+      agent: agent
+        ? {
+            status: agent.agentRunStatus,
+            currentTask: agent.currentTask,
+            updatedAt: agent.updatedAt.toISOString(),
+          }
+        : null,
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString(),
+    },
+  });
 }
 
 function extractPrUrl(stdout: string): string | null {

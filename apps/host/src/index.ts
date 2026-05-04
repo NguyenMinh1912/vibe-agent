@@ -1,7 +1,9 @@
 import { serve } from "@hono/node-server";
 import {
   BrowseFolderRequestSchema,
+  CreatePullRequestRequestSchema,
   EnsureIssueWorktreeRequestSchema,
+  GetDiffRequestSchema,
   OpenEditorRequestSchema,
   PROTOCOL_VERSION,
   RemoveIssueWorktreeRequestSchema,
@@ -10,10 +12,12 @@ import {
 import { Hono } from "hono";
 
 import { bearerAuth } from "./auth";
+import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
+import { createPullRequest } from "./pr";
 import {
   ensureIssueWorktree,
   removeIssueWorktree,
@@ -95,6 +99,18 @@ v1.post("/worktrees/ensure", async (c) => {
 v1.post("/worktrees/remove", async (c) => {
   const input = RemoveIssueWorktreeRequestSchema.parse(await c.req.json());
   return c.json(await removeIssueWorktree(input));
+});
+
+// ---- Diff / PR -------------------------------------------------------
+
+v1.post("/git/diff", async (c) => {
+  const input = GetDiffRequestSchema.parse(await c.req.json());
+  return c.json(await getDiff(input));
+});
+
+v1.post("/git/pr", async (c) => {
+  const input = CreatePullRequestRequestSchema.parse(await c.req.json());
+  return c.json(await createPullRequest(input));
 });
 
 app.route("/v1", v1);
