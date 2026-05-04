@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PaginationSchema } from "./common";
+import { DEFAULT_ISSUE_TYPES, IssueTypeSchema } from "./issue-type-schema";
 
 const PreviewScriptField = z
   .string()
@@ -47,6 +48,8 @@ export const CreateProjectSchema = z.object({
     .max(1024),
   previewScript: PreviewScriptField.optional(),
   vscodeSshHost: VscodeSshHostField.optional(),
+  // Issue types to create for the project. Defaults to DEFAULT_ISSUE_TYPES when omitted.
+  issueTypes: z.array(IssueTypeSchema).min(1).optional().default(DEFAULT_ISSUE_TYPES),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
 

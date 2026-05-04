@@ -51,6 +51,7 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
     description: row.description,
     status: row.status,
     priority: row.priority,
+    typeId: row.typeId ?? null,
     prUrl: row.prUrl,
     agent: agent ? sessionToAgentSnapshot(agent) : null,
     createdAt: row.createdAt.toISOString(),
@@ -113,6 +114,7 @@ export async function createIssue(
     description: input.description ?? null,
     ...(input.status ? { status: input.status } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
+    ...(input.typeId != null ? { typeId: input.typeId } : {}),
   });
   const dto = toIssueDTO(row);
   publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
