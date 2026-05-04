@@ -2,6 +2,9 @@
 # The real upstream.conf is gitignored — this .example exists so a fresh
 # checkout has a starting template. deploy.sh creates upstream.conf
 # automatically before nginx is started for the first time.
+#
+# The app runs on the host (via `pnpm start`); nginx reaches it through
+# host.docker.internal (mapped to host-gateway in docker-compose.yml).
 upstream app_active {
-  server app-blue:3000;
+  server host.docker.internal:3001;
 }

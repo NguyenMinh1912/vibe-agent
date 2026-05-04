@@ -8,5 +8,3 @@ state/
 # the committed template is upstream.conf.example.
 nginx/conf.d/upstream.conf
 
-# Default mount point for repos when REPOS_HOST_DIR isn't customized.
-repos/
