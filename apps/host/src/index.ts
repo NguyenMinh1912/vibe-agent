@@ -1,12 +1,14 @@
 import { serve } from "@hono/node-server";
 import {
   BrowseFolderRequestSchema,
+  OpenEditorRequestSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesRequestSchema,
 } from "@vibe/host-protocol";
 import { Hono } from "hono";
 
 import { bearerAuth } from "./auth";
+import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
@@ -68,6 +70,13 @@ v1.get("/filesystem/browse", async (c) => {
 v1.post("/filesystem/search", async (c) => {
   const input = SearchProjectFilesRequestSchema.parse(await c.req.json());
   return c.json(await searchProjectFiles(input));
+});
+
+// ---- Editor ----------------------------------------------------------
+
+v1.post("/editor/open", async (c) => {
+  const input = OpenEditorRequestSchema.parse(await c.req.json());
+  return c.json(await openInVSCode(input));
 });
 
 app.route("/v1", v1);

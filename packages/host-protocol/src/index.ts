@@ -31,3 +31,9 @@ export {
   type SearchProjectFilesRequest,
   type SearchProjectFilesResponse,
 } from "./schemas/filesystem";
+export {
+  OpenEditorRequestSchema,
+  OpenEditorResponseSchema,
+  type OpenEditorRequest,
+  type OpenEditorResponse,
+} from "./schemas/editor";

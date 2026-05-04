@@ -4,8 +4,10 @@ import {
   BrowseFolderResponseSchema,
   HealthResponseSchema,
   ListRunningSessionsResponseSchema,
+  OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
+  type OpenEditorRequest,
   type SearchProjectFilesRequest,
 } from "@vibe/host-protocol";
 
@@ -88,6 +90,13 @@ export function createHttpHostClient(opts: {
       const qs = input.path ? `?path=${encodeURIComponent(input.path)}` : "";
       return get(`/v1/filesystem/browse${qs}`, (raw) =>
         BrowseFolderResponseSchema.parse(raw),
+      );
+    },
+
+    openInVSCode: (path, options = {}) => {
+      const body: OpenEditorRequest = { path, sshHost: options.sshHost };
+      return post("/v1/editor/open", body, (raw) =>
+        OpenEditorResponseSchema.parse(raw),
       );
     },
 
