@@ -14,10 +14,12 @@
     "@hono/node-server": "^2.0.1",
     "@vibe/host-protocol": "workspace:*",
     "hono": "^4.10.5",
+    "ws": "^8.18.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@types/node": "^20",
+    "@types/ws": "^8.5.13",
     "eslint": "^9",
     "tsx": "^4.21.0",
     "typescript": "^5"

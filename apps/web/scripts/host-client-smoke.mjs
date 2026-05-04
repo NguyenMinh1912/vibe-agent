@@ -11,7 +11,9 @@ import {
   ListRunningSessionsResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
+  ServerMessageSchema,
 } from "@vibe/host-protocol";
+import { WebSocket } from "ws";
 
 const baseUrl = process.env.HOST_SERVICE_URL ?? "http://127.0.0.1:4000";
 const token = process.env.HOST_SERVICE_TOKEN ?? "dev-host-token-change-me";
@@ -57,3 +59,36 @@ console.log(
   `${search.length} hits:`,
   search.map((f) => f.path),
 );
+
+// ---- WS streaming: subscribe to the demo "echo" kind ----------------
+const wsUrl = baseUrl.replace(/^http/, "ws") + "/v1/stream";
+await new Promise((resolve, reject) => {
+  const ws = new WebSocket(wsUrl, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  ws.on("error", reject);
+  ws.on("open", () => {
+    ws.send(
+      JSON.stringify({
+        type: "subscribe",
+        id: "1",
+        kind: "echo",
+        params: { text: "hi", count: 3, intervalMs: 100 },
+      }),
+    );
+  });
+  ws.on("message", (raw) => {
+    const msg = ServerMessageSchema.parse(JSON.parse(raw.toString("utf8")));
+    if (msg.type === "chunk") {
+      console.log("stream   ", "chunk:", msg.payload);
+    } else if (msg.type === "end") {
+      console.log("stream   ", `end (reason=${msg.reason ?? "n/a"})`);
+      ws.close();
+      resolve();
+    } else {
+      console.log("stream   ", "error:", msg);
+      ws.close();
+      reject(new Error(msg.message));
+    }
+  });
+});

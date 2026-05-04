@@ -63,3 +63,22 @@ export {
   type CreatePullRequestRequest,
   type CreatePullRequestResponse,
 } from "./schemas/pr";
+export {
+  ChunkMessageSchema,
+  ClientMessageSchema,
+  EndMessageSchema,
+  ServerMessageSchema,
+  STREAM_KINDS,
+  StreamErrorMessageSchema,
+  StreamKindSchema,
+  SubscribeMessageSchema,
+  UnsubscribeMessageSchema,
+  type ChunkMessage,
+  type ClientMessage,
+  type EndMessage,
+  type ServerMessage,
+  type StreamErrorMessage,
+  type StreamKind,
+  type SubscribeMessage,
+  type UnsubscribeMessage,
+} from "./schemas/stream";

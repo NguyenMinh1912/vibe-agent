@@ -1,3 +1,5 @@
+import type { Server } from "node:http";
+
 import { serve } from "@hono/node-server";
 import {
   BrowseFolderRequestSchema,
@@ -18,6 +20,9 @@ import { browseFolder } from "./filesystem/browse";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
+import { echoStream } from "./streaming/echo";
+import { registerStream } from "./streaming/registry";
+import { attachStreamingServer } from "./streaming/server";
 import {
   ensureIssueWorktree,
   removeIssueWorktree,
@@ -115,11 +120,20 @@ v1.post("/git/pr", async (c) => {
 
 app.route("/v1", v1);
 
+// ---- Streaming subscriptions -----------------------------------------
+
+registerStream("echo", echoStream);
+
 const port = Number(process.env.PORT ?? 4000);
 
-serve({ fetch: app.fetch, port }, (info) => {
+const server = serve({ fetch: app.fetch, port }, (info) => {
   console.log(
     `[host] listening on http://127.0.0.1:${info.port} ` +
       `(protocol ${PROTOCOL_VERSION})`,
   );
 });
+
+// We don't enable HTTP/2 in the serve() options, so the returned server
+// is always a node:http Server. Narrow it for the WS upgrade handler,
+// which is HTTP/1.1-only.
+attachStreamingServer({ server: server as Server, token });
