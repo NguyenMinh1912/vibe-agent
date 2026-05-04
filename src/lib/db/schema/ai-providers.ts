@@ -10,6 +10,7 @@ import {
 export const aiProviders = pgTable("ai_providers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  baseUrl: text("base_url"),
   claudeConfigDir: text("claude_config_dir"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

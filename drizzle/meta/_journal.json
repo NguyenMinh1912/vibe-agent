@@ -183,6 +183,13 @@
       "when": 1778342400000,
       "tag": "0025_panoramic_sunfire",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1746403200000,
+      "tag": "0026_add_provider_base_url",
+      "breakpoints": true
     }
   ]
 }
