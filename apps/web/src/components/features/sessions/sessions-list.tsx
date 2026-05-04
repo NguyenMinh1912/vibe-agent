@@ -16,6 +16,7 @@ type Props = {
   busy: boolean;
   error: string | null;
   selectedSessionId?: string | null;
+  expectingSession?: boolean;
   onStart: () => void | Promise<unknown>;
   onSelect: (id: string) => void;
 };
@@ -26,6 +27,7 @@ export function SessionsList({
   busy,
   error,
   selectedSessionId,
+  expectingSession,
   onStart,
   onSelect,
 }: Props) {
@@ -50,6 +52,10 @@ export function SessionsList({
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : sessions.length === 0 && expectingSession ? (
+        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
+          <SessionRowSkeleton />
+        </ul>
       ) : sessions.length === 0 ? (
         <div className="flex flex-col items-start gap-2 rounded-md border border-dashed border-border/60 p-4">
           <p className="text-sm text-muted-foreground">
@@ -89,6 +95,20 @@ export function SessionsList({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function SessionRowSkeleton() {
+  return (
+    <li className="flex animate-pulse items-center gap-3 px-3 py-2">
+      <div className="size-4 shrink-0 rounded bg-muted" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="h-3 w-28 rounded bg-muted" />
+        <div className="h-2.5 w-44 rounded bg-muted" />
+      </div>
+      <div className="h-5 w-16 rounded-full bg-muted" />
+      <div className="h-3 w-20 rounded bg-muted" />
+    </li>
   );
 }
 

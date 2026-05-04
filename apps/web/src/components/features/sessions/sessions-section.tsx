@@ -35,6 +35,7 @@ export function SessionsSection({
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
     null,
   );
+  const [expectingSession, setExpectingSession] = useState(false);
 
   const isControlled = onSelectSession !== undefined;
   const selectedSessionId = isControlled
@@ -57,6 +58,30 @@ export function SessionsSection({
     return () => window.removeEventListener("vibe:sessions-changed", handler);
   }, [issue.id, refetch]);
 
+  // Show skeleton while waiting for a session spawned by an @mention comment.
+  useEffect(() => {
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ issueId: string }>).detail;
+      if (detail?.issueId === issue.id) {
+        clearTimeout(clearTimer);
+        setExpectingSession(true);
+        // Auto-clear after 30s in case the session never arrives.
+        clearTimer = setTimeout(() => setExpectingSession(false), 30_000);
+      }
+    };
+    window.addEventListener("vibe:session-loading", handler);
+    return () => {
+      window.removeEventListener("vibe:session-loading", handler);
+      clearTimeout(clearTimer);
+    };
+  }, [issue.id]);
+
+  // Clear the skeleton once real sessions arrive.
+  useEffect(() => {
+    if (sessions.length > 0) setExpectingSession(false);
+  }, [sessions.length]);
+
   const selectedSession = selectedSessionId
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
     : null;
@@ -69,6 +94,7 @@ export function SessionsSection({
         busy={busy}
         error={error}
         selectedSessionId={selectedSessionId}
+        expectingSession={expectingSession}
         onStart={() => setPickerOpen(true)}
         onSelect={selectSession}
       />
