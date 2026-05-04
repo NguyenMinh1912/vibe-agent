@@ -248,7 +248,7 @@ export function InlineDescription({
           <RichTextEditor
             value={draft}
             autoFocus
-            placeholder="Add a description…  Press / for commands, @ for files"
+            placeholder="Add a description…  Press / for commands, # for files"
             projectId={projectId}
             onChange={(html) => setDraft(html)}
             onBlur={commit}

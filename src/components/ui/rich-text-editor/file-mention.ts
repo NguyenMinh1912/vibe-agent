@@ -24,10 +24,11 @@ type FileMentionOptions = {
 };
 
 /**
- * Inline atomic node rendered as `@<full-path>`. The full repo-relative
+ * Inline atomic node rendered as `#<full-path>`. The full repo-relative
  * path is stored in `data-file-path` so consumers (the agent reading the
  * issue HTML) can recover the exact file the user meant, not just a
- * display label.
+ * display label. Triggered by `#` rather than `@` so it doesn't collide
+ * with `@<handle>` user/agent mentions.
  */
 export const FileMention = Node.create<FileMentionOptions>({
   name: "fileMention",
@@ -75,13 +76,13 @@ export const FileMention = Node.create<FileMentionOptions>({
         this.options.HTMLAttributes,
         HTMLAttributes,
       ),
-      `@${display}`,
+      `#${display}`,
     ];
   },
 
   renderText({ node }) {
     const path = node.attrs.path as string | null;
-    return path ? `@${path}` : "@";
+    return path ? `#${path}` : "#";
   },
 
   addProseMirrorPlugins() {
@@ -91,11 +92,11 @@ export const FileMention = Node.create<FileMentionOptions>({
       Suggestion({
         editor: this.editor,
         pluginKey: FileMentionPluginKey,
-        char: "@",
+        char: "#",
         allowSpaces: false,
         startOfLine: false,
         command: ({ editor, range, props }) => {
-          // Replace the `@query` trigger range with an atomic mention
+          // Replace the `#query` trigger range with an atomic mention
           // node, plus a trailing space so the cursor escapes the atom
           // and the user can keep typing.
           editor

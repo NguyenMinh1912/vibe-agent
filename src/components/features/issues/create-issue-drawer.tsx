@@ -210,7 +210,7 @@ function CreateIssueForm({
           >
             <RichTextEditor
               value={description}
-              placeholder="Add more context… Press / for commands, @ for files"
+              placeholder="Add more context… Press / for commands, # for files"
               projectId={projectId ?? selectedProjectId}
               onChange={setDescription}
             />
