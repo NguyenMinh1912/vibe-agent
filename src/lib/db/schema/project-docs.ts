@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, timestamp, uuid, json, text } from "drizzle-orm/pg-core";
 
 import { projects } from "./projects";
 
@@ -10,7 +10,7 @@ export const projectDocs = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    content: text("content"),
+    content: json("content"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
