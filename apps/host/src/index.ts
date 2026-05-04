@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 
 import { serve } from "@hono/node-server";
 import {
+  AgentLaunchRequestSchema,
   BrowseFolderRequestSchema,
   CreatePullRequestRequestSchema,
   EnsureIssueWorktreeRequestSchema,
@@ -17,6 +18,7 @@ import {
 } from "@vibe/host-protocol";
 import { Hono } from "hono";
 
+import { launchAgent } from "./agent/launcher";
 import { bearerAuth } from "./auth";
 import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
@@ -157,6 +159,20 @@ v1.post("/tmux/send-keys", async (c) => {
     await tmuxSendKeysLiteral(input.name, input.data);
   }
   return c.json({});
+});
+
+// ---- Agent runtime ---------------------------------------------------
+
+// First slice of the agent-runtime port: the launcher only. It writes
+// the /tmp files (prompt, NDJSON sink, stderr sink, exit sentinel,
+// .mcp.json, launcher script) and spawns `claude` in a dedicated tmux
+// session. The runner (NDJSON tail, exit-poll, finalize) still lives on
+// the web side for now and reads the files directly — so this endpoint
+// is only useful when web and host share /tmp, i.e. they're on the same
+// machine. Subsequent commits move tail + cancel + cleanup to the host.
+v1.post("/agent/launch", async (c) => {
+  const input = AgentLaunchRequestSchema.parse(await c.req.json());
+  return c.json(await launchAgent(input));
 });
 
 app.route("/v1", v1);

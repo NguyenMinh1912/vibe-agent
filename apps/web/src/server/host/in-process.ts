@@ -10,6 +10,7 @@ import {
   getIssueDiff,
 } from "@/server/issues";
 import * as agent from "@/server/sessions/agent";
+import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import * as sessionService from "@/server/sessions/session.service";
 import {
   tmuxBootstrap,
@@ -50,6 +51,14 @@ export const inProcessHostClient: HostClient = {
   tmuxSendKeysLiteral,
   streamTmuxOutput: async (name, outputPath, signal) =>
     inProcessStreamTmuxOutput(name, outputPath, signal),
+
+  // ---- Agent runtime --------------------------------------------------
+  // Singleton — the launcher itself is stateless, but using one instance
+  // matches what `apps/web/src/server/sessions/agent/index.ts` does and
+  // keeps any future per-instance config in one place.
+  launchAgent: ((launcher) => (spec) => launcher.launch(spec))(
+    new ProcessLauncher(),
+  ),
 
   // ---- Lifecycle ------------------------------------------------------
   health: async () => ({

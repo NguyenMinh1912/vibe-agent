@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 
 import {
+  AgentLaunchResponseSchema,
   BrowseFolderResponseSchema,
   CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
@@ -209,6 +210,11 @@ export function createHttpHostClient(opts: {
       tmuxSendKeys({ name, data, raw: false }),
     streamTmuxOutput: async (name, outputPath, signal) =>
       terminalOutputSseStream(name, outputPath, signal),
+
+    launchAgent: (spec) =>
+      post("/v1/agent/launch", spec, (raw) =>
+        AgentLaunchResponseSchema.parse(raw),
+      ),
 
     browseFolder: (input) => {
       // Drop empty/undefined to keep the URL tidy.

@@ -4,7 +4,6 @@ import type { AgentEventDTO, SendAgentMessageInput } from "@/lib/validations/ses
 
 import { AgentEventBus } from "./event-bus";
 import { AgentEventStore } from "./event-store";
-import { ProcessLauncher } from "./process-launcher";
 import { reconcileRunningSessions as reconcileWithDeps } from "./reconciler";
 import { RunRegistry } from "./run-registry";
 import { AgentRunner } from "./runner";
@@ -14,12 +13,13 @@ export { resumeAgentInTerminal } from "./terminal-resume";
 
 // Composition root. Singletons are module-level (same lifetime as the
 // pre-refactor `Map`s in agent.ts) so the in-memory listener and run
-// state survives across requests.
+// state survives across requests. The process launcher itself moved
+// across the host boundary and is now reached via getHostClient() from
+// inside the runner — no instance to construct here.
 const bus = new AgentEventBus();
 const store = new AgentEventStore(bus);
 const registry = new RunRegistry();
-const launcher = new ProcessLauncher();
-const runner = new AgentRunner({ bus, store, registry, launcher });
+const runner = new AgentRunner({ bus, store, registry });
 
 export function subscribeAgent(
   sessionId: string,

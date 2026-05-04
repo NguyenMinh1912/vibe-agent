@@ -100,3 +100,13 @@ export {
   type TerminalOutputChunk,
   type TerminalOutputParams,
 } from "./schemas/terminal";
+export {
+  AgentLaunchRequestSchema,
+  AgentLaunchResponseSchema,
+  AgentModeSchema,
+  AgentModelSchema,
+  type AgentLaunchRequest,
+  type AgentLaunchResponse,
+  type AgentMode,
+  type AgentModel,
+} from "./schemas/agent";

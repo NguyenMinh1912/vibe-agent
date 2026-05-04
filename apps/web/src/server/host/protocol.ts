@@ -9,6 +9,8 @@
  */
 
 import type {
+  AgentLaunchRequest,
+  AgentLaunchResponse,
   HealthResponse,
   ListRunningSessionsResponse,
   TmuxBootstrapRequest,
@@ -55,6 +57,15 @@ export interface HostClient {
     outputPath: string,
     signal: AbortSignal,
   ): Promise<ReadableStream<Uint8Array>>;
+
+  /**
+   * Spawn `claude` headlessly inside a dedicated tmux session, writing
+   * NDJSON output to a `/tmp/vibe-agent-<sessionId>.ndjson` file. Returns
+   * the tmux name + every path the runner needs to tail / poll / clean
+   * up. The tail itself isn't on this method yet — see Phase 7
+   * follow-ups.
+   */
+  launchAgent(spec: AgentLaunchRequest): Promise<AgentLaunchResponse>;
 
   // ---- Lifecycle -------------------------------------------------------
   /**

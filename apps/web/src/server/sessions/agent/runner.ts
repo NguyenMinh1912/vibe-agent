@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 
+import type { AgentLaunchResponse } from "@vibe/host-protocol";
+
 import { ApiError } from "@/lib/api";
 import type {
   AgentMode,
@@ -14,6 +16,7 @@ import { env } from "@/config/env";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
+import { getHostClient } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
@@ -34,11 +37,7 @@ import {
   type RunStatus,
 } from "./finish-comment";
 import { killProcessGroup } from "./process-killer";
-import {
-  ProcessLauncher,
-  runPaths,
-  type LaunchResult,
-} from "./process-launcher";
+import { runPaths } from "./process-launcher";
 import { updateSessionAndPublish } from "./session-state";
 import { NdjsonStreamParser } from "./stream-parser";
 
@@ -46,7 +45,6 @@ export type AgentRunnerDeps = {
   bus: IAgentEventBus;
   store: IAgentEventStore;
   registry: IRunRegistry;
-  launcher: ProcessLauncher;
 };
 
 type AttachArgs = {
@@ -83,7 +81,7 @@ export class AgentRunner {
     sessionId: string,
     input: SendAgentMessageInput,
   ): Promise<void> {
-    const { registry, store, launcher } = this.deps;
+    const { registry, store } = this.deps;
 
     const row = await findSessionById(sessionId);
     if (!row) throw ApiError.notFound("Session not found");
@@ -131,9 +129,9 @@ export class AgentRunner {
         ? renderMcpConfig({ token: agent.mcpToken, baseUrl: env.APP_URL })
         : null;
 
-    let result: LaunchResult;
+    let result: AgentLaunchResponse;
     try {
-      result = await launcher.launch({
+      result = await getHostClient().launchAgent({
         sessionId,
         issueKey: issue.key,
         cwd: row.worktreePath,
