@@ -17,3 +17,18 @@ export type BrowseFolderDTO = {
   home: string;
   entries: FolderEntryDTO[];
 };
+
+export const SearchProjectFilesQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  limit: z.coerce.number().int().positive().max(50).default(20),
+});
+export type SearchProjectFilesQuery = z.infer<
+  typeof SearchProjectFilesQuerySchema
+>;
+
+export type ProjectFileEntryDTO = {
+  /** Path relative to the project's repo root, using forward slashes. */
+  path: string;
+  /** File basename (last segment of `path`). */
+  name: string;
+};

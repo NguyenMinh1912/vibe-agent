@@ -68,7 +68,10 @@ export {
   renameGlobalTerminalRequest,
   sendGlobalTerminalInputRequest,
 } from "./global-terminal";
-export { browseFolderRequest } from "./filesystem";
+export {
+  browseFolderRequest,
+  searchProjectFilesRequest,
+} from "./filesystem";
 export {
   createChatConversationRequest,
   deleteChatConversationRequest,
