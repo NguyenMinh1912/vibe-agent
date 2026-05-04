@@ -170,13 +170,19 @@ export function InlineTitle({ value, onSave, className }: InlineTitleProps) {
 type InlineDescriptionProps = {
   value: string | null;
   onSave: (next: string | null) => Promise<boolean> | void;
+  /** Enables the `@file` picker, scoped to this project's repo. */
+  projectId?: string | null;
 };
 
 // Read-only descriptions taller than this collapse behind a "Show more"
 // toggle so long content doesn't push sessions/comments off-screen.
 const DESCRIPTION_COLLAPSE_PX = 240;
 
-export function InlineDescription({ value, onSave }: InlineDescriptionProps) {
+export function InlineDescription({
+  value,
+  onSave,
+  projectId,
+}: InlineDescriptionProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(value);
   const [saving, setSaving] = useState(false);
@@ -242,7 +248,8 @@ export function InlineDescription({ value, onSave }: InlineDescriptionProps) {
           <RichTextEditor
             value={draft}
             autoFocus
-            placeholder="Add a description…  Press / for commands"
+            placeholder="Add a description…  Press / for commands, @ for files"
+            projectId={projectId}
             onChange={(html) => setDraft(html)}
             onBlur={commit}
             onKeyDown={handleKeyDown}

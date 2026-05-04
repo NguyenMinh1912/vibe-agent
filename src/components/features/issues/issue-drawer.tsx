@@ -235,6 +235,7 @@ function DrawerBody({
         </p>
         <InlineDescription
           value={issue.description}
+          projectId={issue.projectId}
           onSave={(description) => save({ description })}
         />
       </div>

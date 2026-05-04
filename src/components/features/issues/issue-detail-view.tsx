@@ -150,6 +150,7 @@ export function IssueDetailView({ issue: initial }: Props) {
         </h2>
         <InlineDescription
           value={issue.description}
+          projectId={issue.projectId}
           onSave={(description) => save({ description })}
         />
       </section>

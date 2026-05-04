@@ -393,12 +393,13 @@
   z-index: 60;
   pointer-events: auto;
 }
-.rte-slash-menu {
+.rte-slash-menu,
+.rte-mention-menu {
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 6px;
-  width: 18rem;
+  width: 22rem;
   max-height: 20rem;
   overflow-y: auto;
   background: var(--popover);
@@ -406,6 +407,27 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: 0 12px 32px -12px oklch(0 0 0 / 0.3);
+}
+.rte-slash-menu {
+  width: 18rem;
+}
+
+/* File mention chip */
+.rte-content .rte-file-mention {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 0.3em;
+  margin: 0 0.05em;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: default;
+  border: 1px solid color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
 /* Read-only display variant — slightly tighter spacing */
