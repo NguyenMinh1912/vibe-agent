@@ -290,9 +290,6 @@ export function AgentFormDialog({
             <Label htmlFor="agent-prompt">Prompt template</Label>
             <Textarea
               id="agent-prompt"
-              placeholder={
-                "You are a senior engineer.\n\n# Task: {{title}}\n\n{{description}}"
-              }
               value={promptTemplate}
               onChange={(e) => setPromptTemplate(e.target.value)}
               required
