@@ -1,7 +1,5 @@
 import "server-only";
 
-import { spawn } from "node:child_process";
-
 import { ApiError } from "@/lib/api";
 import type {
   CreateSessionInput,
@@ -10,6 +8,7 @@ import type {
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
 import { getAgentById } from "@/server/agents/agent.service";
+import { getHostClient } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
@@ -30,15 +29,7 @@ import {
   listSessionsByIssue as listRows,
   updateSession,
 } from "./session.repository";
-import {
-  logPath,
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-  tmuxName,
-  tmuxPipePane,
-  tmuxSendKeysLiteral,
-} from "./tmux";
+import { logPath, tmuxName } from "./tmux";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -96,8 +87,9 @@ export async function startSession(
   // All sessions for an issue share a single worktree + branch.
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
+  const host = getHostClient();
   let name = tmuxName(issue.key, created.id);
-  if (await tmuxHasSession(name)) {
+  if (await host.tmuxHasSession(name)) {
     name = `vibe-${issue.key}-${created.id}`;
   }
 
@@ -106,7 +98,7 @@ export async function startSession(
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await tmuxBootstrap({
+    await host.tmuxBootstrap({
       name,
       cwd: worktreePath,
       command: SHELL_COMMAND,
@@ -114,7 +106,7 @@ export async function startSession(
       outputPath: logPath(created.id),
     });
   } catch (err) {
-    await tmuxKillSession(name);
+    await host.tmuxKillSession(name);
     // Worktree is shared across sessions for this issue — leave it intact.
     await updateSession(created.id, { status: "stopped" });
     throw err;
@@ -212,14 +204,15 @@ export async function startOrRestartPreviewSession(
 
   // Always tear down any prior tmux process for this session before
   // re-bootstrapping, to avoid attaching a stale pane.
+  const host = getHostClient();
   if (sessionRow.tmuxSessionName) {
-    await tmuxKillSession(sessionRow.tmuxSessionName);
+    await host.tmuxKillSession(sessionRow.tmuxSessionName);
   }
   let name = tmuxName(issue.key, sessionRow.id);
-  if (await tmuxHasSession(name)) {
-    await tmuxKillSession(name);
+  if (await host.tmuxHasSession(name)) {
+    await host.tmuxKillSession(name);
   }
-  if (await tmuxHasSession(name)) {
+  if (await host.tmuxHasSession(name)) {
     name = `vibe-${issue.key}-${sessionRow.id}`;
   }
 
@@ -228,7 +221,7 @@ export async function startOrRestartPreviewSession(
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await tmuxBootstrap({
+    await host.tmuxBootstrap({
       name,
       cwd: worktreePath,
       command,
@@ -236,7 +229,7 @@ export async function startOrRestartPreviewSession(
       outputPath: logPath(sessionRow.id),
     });
   } catch (err) {
-    await tmuxKillSession(name);
+    await host.tmuxKillSession(name);
     // Worktree is shared across this issue's sessions — never remove it here.
     await updateSession(sessionRow.id, { status: "stopped" });
     throw err;
@@ -279,7 +272,7 @@ export async function stopPreviewSession(
   const row = await findPreviewSessionByIssue(issueId);
   if (!row) return null;
   if (row.tmuxSessionName) {
-    await tmuxKillSession(row.tmuxSessionName);
+    await getHostClient().tmuxKillSession(row.tmuxSessionName);
   }
   const updated = await updateSession(row.id, { status: "stopped" });
   const dto = toSessionDTO(updated ?? row);
@@ -299,7 +292,7 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   await cancelAgentRun(id);
 
   if (row.tmuxSessionName) {
-    await tmuxKillSession(row.tmuxSessionName);
+    await getHostClient().tmuxKillSession(row.tmuxSessionName);
   }
   // The worktree is shared across all sessions for this issue, so stopping a
   // single session must not remove it. Worktrees are torn down when the
@@ -330,7 +323,7 @@ export async function sendInput(id: string, data: string): Promise<void> {
   if (!row.tmuxSessionName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await tmuxSendKeysLiteral(row.tmuxSessionName, data);
+  await getHostClient().tmuxSendKeysLiteral(row.tmuxSessionName, data);
 }
 
 export async function streamSessionOutput(
@@ -342,74 +335,9 @@ export async function streamSessionOutput(
   if (!row.tmuxSessionName) {
     throw ApiError.unprocessable("Session is not running");
   }
-
-  const name = row.tmuxSessionName;
-  const file = logPath(id);
-  const encoder = new TextEncoder();
-
-  // Make sure pipe-pane is active. tmux pipe-pane with -o toggles, so calling
-  // it on an already-piping pane disables it; we instead detect "no pipe" by
-  // sending the command unconditionally on the first connect of a process
-  // restart. To stay safe, we only call it if the log file does not exist.
-  try {
-    const { stat } = await import("node:fs/promises");
-    await stat(file);
-  } catch {
-    await tmuxPipePane(name, file).catch(() => undefined);
-  }
-
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      let closed = false;
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        try {
-          controller.close();
-        } catch {
-          // already closed
-        }
-      };
-
-      const startTail = (): ReturnType<typeof spawn> => {
-        const proc = spawn("tail", ["-c", "+1", "-f", file], {
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        proc.stdout.on("data", (chunk: Buffer) => {
-          controller.enqueue(
-            encoder.encode(`data: ${chunk.toString("base64")}\n\n`),
-          );
-        });
-        proc.on("exit", () => close());
-        return proc;
-      };
-
-      let tail = startTail();
-
-      // Retry once after 200 ms if the file isn't there yet (tmux hasn't
-      // flushed any output).
-      const retryTimer = setTimeout(() => {
-        if (closed) return;
-        if (tail.exitCode !== null) {
-          tail = startTail();
-        }
-      }, 200);
-
-      const heartbeat = setInterval(() => {
-        if (closed) return;
-        controller.enqueue(encoder.encode(`: ping\n\n`));
-      }, 15_000);
-
-      signal.addEventListener("abort", () => {
-        clearInterval(heartbeat);
-        clearTimeout(retryTimer);
-        try {
-          tail.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-        close();
-      });
-    },
-  });
+  return getHostClient().streamTmuxOutput(
+    row.tmuxSessionName,
+    logPath(id),
+    signal,
+  );
 }

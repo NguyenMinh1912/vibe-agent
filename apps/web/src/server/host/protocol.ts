@@ -11,6 +11,7 @@
 import type {
   HealthResponse,
   ListRunningSessionsResponse,
+  TmuxBootstrapRequest,
 } from "@vibe/host-protocol";
 
 import type {
@@ -34,6 +35,27 @@ import type { AgentEventListener } from "@/server/sessions/agent/agent.types";
 import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
 
 export interface HostClient {
+  // ---- Tmux primitives -------------------------------------------------
+  // Exposed so high-level orchestration in modules like session.service
+  // and global-terminal can route tmux side-effects through whichever
+  // HostClient is configured (in-process vs HTTP) without caring which.
+  tmuxBootstrap(input: TmuxBootstrapRequest): Promise<void>;
+  tmuxHasSession(name: string): Promise<boolean>;
+  tmuxKillSession(name: string): Promise<void>;
+  tmuxSendKeysLiteral(name: string, data: string): Promise<void>;
+
+  /**
+   * SSE-formatted ReadableStream of a tmux pane's output (`data:
+   * <base64>\n\n` frames + 15s heartbeats). Same wire format the existing
+   * session/global-terminal SSE routes return — they can swap in this
+   * stream without changing their browser-facing protocol.
+   */
+  streamTmuxOutput(
+    name: string,
+    outputPath: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
   // ---- Lifecycle -------------------------------------------------------
   /**
    * Functional health check. With the in-process impl this is local; with

@@ -2,9 +2,9 @@ import "server-only";
 
 import { ApiError } from "@/lib/api";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
+import { getHostClient } from "@/server/host";
 
 import { findSessionById } from "../session.repository";
-import { tmuxSendKeysLiteral } from "../tmux";
 
 import { CLAUDE_BIN } from "./process-launcher";
 import { shellQuote } from "./shell-quote";
@@ -33,5 +33,5 @@ export async function resumeAgentInTerminal(sessionId: string): Promise<void> {
     ? `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} `
     : "";
   const cmd = `${prefix}${CLAUDE_BIN} --resume ${row.agentClaudeSessionId}\r`;
-  await tmuxSendKeysLiteral(row.tmuxSessionName, cmd);
+  await getHostClient().tmuxSendKeysLiteral(row.tmuxSessionName, cmd);
 }

@@ -197,6 +197,19 @@ export function createHttpHostClient(opts: {
         ListRunningSessionsResponseSchema.parse(raw),
       ),
 
+    // ---- Tmux primitives + streamTmuxOutput -------------------------
+    // Promoted from the private closures above. session.service and
+    // terminal-resume now route their tmux calls through HostClient, so
+    // the same source code works in both in-process and HTTP modes.
+    tmuxBootstrap: (input) => tmuxBootstrap(input),
+    tmuxHasSession: async (name) =>
+      (await tmuxHasSession({ name })).exists,
+    tmuxKillSession: (name) => tmuxKillSession({ name }),
+    tmuxSendKeysLiteral: (name, data) =>
+      tmuxSendKeys({ name, data, raw: false }),
+    streamTmuxOutput: async (name, outputPath, signal) =>
+      terminalOutputSseStream(name, outputPath, signal),
+
     browseFolder: (input) => {
       // Drop empty/undefined to keep the URL tidy.
       const qs = input.path ? `?path=${encodeURIComponent(input.path)}` : "";

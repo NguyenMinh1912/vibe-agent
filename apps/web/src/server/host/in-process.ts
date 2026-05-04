@@ -9,25 +9,14 @@ import {
   createPullRequest,
   getIssueDiff,
 } from "@/server/issues";
+import * as agent from "@/server/sessions/agent";
+import * as sessionService from "@/server/sessions/session.service";
 import {
-  cancelAgentRun,
-  getAgentHistory,
-  isAgentRunning,
-  resumeAgentInTerminal,
-  sendAgentMessage,
-  subscribeAgent,
-} from "@/server/sessions/agent";
-import {
-  findActivePreviewSession,
-  listAllSessions,
-  listSessionsByIssue,
-  sendInput,
-  startOrRestartPreviewSession,
-  startSession,
-  stopPreviewSession,
-  stopSession,
-  streamSessionOutput,
-} from "@/server/sessions/session.service";
+  tmuxBootstrap,
+  tmuxHasSession,
+  tmuxKillSession,
+  tmuxSendKeysLiteral,
+} from "@/server/sessions/tmux";
 import { ensureIssueWorktree } from "@/server/sessions/worktree";
 import {
   createGlobalTerminal,
@@ -38,15 +27,31 @@ import {
   streamGlobalTerminalOutput,
 } from "@/server/terminal";
 
+import { inProcessStreamTmuxOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
 /**
- * In-process implementation of {@link HostClient}. Delegates straight to the
- * existing server modules. Used until the host service is split out into its
- * own process and an HTTP-backed client takes over.
+ * In-process implementation of {@link HostClient}. Delegates straight to
+ * the existing server modules. Used as the default and as the fallback
+ * for any HostClient method the HTTP impl doesn't override.
+ *
+ * Methods sourced from `session.service` and the agent runtime are
+ * accessed through `import * as` namespaces and called inside arrow
+ * functions, not captured as values. Those modules import
+ * `getHostClient()` from this package; the arrow wrappers let ESM live
+ * bindings resolve at call time, so the inevitable circular import
+ * order during module init doesn't leave us with `undefined` methods.
  */
 export const inProcessHostClient: HostClient = {
-  // Lifecycle
+  // ---- Tmux primitives ------------------------------------------------
+  tmuxBootstrap,
+  tmuxHasSession,
+  tmuxKillSession,
+  tmuxSendKeysLiteral,
+  streamTmuxOutput: async (name, outputPath, signal) =>
+    inProcessStreamTmuxOutput(name, outputPath, signal),
+
+  // ---- Lifecycle ------------------------------------------------------
   health: async () => ({
     ok: true as const,
     version: PROTOCOL_VERSION,
@@ -54,33 +59,38 @@ export const inProcessHostClient: HostClient = {
   }),
   listRunningSessions: async () => [],
 
-  // Filesystem
+  // ---- Filesystem -----------------------------------------------------
   browseFolder,
   searchProjectFiles,
 
-  // Worktrees
+  // ---- Worktrees ------------------------------------------------------
   ensureIssueWorktree,
 
-  // Sessions
-  listAllSessions,
-  listSessionsByIssue,
-  startSession,
-  startOrRestartPreviewSession,
-  stopPreviewSession,
-  findActivePreviewSession,
-  stopSession,
-  sendInput,
-  streamSessionOutput,
+  // ---- Sessions (arrow-wrapped to dodge the circular init order) -----
+  listAllSessions: () => sessionService.listAllSessions(),
+  listSessionsByIssue: (issueId) => sessionService.listSessionsByIssue(issueId),
+  startSession: (input) => sessionService.startSession(input),
+  startOrRestartPreviewSession: (issueId) =>
+    sessionService.startOrRestartPreviewSession(issueId),
+  stopPreviewSession: (issueId) => sessionService.stopPreviewSession(issueId),
+  findActivePreviewSession: (issueId) =>
+    sessionService.findActivePreviewSession(issueId),
+  stopSession: (id) => sessionService.stopSession(id),
+  sendInput: (id, data) => sessionService.sendInput(id, data),
+  streamSessionOutput: (id, signal) =>
+    sessionService.streamSessionOutput(id, signal),
 
-  // Agent runtime
-  cancelAgentRun,
-  getAgentHistory,
-  isAgentRunning,
-  subscribeAgent,
-  sendAgentMessage,
-  resumeAgentInTerminal,
+  // ---- Agent runtime --------------------------------------------------
+  cancelAgentRun: (sessionId) => agent.cancelAgentRun(sessionId),
+  getAgentHistory: (sessionId) => agent.getAgentHistory(sessionId),
+  isAgentRunning: (sessionId) => agent.isAgentRunning(sessionId),
+  subscribeAgent: (sessionId, listener) =>
+    agent.subscribeAgent(sessionId, listener),
+  sendAgentMessage: (sessionId, input) =>
+    agent.sendAgentMessage(sessionId, input),
+  resumeAgentInTerminal: (sessionId) => agent.resumeAgentInTerminal(sessionId),
 
-  // Global terminals
+  // ---- Global terminals -----------------------------------------------
   createGlobalTerminal,
   listGlobalTerminals,
   renameGlobalTerminal,
@@ -88,11 +98,11 @@ export const inProcessHostClient: HostClient = {
   sendGlobalTerminalInput,
   streamGlobalTerminalOutput,
 
-  // Issues / git
+  // ---- Issues / git ---------------------------------------------------
   getIssueDiff,
   cleanupIssueResources,
   createPullRequest,
 
-  // Editor
+  // ---- Editor ---------------------------------------------------------
   openInVSCode,
 };
