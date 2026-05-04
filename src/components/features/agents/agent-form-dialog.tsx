@@ -37,6 +37,7 @@ import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
+import { AgentTemplateDialog } from "./agent-template-dialog";
 import {
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
@@ -132,6 +133,7 @@ export function AgentFormDialog({
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
     initLocalTemplates(agent?.templates ?? []),
   );
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
@@ -155,18 +157,6 @@ export function AgentFormDialog({
   function handleOpenChange(next: boolean) {
     if (submitting) return;
     onOpenChange(next);
-  }
-
-  function addTemplate() {
-    setLocalTemplates((prev) => [
-      ...prev,
-      {
-        key: `new-${Date.now()}`,
-        name: "",
-        promptTemplate: "",
-        deleted: false,
-      },
-    ]);
   }
 
   function updateLocalTemplate(
@@ -400,7 +390,7 @@ export function AgentFormDialog({
 
           <NamedTemplatesSection
             templates={localTemplates}
-            onAdd={addTemplate}
+            onAdd={() => setTemplateDialogOpen(true)}
             onUpdate={updateLocalTemplate}
             onRemove={removeLocalTemplate}
           />
@@ -447,6 +437,22 @@ export function AgentFormDialog({
             onChanged={() => router.refresh()}
           />
         ) : null}
+
+        <AgentTemplateDialog
+          open={templateDialogOpen}
+          onOpenChange={setTemplateDialogOpen}
+          onSave={(tpl) =>
+            setLocalTemplates((prev) => [
+              ...prev,
+              {
+                key: `new-${Date.now()}`,
+                name: tpl.name,
+                promptTemplate: tpl.promptTemplate,
+                deleted: false,
+              },
+            ])
+          }
+        />
       </DialogContent>
     </Dialog>
   );
