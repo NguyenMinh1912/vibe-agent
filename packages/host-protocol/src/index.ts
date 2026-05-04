@@ -17,3 +17,17 @@ export {
   type ListRunningSessionsResponse,
   type RunningSessionEntry,
 } from "./schemas/sessions";
+export {
+  BrowseFolderRequestSchema,
+  BrowseFolderResponseSchema,
+  FolderEntrySchema,
+  ProjectFileEntrySchema,
+  SearchProjectFilesRequestSchema,
+  SearchProjectFilesResponseSchema,
+  type BrowseFolderRequest,
+  type BrowseFolderResponse,
+  type FolderEntry,
+  type ProjectFileEntry,
+  type SearchProjectFilesRequest,
+  type SearchProjectFilesResponse,
+} from "./schemas/filesystem";

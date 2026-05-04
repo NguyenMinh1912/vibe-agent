@@ -1,8 +1,15 @@
 import { serve } from "@hono/node-server";
-import { PROTOCOL_VERSION } from "@vibe/host-protocol";
+import {
+  BrowseFolderRequestSchema,
+  PROTOCOL_VERSION,
+  SearchProjectFilesRequestSchema,
+} from "@vibe/host-protocol";
 import { Hono } from "hono";
 
 import { bearerAuth } from "./auth";
+import { browseFolder } from "./filesystem/browse";
+import { searchProjectFiles } from "./filesystem/search";
+import { toErrorBody } from "./lib/error";
 
 const SERVICE_NAME = "@vibe/host";
 
@@ -16,6 +23,13 @@ if (!token) {
 }
 
 const app = new Hono();
+
+// Translate thrown HostErrors into structured JSON the web's HTTP client
+// can rehydrate into ApiError. Catches everything else as a 500.
+app.onError((err, c) => {
+  const { body, status } = toErrorBody(err);
+  return c.json(body, status as 400 | 401 | 403 | 404 | 409 | 422 | 500);
+});
 
 // Public liveness probe. Outside the auth middleware so orchestrators
 // don't need the token.
@@ -37,6 +51,24 @@ v1.get("/health", (c) =>
 // Empty for now. Phase 5 wires this to the real run registry once the
 // agent runtime moves into this service.
 v1.get("/sessions/running", (c) => c.json([]));
+
+// ---- Filesystem (Phase 2 — first module ported) ----------------------
+
+// GET because browse is idempotent and trivially cacheable; query string
+// keeps the URL inspectable from curl/logs.
+v1.get("/filesystem/browse", async (c) => {
+  const input = BrowseFolderRequestSchema.parse({
+    path: c.req.query("path"),
+  });
+  return c.json(await browseFolder(input));
+});
+
+// POST because the body carries an absolute repoPath that's awkward to
+// shoehorn into a query string and shouldn't end up in access logs.
+v1.post("/filesystem/search", async (c) => {
+  const input = SearchProjectFilesRequestSchema.parse(await c.req.json());
+  return c.json(await searchProjectFiles(input));
+});
 
 app.route("/v1", v1);
 
