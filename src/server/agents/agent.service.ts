@@ -143,7 +143,7 @@ export async function createAgent(
     aiProviderId: input.aiProviderId,
     model: input.model,
     executionMode: input.executionMode,
-    promptTemplate: input.promptTemplate,
+    promptTemplate: input.promptTemplate ?? "",
   });
 
   // Optional one-shot MCP install. We do it after insert (rather than
