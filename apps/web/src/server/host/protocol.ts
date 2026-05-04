@@ -9,8 +9,11 @@
  */
 
 import type {
+  AgentCleanupRequest,
   AgentLaunchRequest,
   AgentLaunchResponse,
+  AgentOutputChunk,
+  AgentOutputParams,
   HealthResponse,
   ListRunningSessionsResponse,
   TmuxBootstrapRequest,
@@ -60,12 +63,28 @@ export interface HostClient {
 
   /**
    * Spawn `claude` headlessly inside a dedicated tmux session, writing
-   * NDJSON output to a `/tmp/vibe-agent-<sessionId>.ndjson` file. Returns
-   * the tmux name + every path the runner needs to tail / poll / clean
-   * up. The tail itself isn't on this method yet — see Phase 7
-   * follow-ups.
+   * NDJSON output to a `/tmp/vibe-agent-<sessionId>.ndjson` file.
+   * Returns the tmux name + every path the runner needs to tail / poll
+   * / clean up.
    */
   launchAgent(spec: AgentLaunchRequest): Promise<AgentLaunchResponse>;
+
+  /**
+   * Async iterator over the parsed NDJSON events from a running agent
+   * plus a single `exit` chunk on completion. Aborts the underlying
+   * tail + exit-poll when `signal` is aborted.
+   */
+  streamAgentOutput(
+    params: AgentOutputParams,
+    signal: AbortSignal,
+  ): AsyncIterable<AgentOutputChunk>;
+
+  /**
+   * Best-effort delete of the `/tmp/vibe-agent-<sessionId>.*` files an
+   * agent run produced. Called from `finalize()` after the runner has
+   * read stderr / extracted result text from the exit chunk.
+   */
+  cleanupAgent(input: AgentCleanupRequest): Promise<void>;
 
   // ---- Lifecycle -------------------------------------------------------
   /**

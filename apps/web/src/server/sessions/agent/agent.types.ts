@@ -1,13 +1,16 @@
-import type { ChildProcess } from "node:child_process";
-
 import type { AgentEventDTO } from "@/lib/validations/session-schema";
 
 export type AgentEventListener = (event: AgentEventDTO) => void;
 
 export type RunHandle = {
   tmuxName: string;
-  tail: ChildProcess;
-  exitPollTimer: ReturnType<typeof setInterval>;
+  /**
+   * Aborts the underlying `streamAgentOutput` iteration. Used as a
+   * defensive escape hatch (process shutdown). On cancel we just kill
+   * the tmux session and let the host's exit-poll emit the exit chunk
+   * naturally, so this doesn't need to be aborted in the normal path.
+   */
+  abort: AbortController;
   cancelled: boolean;
 };
 

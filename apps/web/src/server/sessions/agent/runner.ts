@@ -1,8 +1,6 @@
 import "server-only";
 
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 
 import type { AgentLaunchResponse } from "@vibe/host-protocol";
 
@@ -24,7 +22,6 @@ import {
 import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 
 import { findSessionById, updateSession } from "../session.repository";
-import { tmuxHasSession } from "../tmux";
 
 import type {
   IAgentEventBus,
@@ -32,6 +29,7 @@ import type {
   IRunRegistry,
   RunHandle,
 } from "./agent.types";
+import { extractRunMeta } from "./extract-meta";
 import {
   formatAgentFinishComment,
   type RunStatus,
@@ -176,11 +174,11 @@ export class AgentRunner {
     });
   }
 
-  // Spawns a `tail -f` reader against the agent's NDJSON output file and
-  // wires it into the same parser/store/bus pipeline the in-process child
-  // used to feed. Also starts the exit-sentinel poll that finalises the
-  // run when the launcher script writes its exit code (or when the tmux
-  // session disappears unexpectedly — e.g. after a cancel).
+  // Subscribes to `host.streamAgentOutput` for the agent's NDJSON +
+  // exit chunk and wires each event into the store/bus pipeline. The
+  // host (in-process or HTTP) owns the tail-f loop and the
+  // exit-sentinel / tmux-liveness poll; this runner only consumes the
+  // resulting chunks.
   attachToOutput(args: AttachArgs): void {
     const {
       sessionId,
@@ -197,144 +195,102 @@ export class AgentRunner {
     } = args;
     const { bus, store, registry } = this.deps;
 
-    // tail's `-c +N` is 1-indexed: +1 means "start at the first byte",
-    // +(offset+1) means "skip the first <offset> bytes that we already
-    // consumed and persisted in a prior run of this process".
-    const tail = spawn(
-      "tail",
-      ["-c", `+${ndjsonOffset + 1}`, "-f", ndjsonPath],
-      { stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const abort = new AbortController();
+    const handle: RunHandle = { tmuxName, abort, cancelled: false };
+    registry.register(sessionId, handle);
 
-    const parser = new NdjsonStreamParser(ndjsonOffset);
     let claudeSessionId: string | undefined;
     let resultText: string | undefined;
     let lastAssistantText: string | undefined;
 
-    tail.stdout?.setEncoding("utf8");
-    tail.stdout?.on("data", (chunk: string) => {
-      for (const event of parser.feed(chunk)) {
-        if (event.claudeSessionId && event.claudeSessionId !== claudeSessionId) {
-          claudeSessionId = event.claudeSessionId;
-          // Persist as soon as we know the id so reconnecting clients
-          // (and the resume-in-terminal button) can use it before the
-          // run completes.
-          void updateSession(sessionId, { agentClaudeSessionId: claudeSessionId });
-        }
-        if (event.assistantText) lastAssistantText = event.assistantText;
-        if (event.resultText) resultText = event.resultText;
-        // Pass the post-line byte offset so the store advances
-        // sessions.agent_ndjson_offset in the same transaction.
-        void store.append(sessionId, event.raw, event.endOffset);
-      }
-    });
-
-    tail.on("error", (err) => {
-      void store.append(sessionId, { type: "error", message: err.message });
-    });
-
-    let finalized = false;
-    let polling = false;
-
-    const finalizeWith = async (exitCode: number | null): Promise<void> => {
-      if (finalized) return;
-      finalized = true;
-      clearInterval(handle.exitPollTimer);
-      // Allow tail one tick to flush remaining buffered output before
-      // we kill it; otherwise the final assistant message can be lost.
-      await new Promise((r) => setTimeout(r, 200));
+    void (async () => {
       try {
-        tail.kill("SIGTERM");
-      } catch {
-        // already exited
-      }
-      registry.remove(sessionId);
-
-      const status: RunStatus = handle.cancelled
-        ? "cancelled"
-        : exitCode === 0
-          ? "succeeded"
-          : "failed";
-
-      // Broadcast the synthetic run_status terminal event first, so the
-      // Stop-button UI re-enables the input the instant the proc exits.
-      // The slow work below (issue-comment write) used to gate this, which
-      // left the UI stuck in "running" for seconds after a cancel.
-      bus.broadcast(sessionId, {
-        id: `run-end-${Date.now()}`,
-        seq: -1,
-        event: {
-          type: "run_status",
-          status,
-          exitCode,
-        },
-        createdAt: new Date().toISOString(),
-      });
-
-      let stderrBuf = "";
-      try {
-        stderrBuf = await readFile(errPath, "utf8");
-      } catch {
-        // err file may already be cleaned up or never created
-      }
-
-      void this.finalize({
-        sessionId,
-        issueId,
-        agentId,
-        status,
-        exitCode,
-        stderrBuf,
-        resultText,
-        lastAssistantText,
-        claudeSessionId,
-        cleanupPaths: [
-          ndjsonPath,
-          errPath,
-          exitPath,
-          scriptPath,
-          promptPath,
-          mcpConfigPath,
-        ],
-      });
-    };
-
-    const exitPollTimer = setInterval(() => {
-      if (polling) return;
-      polling = true;
-      void (async () => {
-        try {
-          if (existsSync(exitPath)) {
-            let code: number | null = null;
-            try {
-              const raw = readFileSync(exitPath, "utf8").trim();
-              const parsed = Number.parseInt(raw, 10);
-              code = Number.isFinite(parsed) ? parsed : null;
-            } catch {
-              code = null;
+        for await (const chunk of getHostClient().streamAgentOutput(
+          { tmuxName, ndjsonPath, errPath, exitPath, fromOffset: ndjsonOffset },
+          abort.signal,
+        )) {
+          if (chunk.kind === "event") {
+            const meta = extractRunMeta(chunk.raw);
+            if (
+              meta.claudeSessionId &&
+              meta.claudeSessionId !== claudeSessionId
+            ) {
+              claudeSessionId = meta.claudeSessionId;
+              // Persist as soon as we know the id so reconnecting clients
+              // (and the resume-in-terminal button) can use it before the
+              // run completes.
+              void updateSession(sessionId, {
+                agentClaudeSessionId: claudeSessionId,
+              });
             }
-            await finalizeWith(code);
-            return;
+            if (meta.assistantText) lastAssistantText = meta.assistantText;
+            if (meta.resultText) resultText = meta.resultText;
+            // Pass the post-line byte offset so the store advances
+            // sessions.agent_ndjson_offset in the same transaction.
+            void store.append(sessionId, chunk.raw, chunk.endOffset);
+            continue;
           }
-          // Fallback: tmux died without writing the exit sentinel —
-          // typical for cancel (kill-session SIGKILL) or a tmux crash.
-          const stillRunning = await tmuxHasSession(tmuxName);
-          if (!stillRunning) {
-            await finalizeWith(null);
-          }
-        } finally {
-          polling = false;
-        }
-      })();
-    }, 500);
 
-    const handle: RunHandle = {
-      tmuxName,
-      tail,
-      exitPollTimer,
-      cancelled: false,
-    };
-    registry.register(sessionId, handle);
+          // Exit chunk — finalise the run.
+          registry.remove(sessionId);
+
+          const status: RunStatus = handle.cancelled
+            ? "cancelled"
+            : chunk.exitCode === 0
+              ? "succeeded"
+              : "failed";
+
+          // Broadcast the synthetic run_status terminal event first, so
+          // the Stop-button UI re-enables the input the instant the proc
+          // exits. The slow work below (issue-comment write) used to
+          // gate this, which left the UI stuck in "running" for seconds
+          // after a cancel.
+          bus.broadcast(sessionId, {
+            id: `run-end-${Date.now()}`,
+            seq: -1,
+            event: {
+              type: "run_status",
+              status,
+              exitCode: chunk.exitCode,
+            },
+            createdAt: new Date().toISOString(),
+          });
+
+          await this.finalize({
+            sessionId,
+            issueId,
+            agentId,
+            status,
+            exitCode: chunk.exitCode,
+            stderrBuf: chunk.stderr,
+            resultText,
+            lastAssistantText,
+            claudeSessionId,
+            cleanupPaths: [
+              ndjsonPath,
+              errPath,
+              exitPath,
+              scriptPath,
+              promptPath,
+              mcpConfigPath,
+            ],
+          });
+          return;
+        }
+      } catch (err) {
+        // The stream errored / aborted before an exit chunk arrived
+        // (host disconnect, abort during shutdown, etc.). Persist the
+        // error event so the UI sees something, then drop the registry
+        // entry — the run may still be alive on the host; the next
+        // reconcile pass will pick it back up.
+        void store.append(sessionId, {
+          type: "error",
+          message:
+            err instanceof Error ? err.message : "agent stream failed",
+        });
+        registry.remove(sessionId);
+      }
+    })();
   }
 
   // Re-attach to a run that's still alive in tmux after a Next.js restart.
@@ -505,12 +461,13 @@ export class AgentRunner {
       }
     }
 
-    // Best-effort cleanup of the launcher's temp files. Any failure here
-    // is fine: /tmp gets reaped on reboot, and the reconciler is keyed on
-    // session.agentRunStatus, not the file presence.
-    for (const p of cleanupPaths) {
-      void unlink(p).catch(() => {});
-    }
+    // Best-effort cleanup of the launcher's temp files. Routed through
+    // HostClient because the files live on the host side once the
+    // launcher port is in place; the host endpoint tolerates missing
+    // paths.
+    void getHostClient()
+      .cleanupAgent({ paths: cleanupPaths })
+      .catch(() => {});
   }
 }
 

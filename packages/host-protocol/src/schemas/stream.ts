@@ -18,6 +18,12 @@ export const STREAM_KINDS = [
   "agent-events",
   /** SSE for `/api/v1/global-terminal/[id]/stream` — base64 terminal bytes. */
   "terminal-output",
+  /**
+   * Parsed NDJSON line events from a headless agent run, plus a single
+   * exit chunk on completion. Consumed by the web's AgentRunner; never
+   * exposed directly to the browser.
+   */
+  "agent-output",
 ] as const;
 export const StreamKindSchema = z.enum(STREAM_KINDS);
 export type StreamKind = z.infer<typeof StreamKindSchema>;

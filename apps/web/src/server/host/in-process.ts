@@ -28,6 +28,7 @@ import {
   streamGlobalTerminalOutput,
 } from "@/server/terminal";
 
+import { inProcessStreamAgentOutput } from "./in-process-agent-output";
 import { inProcessStreamTmuxOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
@@ -59,6 +60,18 @@ export const inProcessHostClient: HostClient = {
   launchAgent: ((launcher) => (spec) => launcher.launch(spec))(
     new ProcessLauncher(),
   ),
+  streamAgentOutput: (params, signal) =>
+    inProcessStreamAgentOutput(params, signal),
+  cleanupAgent: async ({ paths }) => {
+    const { unlink } = await import("node:fs/promises");
+    await Promise.all(
+      paths.map((p) =>
+        unlink(p).catch(() => {
+          // ignore — file may already be gone
+        }),
+      ),
+    );
+  },
 
   // ---- Lifecycle ------------------------------------------------------
   health: async () => ({

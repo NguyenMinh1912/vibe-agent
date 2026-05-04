@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import {
   AgentLaunchResponseSchema,
+  AgentOutputChunkSchema,
   BrowseFolderResponseSchema,
   CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
@@ -13,6 +14,7 @@ import {
   OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
+  type AgentOutputChunk,
   type CreatePullRequestRequest,
   type EnsureIssueWorktreeRequest,
   type GetDiffRequest,
@@ -215,6 +217,34 @@ export function createHttpHostClient(opts: {
       post("/v1/agent/launch", spec, (raw) =>
         AgentLaunchResponseSchema.parse(raw),
       ),
+
+    streamAgentOutput: (params, signal) =>
+      // Adapt the WS stream into an AsyncIterable<AgentOutputChunk>:
+      // each chunk on the WS arrives as ServerMessage{type: "chunk",
+      // payload: <encoded AgentOutputChunk>}, and end/error stop
+      // iteration.
+      (async function* () {
+        for await (const msg of subscribeHostStream(
+          "agent-output",
+          params,
+          signal,
+        )) {
+          if (msg.type === "chunk") {
+            const chunk: AgentOutputChunk = AgentOutputChunkSchema.parse(
+              msg.payload,
+            );
+            yield chunk;
+            // The host emits an `exit` chunk and then ends the
+            // subscription — we yield the chunk first, then exit on
+            // the subsequent `end` message.
+          } else {
+            return;
+          }
+        }
+      })(),
+
+    cleanupAgent: (input) =>
+      post("/v1/agent/cleanup", input, () => undefined),
 
     browseFolder: (input) => {
       // Drop empty/undefined to keep the URL tidy.

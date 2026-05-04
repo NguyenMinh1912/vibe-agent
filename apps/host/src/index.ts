@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 
 import { serve } from "@hono/node-server";
 import {
+  AgentCleanupRequestSchema,
   AgentLaunchRequestSchema,
   BrowseFolderRequestSchema,
   CreatePullRequestRequestSchema,
@@ -18,6 +19,7 @@ import {
 } from "@vibe/host-protocol";
 import { Hono } from "hono";
 
+import { cleanupAgentRun } from "./agent/cleanup";
 import { launchAgent } from "./agent/launcher";
 import { bearerAuth } from "./auth";
 import { getDiff } from "./diff";
@@ -26,6 +28,7 @@ import { browseFolder } from "./filesystem/browse";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
+import { agentOutputStream } from "./streaming/agent-output";
 import { echoStream } from "./streaming/echo";
 import { registerStream } from "./streaming/registry";
 import { attachStreamingServer } from "./streaming/server";
@@ -175,12 +178,19 @@ v1.post("/agent/launch", async (c) => {
   return c.json(await launchAgent(input));
 });
 
+v1.post("/agent/cleanup", async (c) => {
+  const input = AgentCleanupRequestSchema.parse(await c.req.json());
+  await cleanupAgentRun(input);
+  return c.json({});
+});
+
 app.route("/v1", v1);
 
 // ---- Streaming subscriptions -----------------------------------------
 
 registerStream("echo", echoStream);
 registerStream("terminal-output", terminalOutputStream);
+registerStream("agent-output", agentOutputStream);
 
 const port = Number(process.env.PORT ?? 4000);
 
