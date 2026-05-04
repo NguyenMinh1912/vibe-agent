@@ -77,6 +77,12 @@ export async function getProjectById(id: string): Promise<ProjectDTO> {
   return toProjectDTO(row);
 }
 
+export async function getProjectByKey(key: string): Promise<ProjectDTO> {
+  const row = await findProjectByKey(key);
+  if (!row) throw ApiError.notFound("Project not found");
+  return toProjectDTO(row);
+}
+
 export async function updateProject(
   id: string,
   patch: UpdateProjectInput,
