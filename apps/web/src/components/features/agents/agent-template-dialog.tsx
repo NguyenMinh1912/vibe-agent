@@ -85,7 +85,8 @@ export function AgentTemplateDialog({ open, onOpenChange, onSave }: Props) {
             />
             <p className="text-xs text-muted-foreground">
               Variables: <code>{"{{title}}"}</code>,{" "}
-              <code>{"{{description}}"}</code>.
+              <code>{"{{description}}"}</code>, <code>{"{{issue_id}}"}</code>,{" "}
+              <code>{"{{issue_key}}"}</code>, <code>{"{{user_message}}"}</code>.
             </p>
           </div>
           {error ? (

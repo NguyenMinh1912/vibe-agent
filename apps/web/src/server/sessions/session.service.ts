@@ -129,11 +129,13 @@ export async function startSession(
       const agent = await getAgentById(input.agentId);
       await updateSession(created.id, { agentId: agent.id });
       const template = input.promptTemplateOverride ?? agent.promptTemplate;
-      const prompt = buildAgentPrompt(
-        template,
-        issue.title,
-        issue.description,
-      );
+      const prompt = buildAgentPrompt(template, {
+        issue_id: issue.id,
+        issue_key: issue.key,
+        title: issue.title,
+        description: issue.description ?? "",
+        user_message: "",
+      });
       await sendAgentMessage(created.id, {
         prompt,
         model: agent.model,

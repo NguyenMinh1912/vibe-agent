@@ -4,41 +4,31 @@
 
 const PLACEHOLDER_RE = /\{\{\s*(\w+)\s*\}\}/g;
 
-export const PROMPT_VARIABLES = ["title", "description"] as const;
+export const PROMPT_VARIABLES = [
+  "title",
+  "description",
+  "issue_id",
+  "issue_key",
+  "user_message",
+] as const;
 export type PromptVariable = (typeof PROMPT_VARIABLES)[number];
 
-function applyVariables(
-  template: string,
-  vars: Record<string, string>,
-): string {
-  return template.replace(PLACEHOLDER_RE, (match, key: string) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match,
-  );
-}
-
-function templateHasIssueVariables(template: string): boolean {
-  PLACEHOLDER_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = PLACEHOLDER_RE.exec(template)) !== null) {
-    if ((PROMPT_VARIABLES as readonly string[]).includes(m[1]!)) return true;
-  }
-  return false;
+export interface PromptContext {
+  issue_id: string;
+  issue_key: string;
+  title: string;
+  description: string;
+  user_message: string;
 }
 
 export function buildAgentPrompt(
   template: string,
-  title: string,
-  description: string | null,
+  context: PromptContext,
 ): string {
-  const tmpl = template.trim();
-  const desc = description ?? "";
-
-  if (templateHasIssueVariables(tmpl)) {
-    return applyVariables(tmpl, { title, description: desc });
-  }
-
-  // Legacy fallback: no placeholders — append the issue body so existing
-  // agents still receive issue context without needing to be edited.
-  const body = `# ${title}\n\n${desc}`.trimEnd();
-  return tmpl ? `${tmpl}\n\n${body}` : body;
+  const vars: Record<string, string> = { ...context };
+  return template
+    .trim()
+    .replace(PLACEHOLDER_RE, (match, key: string) =>
+      Object.prototype.hasOwnProperty.call(vars, key) ? vars[key]! : match,
+    );
 }
