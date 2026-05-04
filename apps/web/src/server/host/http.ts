@@ -1,5 +1,7 @@
 import "server-only";
 
+import { and, eq } from "drizzle-orm";
+
 import {
   BrowseFolderResponseSchema,
   CreatePullRequestResponseSchema,
@@ -15,9 +17,16 @@ import {
   type GetDiffRequest,
   type OpenEditorRequest,
   type SearchProjectFilesRequest,
+  type TmuxBootstrapRequest,
+  type TmuxHasSessionRequest,
+  type TmuxKillSessionRequest,
+  type TmuxSendKeysRequest,
 } from "@vibe/host-protocol";
+import { z } from "zod";
 
 import { ApiError } from "@/lib/api";
+import { db } from "@/lib/db";
+import { globalTerminals } from "@/lib/db/schema";
 import { findIssueById } from "@/server/issues/issue.repository";
 import { finalizePullRequest } from "@/server/issues/pr";
 import { findProjectById } from "@/server/projects/project.repository";
@@ -25,9 +34,16 @@ import {
   issueBranchName,
   issueWorktreePath,
 } from "@/server/sessions/worktree";
+import {
+  GLOBAL_TERMINAL_SHELL_COMMAND,
+  globalTerminalLogPath,
+  globalTerminalTmuxName,
+  type GlobalTerminalDTO,
+} from "@/server/terminal/global-terminal";
 
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
+import { subscribeHostStream } from "./streaming";
 
 /**
  * HTTP-backed {@link HostClient}. Methods listed in this file go over the
@@ -97,6 +113,80 @@ export function createHttpHostClient(opts: {
     );
     return result.worktreePath;
   };
+
+  const tmuxBootstrap = (body: TmuxBootstrapRequest) =>
+    post("/v1/tmux/bootstrap", body, () => undefined);
+  const tmuxHasSession = (body: TmuxHasSessionRequest) =>
+    post("/v1/tmux/has-session", body, (raw) =>
+      z.object({ exists: z.boolean() }).parse(raw),
+    );
+  const tmuxKillSession = (body: TmuxKillSessionRequest) =>
+    post("/v1/tmux/kill-session", body, () => undefined);
+  const tmuxSendKeys = (body: TmuxSendKeysRequest) =>
+    post("/v1/tmux/send-keys", body, () => undefined);
+
+  /**
+   * Pick a tmux name for a freshly-created global terminal that doesn't
+   * collide with an orphaned session left over from a previous run.
+   * Mirrors the in-process impl's logic so a terminal created either way
+   * ends up with a similar name.
+   */
+  async function chooseGlobalTerminalTmuxName(id: string): Promise<string> {
+    const desired = globalTerminalTmuxName(id);
+    const { exists } = await tmuxHasSession({ name: desired });
+    return exists ? `vibe-gt-${id}` : desired;
+  }
+
+  /**
+   * SSE-formatted ReadableStream that subscribes to a host
+   * `terminal-output` stream and produces the same wire format the
+   * existing route handler expects: `data: <base64>\n\n` per chunk plus
+   * a 15s `: ping\n\n` heartbeat.
+   */
+  function terminalOutputSseStream(
+    name: string,
+    outputPath: string,
+    signal: AbortSignal,
+  ): ReadableStream<Uint8Array> {
+    const encoder = new TextEncoder();
+    return new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (frame: string): void => {
+          try {
+            controller.enqueue(encoder.encode(frame));
+          } catch {
+            // already closed
+          }
+        };
+        const heartbeat = setInterval(() => send(`: ping\n\n`), 15_000);
+        try {
+          for await (const msg of subscribeHostStream(
+            "terminal-output",
+            { name, outputPath },
+            signal,
+          )) {
+            if (msg.type === "chunk") {
+              // Payload is the base64 string from the host handler.
+              send(`data: ${String(msg.payload)}\n\n`);
+            } else {
+              // end / error → stop streaming. The browser EventSource
+              // will reconnect; the route handler can re-subscribe.
+              break;
+            }
+          }
+        } catch {
+          // Underlying WS dropped — let the browser reconnect.
+        } finally {
+          clearInterval(heartbeat);
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
+        }
+      },
+    });
+  }
 
   return {
     ...inProcessHostClient,
@@ -185,6 +275,128 @@ export function createHttpHostClient(opts: {
       // git/gh shell-out moved across the boundary.
       await finalizePullRequest(issueId, result.url);
       return result;
+    },
+
+    // ---- Global terminals (Phase 2) -----------------------------------
+    // listGlobalTerminals + renameGlobalTerminal stay on the in-process
+    // impl: they're pure DB ops with no host side. Only the four methods
+    // that touch tmux are reimplemented here.
+
+    createGlobalTerminal: async (userId, input = {}) => {
+      const cwd =
+        input.cwd?.trim() ||
+        (await import("node:os")).homedir();
+      const title = input.title?.trim() || "Terminal";
+
+      // Insert first to claim a UUID; tmux name is replaced once we know
+      // the row id and have checked for orphan collisions.
+      const [row] = await db
+        .insert(globalTerminals)
+        .values({
+          userId,
+          title,
+          cwd,
+          tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        })
+        .returning();
+
+      const tmuxName = await chooseGlobalTerminalTmuxName(row.id);
+      await db
+        .update(globalTerminals)
+        .set({ tmuxName, updatedAt: new Date() })
+        .where(eq(globalTerminals.id, row.id));
+
+      try {
+        await tmuxBootstrap({
+          name: tmuxName,
+          cwd,
+          command: GLOBAL_TERMINAL_SHELL_COMMAND,
+          initialPrompt: "",
+          outputPath: globalTerminalLogPath(row.id),
+        });
+      } catch (err) {
+        // Roll back the row if tmux failed to boot — otherwise the
+        // terminal is unreachable forever and shows up as a broken tab.
+        await db
+          .delete(globalTerminals)
+          .where(eq(globalTerminals.id, row.id))
+          .catch(() => undefined);
+        throw err;
+      }
+
+      const dto: GlobalTerminalDTO = { id: row.id, title, cwd };
+      return dto;
+    },
+
+    deleteGlobalTerminal: async (id, userId) => {
+      const row = await db.query.globalTerminals.findFirst({
+        where: and(
+          eq(globalTerminals.id, id),
+          eq(globalTerminals.userId, userId),
+        ),
+      });
+      if (!row) throw ApiError.notFound("Terminal not found");
+      await tmuxKillSession({ name: row.tmuxName });
+      await db
+        .delete(globalTerminals)
+        .where(
+          and(
+            eq(globalTerminals.id, id),
+            eq(globalTerminals.userId, userId),
+          ),
+        );
+    },
+
+    sendGlobalTerminalInput: async (id, userId, data) => {
+      const row = await db.query.globalTerminals.findFirst({
+        where: and(
+          eq(globalTerminals.id, id),
+          eq(globalTerminals.userId, userId),
+        ),
+      });
+      if (!row) throw ApiError.notFound("Terminal not found");
+
+      // Recover from a tmux server restart: if the named session is gone,
+      // recreate it before sending input. Mirrors the in-process
+      // ensureTmux() helper.
+      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      if (!exists) {
+        await tmuxBootstrap({
+          name: row.tmuxName,
+          cwd: row.cwd,
+          command: GLOBAL_TERMINAL_SHELL_COMMAND,
+          initialPrompt: "",
+          outputPath: globalTerminalLogPath(row.id),
+        });
+      }
+      await tmuxSendKeys({ name: row.tmuxName, data, raw: false });
+    },
+
+    streamGlobalTerminalOutput: async (id, userId, signal) => {
+      const row = await db.query.globalTerminals.findFirst({
+        where: and(
+          eq(globalTerminals.id, id),
+          eq(globalTerminals.userId, userId),
+        ),
+      });
+      if (!row) throw ApiError.notFound("Terminal not found");
+
+      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      if (!exists) {
+        await tmuxBootstrap({
+          name: row.tmuxName,
+          cwd: row.cwd,
+          command: GLOBAL_TERMINAL_SHELL_COMMAND,
+          initialPrompt: "",
+          outputPath: globalTerminalLogPath(row.id),
+        });
+      }
+
+      return terminalOutputSseStream(
+        row.tmuxName,
+        globalTerminalLogPath(row.id),
+        signal,
+      );
     },
   };
 }

@@ -22,7 +22,20 @@ import {
 // the server; the in-memory map below is just a hot cache that's lazily
 // rehydrated from the DB after a server restart.
 
-const SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
+// Conventions exported for the HTTP HostClient impl to reuse — both the
+// in-process and HTTP paths should pick the same name and log path so a
+// terminal created via one can be talked to via the other.
+export const GLOBAL_TERMINAL_SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
+
+export function globalTerminalTmuxName(id: string): string {
+  return `vibe-gt-${id.slice(0, 8)}`;
+}
+
+export function globalTerminalLogPath(id: string): string {
+  return `/tmp/vibe-gt-${id}.log`;
+}
+
+const SHELL_COMMAND = GLOBAL_TERMINAL_SHELL_COMMAND;
 
 type CachedTerminal = {
   id: string;
@@ -34,11 +47,11 @@ type CachedTerminal = {
 const terminals = new Map<string, CachedTerminal>();
 
 function tmuxNameFor(id: string): string {
-  return `vibe-gt-${id.slice(0, 8)}`;
+  return globalTerminalTmuxName(id);
 }
 
 function logPathFor(id: string): string {
-  return `/tmp/vibe-gt-${id}.log`;
+  return globalTerminalLogPath(id);
 }
 
 export type GlobalTerminalDTO = {

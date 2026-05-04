@@ -10,6 +10,10 @@ import {
   PROTOCOL_VERSION,
   RemoveIssueWorktreeRequestSchema,
   SearchProjectFilesRequestSchema,
+  TmuxBootstrapRequestSchema,
+  TmuxHasSessionRequestSchema,
+  TmuxKillSessionRequestSchema,
+  TmuxSendKeysRequestSchema,
 } from "@vibe/host-protocol";
 import { Hono } from "hono";
 
@@ -23,6 +27,14 @@ import { createPullRequest } from "./pr";
 import { echoStream } from "./streaming/echo";
 import { registerStream } from "./streaming/registry";
 import { attachStreamingServer } from "./streaming/server";
+import { terminalOutputStream } from "./streaming/terminal-output";
+import {
+  tmuxBootstrap,
+  tmuxHasSession,
+  tmuxKillSession,
+  tmuxSendKeyRaw,
+  tmuxSendKeysLiteral,
+} from "./tmux";
 import {
   ensureIssueWorktree,
   removeIssueWorktree,
@@ -118,11 +130,41 @@ v1.post("/git/pr", async (c) => {
   return c.json(await createPullRequest(input));
 });
 
+// ---- Tmux primitives -------------------------------------------------
+
+v1.post("/tmux/bootstrap", async (c) => {
+  const input = TmuxBootstrapRequestSchema.parse(await c.req.json());
+  await tmuxBootstrap(input);
+  return c.json({});
+});
+
+v1.post("/tmux/has-session", async (c) => {
+  const input = TmuxHasSessionRequestSchema.parse(await c.req.json());
+  return c.json({ exists: await tmuxHasSession(input.name) });
+});
+
+v1.post("/tmux/kill-session", async (c) => {
+  const input = TmuxKillSessionRequestSchema.parse(await c.req.json());
+  await tmuxKillSession(input.name);
+  return c.json({});
+});
+
+v1.post("/tmux/send-keys", async (c) => {
+  const input = TmuxSendKeysRequestSchema.parse(await c.req.json());
+  if (input.raw) {
+    await tmuxSendKeyRaw(input.name, input.data);
+  } else {
+    await tmuxSendKeysLiteral(input.name, input.data);
+  }
+  return c.json({});
+});
+
 app.route("/v1", v1);
 
 // ---- Streaming subscriptions -----------------------------------------
 
 registerStream("echo", echoStream);
+registerStream("terminal-output", terminalOutputStream);
 
 const port = Number(process.env.PORT ?? 4000);
 

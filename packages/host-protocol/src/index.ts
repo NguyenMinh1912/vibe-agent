@@ -82,3 +82,21 @@ export {
   type SubscribeMessage,
   type UnsubscribeMessage,
 } from "./schemas/stream";
+export {
+  TmuxBootstrapRequestSchema,
+  TmuxHasSessionRequestSchema,
+  TmuxHasSessionResponseSchema,
+  TmuxKillSessionRequestSchema,
+  TmuxSendKeysRequestSchema,
+  type TmuxBootstrapRequest,
+  type TmuxHasSessionRequest,
+  type TmuxHasSessionResponse,
+  type TmuxKillSessionRequest,
+  type TmuxSendKeysRequest,
+} from "./schemas/tmux";
+export {
+  TerminalOutputChunkSchema,
+  TerminalOutputParamsSchema,
+  type TerminalOutputChunk,
+  type TerminalOutputParams,
+} from "./schemas/terminal";
