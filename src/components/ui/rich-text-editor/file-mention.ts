@@ -1,5 +1,11 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { PluginKey } from "@tiptap/pm/state";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
+
+// Unique key so this Suggestion plugin doesn't collide with the slash
+// command's Suggestion plugin (ProseMirror rejects two plugins sharing
+// the same key with "Adding different instances of a keyed plugin").
+const FileMentionPluginKey = new PluginKey("fileMentionSuggestion");
 
 export type FileMentionItem = {
   /** Path relative to the project's repo root, with forward slashes. */
@@ -84,6 +90,7 @@ export const FileMention = Node.create<FileMentionOptions>({
     return [
       Suggestion({
         editor: this.editor,
+        pluginKey: FileMentionPluginKey,
         char: "@",
         allowSpaces: false,
         startOfLine: false,

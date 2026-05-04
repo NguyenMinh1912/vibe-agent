@@ -1,7 +1,14 @@
 import { Extension, type Range } from "@tiptap/core";
+import { PluginKey } from "@tiptap/pm/state";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
 import type { SlashItem } from "./slash-menu";
+
+// Distinct key so this Suggestion plugin coexists with other Suggestion
+// instances (e.g. the file-mention `@` picker) — ProseMirror rejects two
+// plugins sharing the same key with "Adding different instances of a
+// keyed plugin".
+const SlashCommandPluginKey = new PluginKey("slashCommandSuggestion");
 
 type SlashCommandOptions = {
   suggestion: Omit<SuggestionOptions<SlashItem>, "editor">;
@@ -35,6 +42,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
     return [
       Suggestion({
         editor: this.editor,
+        pluginKey: SlashCommandPluginKey,
         ...this.options.suggestion,
       }),
     ];
