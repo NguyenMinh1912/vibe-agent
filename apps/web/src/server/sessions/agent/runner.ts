@@ -1,7 +1,5 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-
 import type { AgentLaunchResponse } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
@@ -37,7 +35,6 @@ import {
 import { killProcessGroup } from "./process-killer";
 import { runPaths } from "./process-launcher";
 import { updateSessionAndPublish } from "./session-state";
-import { NdjsonStreamParser } from "./stream-parser";
 
 export type AgentRunnerDeps = {
   bus: IAgentEventBus;
@@ -291,100 +288,6 @@ export class AgentRunner {
         registry.remove(sessionId);
       }
     })();
-  }
-
-  // Re-attach to a run that's still alive in tmux after a Next.js restart.
-  // The run was already broadcast as "running" before the crash, so we
-  // skip the start-of-run plumbing and pick up the NDJSON tail mid-stream.
-  reattach(args: AttachArgs): void {
-    this.attachToOutput(args);
-  }
-
-  // Used by the reconciler when a run finished while the server was down:
-  // its exit sentinel exists but no in-memory finalisation ever ran.
-  async finalizeAfterCrash(args: {
-    sessionId: string;
-    issueId: string;
-    agentId: string | null;
-    exitCode: number | null;
-    ndjsonPath: string;
-    errPath: string;
-    exitPath: string;
-    scriptPath: string;
-    promptPath: string;
-    mcpConfigPath: string;
-    // Bytes of NDJSON that were already persisted to session_agent_events
-    // before the crash. Anything past this offset is replayed and stored
-    // here so events emitted while the server was down aren't lost.
-    ndjsonOffset: number;
-  }): Promise<void> {
-    const status: RunStatus =
-      args.exitCode === 0 ? "succeeded" : "failed";
-
-    let stderrBuf = "";
-    try {
-      stderrBuf = await readFile(args.errPath, "utf8");
-    } catch {
-      // ignore
-    }
-
-    // Replay (and persist) any events that landed in the file after the
-    // last offset committed pre-crash. We slice the raw byte buffer at
-    // the saved offset — slicing the decoded string would be wrong if
-    // the file contained multi-byte UTF-8 characters.
-    let resultText: string | undefined;
-    let lastAssistantText: string | undefined;
-    let claudeSessionId: string | undefined;
-    try {
-      const buf = await readFile(args.ndjsonPath);
-      if (buf.length > args.ndjsonOffset) {
-        const remaining = buf.subarray(args.ndjsonOffset).toString("utf8");
-        const parser = new NdjsonStreamParser(args.ndjsonOffset);
-        for (const event of parser.feed(remaining)) {
-          if (event.claudeSessionId) claudeSessionId = event.claudeSessionId;
-          if (event.assistantText) lastAssistantText = event.assistantText;
-          if (event.resultText) resultText = event.resultText;
-          await this.deps.store.append(
-            args.sessionId,
-            event.raw,
-            event.endOffset,
-          );
-        }
-      }
-    } catch {
-      // transcript may be missing if the script never wrote anything
-    }
-
-    this.deps.bus.broadcast(args.sessionId, {
-      id: `run-end-${Date.now()}`,
-      seq: -1,
-      event: {
-        type: "run_status",
-        status,
-        exitCode: args.exitCode,
-      },
-      createdAt: new Date().toISOString(),
-    });
-
-    await this.finalize({
-      sessionId: args.sessionId,
-      issueId: args.issueId,
-      agentId: args.agentId,
-      status,
-      exitCode: args.exitCode,
-      stderrBuf,
-      resultText,
-      lastAssistantText,
-      claudeSessionId,
-      cleanupPaths: [
-        args.ndjsonPath,
-        args.errPath,
-        args.exitPath,
-        args.scriptPath,
-        args.promptPath,
-        args.mcpConfigPath,
-      ],
-    });
   }
 
   private async finalize(args: {

@@ -55,5 +55,5 @@ export function sendAgentMessage(
 }
 
 export function reconcileRunningSessions(): Promise<void> {
-  return reconcileWithDeps({ runner, store });
+  return reconcileWithDeps({ runner });
 }
