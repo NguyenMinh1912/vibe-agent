@@ -109,6 +109,13 @@ export function CommentsSection({ issueId }: Props) {
         busy={busy}
         onSubmit={async (content) => {
           const created = await create({ content });
+          if (created && /(?:^|\s)@[A-Za-z0-9_.-]+/.test(content)) {
+            window.dispatchEvent(
+              new CustomEvent("vibe:session-loading", {
+                detail: { issueId },
+              }),
+            );
+          }
           return Boolean(created);
         }}
       />
