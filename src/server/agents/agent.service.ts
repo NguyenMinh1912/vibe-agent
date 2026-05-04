@@ -10,12 +10,23 @@ import type {
   AgentDTO,
   AgentExecutionMode,
   AgentMcpDTO,
+  AgentTemplateDTO,
   CreateAgentInput,
+  CreateAgentTemplateInput,
   ListAgentsQuery,
   UpdateAgentInput,
+  UpdateAgentTemplateInput,
 } from "@/lib/validations/agent-schema";
 import { findProviderById } from "@/server/ai-providers/ai-provider.repository";
 
+import {
+  deleteAgentTemplate,
+  findTemplateById,
+  findTemplateByAgentAndName,
+  insertAgentTemplate,
+  listTemplatesByAgent,
+  updateAgentTemplate,
+} from "./agent-template.repository";
 import {
   deleteAgent as deleteAgentRow,
   findAgentById,
@@ -47,8 +58,29 @@ async function buildMcpDTO(row: Agent): Promise<AgentMcpDTO> {
   };
 }
 
+function toAgentTemplateDTO(row: {
+  id: string;
+  agentId: string;
+  name: string;
+  promptTemplate: string;
+  createdAt: Date;
+  updatedAt: Date;
+}): AgentTemplateDTO {
+  return {
+    id: row.id,
+    agentId: row.agentId,
+    name: row.name,
+    promptTemplate: row.promptTemplate,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
 async function toAgentDTO(row: Agent): Promise<AgentDTO> {
-  const mcp = await buildMcpDTO(row);
+  const [mcp, templateRows] = await Promise.all([
+    buildMcpDTO(row),
+    listTemplatesByAgent(row.id),
+  ]);
   return {
     id: row.id,
     name: row.name,
@@ -56,6 +88,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
     promptTemplate: row.promptTemplate,
+    templates: templateRows.map(toAgentTemplateDTO),
     mcp,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -148,3 +181,72 @@ export async function deleteAgent(id: string): Promise<void> {
   const ok = await deleteAgentRow(id);
   if (!ok) throw ApiError.notFound("Agent not found");
 }
+
+export async function listAgentTemplates(
+  agentId: string,
+): Promise<AgentTemplateDTO[]> {
+  const agent = await findAgentById(agentId);
+  if (!agent) throw ApiError.notFound("Agent not found");
+  const rows = await listTemplatesByAgent(agentId);
+  return rows.map(toAgentTemplateDTO);
+}
+
+export async function createAgentTemplate(
+  agentId: string,
+  input: CreateAgentTemplateInput,
+): Promise<AgentTemplateDTO> {
+  const agent = await findAgentById(agentId);
+  if (!agent) throw ApiError.notFound("Agent not found");
+
+  const existing = await findTemplateByAgentAndName(agentId, input.name);
+  if (existing) {
+    throw ApiError.unprocessable(
+      `A template named "${input.name}" already exists for this agent`,
+    );
+  }
+
+  const row = await insertAgentTemplate({
+    agentId,
+    name: input.name.toLowerCase(),
+    promptTemplate: input.promptTemplate,
+  });
+  return toAgentTemplateDTO(row);
+}
+
+export async function updateAgentTemplateById(
+  agentId: string,
+  templateId: string,
+  input: UpdateAgentTemplateInput,
+): Promise<AgentTemplateDTO> {
+  const template = await findTemplateById(templateId);
+  if (!template || template.agentId !== agentId)
+    throw ApiError.notFound("Template not found");
+
+  if (input.name && input.name !== template.name) {
+    const clash = await findTemplateByAgentAndName(agentId, input.name);
+    if (clash) {
+      throw ApiError.unprocessable(
+        `A template named "${input.name}" already exists for this agent`,
+      );
+    }
+  }
+
+  const row = await updateAgentTemplate(templateId, {
+    ...(input.name ? { name: input.name.toLowerCase() } : {}),
+    ...(input.promptTemplate ? { promptTemplate: input.promptTemplate } : {}),
+  });
+  if (!row) throw ApiError.notFound("Template not found");
+  return toAgentTemplateDTO(row);
+}
+
+export async function deleteAgentTemplateById(
+  agentId: string,
+  templateId: string,
+): Promise<void> {
+  const template = await findTemplateById(templateId);
+  if (!template || template.agentId !== agentId)
+    throw ApiError.notFound("Template not found");
+  await deleteAgentTemplate(templateId);
+}
+
+export { findTemplateByAgentAndName };

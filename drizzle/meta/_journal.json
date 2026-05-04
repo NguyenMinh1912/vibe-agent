@@ -197,6 +197,13 @@
       "when": 1778428800001,
       "tag": "0027_vengeful_lily_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1778428800002,
+      "tag": "0028_fair_prima",
+      "breakpoints": true
     }
   ]
 }
