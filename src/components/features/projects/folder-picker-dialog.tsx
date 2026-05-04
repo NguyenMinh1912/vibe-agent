@@ -7,6 +7,7 @@ import {
   Home,
   Loader2,
   RefreshCw,
+  Search,
 } from "lucide-react";
 import {
   useCallback,
@@ -45,6 +46,7 @@ export function FolderPickerDialog({
 }: Props) {
   const [data, setData] = useState<BrowseFolderDTO | null>(null);
   const [pathInput, setPathInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
@@ -58,6 +60,7 @@ export function FolderPickerDialog({
       if (reqId !== requestIdRef.current) return;
       setData(result);
       setPathInput(result.path);
+      setSearchQuery("");
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
       setError(
@@ -88,6 +91,7 @@ export function FolderPickerDialog({
     queueMicrotask(() => {
       setData(null);
       setPathInput("");
+      setSearchQuery("");
       setError(null);
       setLoading(false);
     });
@@ -105,6 +109,14 @@ export function FolderPickerDialog({
     onSelect(data.path);
     onOpenChange(false);
   }
+
+  const filteredEntries = data
+    ? searchQuery.trim()
+      ? data.entries.filter((e) =>
+          e.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+        )
+      : data.entries
+    : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -161,6 +173,18 @@ export function FolderPickerDialog({
           </Button>
         </form>
 
+        <div className="relative flex items-center">
+          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search folders…"
+            className="pl-8 text-sm"
+            disabled={!data || loading}
+            autoComplete="off"
+          />
+        </div>
+
         <div className="h-72 overflow-y-auto rounded-md border border-border bg-background">
           {loading && !data ? (
             <div className="flex h-full items-center justify-center text-muted-foreground">
@@ -174,9 +198,13 @@ export function FolderPickerDialog({
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               No subdirectories
             </div>
+          ) : data && filteredEntries.length === 0 ? (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              No matching folders
+            </div>
           ) : data ? (
             <ul className="py-1">
-              {data.entries.map((entry) => (
+              {filteredEntries.map((entry) => (
                 <li key={entry.path}>
                   <button
                     type="button"
