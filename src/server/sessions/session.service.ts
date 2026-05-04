@@ -75,7 +75,7 @@ export async function getSessionById(id: string): Promise<SessionDTO> {
 }
 
 export async function startSession(
-  input: CreateSessionInput,
+  input: CreateSessionInput & { promptTemplateOverride?: string },
 ): Promise<SessionDTO> {
   const kind: SessionKind = input.kind ?? "agent";
   if (kind === "preview") {
@@ -136,8 +136,9 @@ export async function startSession(
     try {
       const agent = await getAgentById(input.agentId);
       await updateSession(created.id, { agentId: agent.id });
+      const template = input.promptTemplateOverride ?? agent.promptTemplate;
       const prompt = buildAgentPrompt(
-        agent.promptTemplate,
+        template,
         issue.title,
         issue.description,
       );

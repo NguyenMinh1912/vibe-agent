@@ -1,6 +1,6 @@
 "use client";
 
-import { Plug } from "lucide-react";
+import { Plug, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 
@@ -19,13 +19,18 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ApiClientError,
   createAgentRequest,
+  createAgentTemplateRequest,
+  deleteAgentTemplateRequest,
   updateAgentRequest,
+  updateAgentTemplateRequest,
 } from "@/lib/api-client";
 import {
   CreateAgentSchema,
+  CreateAgentTemplateSchema,
   UpdateAgentSchema,
   type AgentDTO,
   type AgentExecutionMode,
+  type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
@@ -78,6 +83,26 @@ function pickInitialModel(
   return provider.models[0]?.name ?? "";
 }
 
+type LocalTemplate = {
+  /** Stable React key (uuid for existing rows, temp-id for new ones). */
+  key: string;
+  /** Set when the row exists in the DB. */
+  id?: string;
+  name: string;
+  promptTemplate: string;
+  deleted: boolean;
+};
+
+function initLocalTemplates(templates: AgentTemplateDTO[]): LocalTemplate[] {
+  return templates.map((t) => ({
+    key: t.id,
+    id: t.id,
+    name: t.name,
+    promptTemplate: t.promptTemplate,
+    deleted: false,
+  }));
+}
+
 export function AgentFormDialog({
   open,
   onOpenChange,
@@ -104,6 +129,9 @@ export function AgentFormDialog({
   const [promptTemplate, setPromptTemplate] = useState(
     agent?.promptTemplate ?? "",
   );
+  const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
+    initLocalTemplates(agent?.templates ?? []),
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
@@ -129,6 +157,70 @@ export function AgentFormDialog({
     onOpenChange(next);
   }
 
+  function addTemplate() {
+    setLocalTemplates((prev) => [
+      ...prev,
+      {
+        key: `new-${Date.now()}`,
+        name: "",
+        promptTemplate: "",
+        deleted: false,
+      },
+    ]);
+  }
+
+  function updateLocalTemplate(
+    key: string,
+    field: "name" | "promptTemplate",
+    value: string,
+  ) {
+    setLocalTemplates((prev) =>
+      prev.map((t) => (t.key === key ? { ...t, [field]: value } : t)),
+    );
+  }
+
+  function removeLocalTemplate(key: string) {
+    setLocalTemplates((prev) =>
+      prev.map((t) => (t.key === key ? { ...t, deleted: true } : t)),
+    );
+  }
+
+  async function applyTemplateChanges(agentId: string): Promise<void> {
+    const originalById = new Map(
+      (agent?.templates ?? []).map((t) => [t.id, t]),
+    );
+
+    await Promise.all(
+      localTemplates.map(async (t) => {
+        if (t.deleted) {
+          if (t.id) await deleteAgentTemplateRequest(agentId, t.id);
+          return;
+        }
+        const validated = CreateAgentTemplateSchema.safeParse({
+          name: t.name,
+          promptTemplate: t.promptTemplate,
+        });
+        if (!validated.success) return; // skip invalid rows silently
+        if (!t.id) {
+          await createAgentTemplateRequest(agentId, validated.data);
+        } else {
+          const orig = originalById.get(t.id);
+          if (
+            orig &&
+            (orig.name !== t.name || orig.promptTemplate !== t.promptTemplate)
+          ) {
+            await updateAgentTemplateRequest(agentId, t.id, {
+              ...(orig.name !== t.name ? { name: t.name } : {}),
+              ...(orig.promptTemplate !== t.promptTemplate
+                ? { promptTemplate: t.promptTemplate }
+                : {}),
+            });
+          }
+        }
+      }),
+    );
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -146,17 +238,16 @@ export function AgentFormDialog({
         if (promptTemplate !== agent.promptTemplate)
           patch.promptTemplate = promptTemplate;
 
-        if (Object.keys(patch).length === 0) {
-          onOpenChange(false);
-          return;
+        if (Object.keys(patch).length > 0) {
+          const parsed = UpdateAgentSchema.safeParse(patch);
+          if (!parsed.success) {
+            setError(parsed.error.issues[0]?.message ?? "Invalid input");
+            setSubmitting(false);
+            return;
+          }
+          await updateAgentRequest(agent.id, parsed.data);
         }
-        const parsed = UpdateAgentSchema.safeParse(patch);
-        if (!parsed.success) {
-          setError(parsed.error.issues[0]?.message ?? "Invalid input");
-          setSubmitting(false);
-          return;
-        }
-        await updateAgentRequest(agent.id, parsed.data);
+        await applyTemplateChanges(agent.id);
       } else {
         const parsed = CreateAgentSchema.safeParse({
           name,
@@ -173,7 +264,8 @@ export function AgentFormDialog({
           setSubmitting(false);
           return;
         }
-        await createAgentRequest(parsed.data);
+        const created = await createAgentRequest(parsed.data);
+        await applyTemplateChanges(created.id);
       }
       onOpenChange(false);
       router.refresh();
@@ -306,6 +398,13 @@ export function AgentFormDialog({
             </p>
           </div>
 
+          <NamedTemplatesSection
+            templates={localTemplates}
+            onAdd={addTemplate}
+            onUpdate={updateLocalTemplate}
+            onRemove={removeLocalTemplate}
+          />
+
           <McpSection
             agent={agent}
             pendingMcpTools={pendingMcpTools}
@@ -350,6 +449,101 @@ export function AgentFormDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function NamedTemplatesSection({
+  templates,
+  onAdd,
+  onUpdate,
+  onRemove,
+}: {
+  templates: LocalTemplate[];
+  onAdd: () => void;
+  onUpdate: (key: string, field: "name" | "promptTemplate", value: string) => void;
+  onRemove: (key: string) => void;
+}) {
+  const visible = templates.filter((t) => !t.deleted);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <Label>Named templates</Label>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onAdd}
+          className="h-7 gap-1 text-xs"
+        >
+          <Plus className="size-3" />
+          Add template
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Use <code>@agent-name keyword</code> in comments to trigger a named
+        template instead of the default. E.g. <code>@bot build</code> triggers
+        the &ldquo;build&rdquo; template.
+      </p>
+      {visible.length === 0 ? (
+        <p className="text-xs text-muted-foreground italic">
+          No named templates — add one to enable keyword dispatch.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {visible.map((t) => (
+            <div
+              key={t.key}
+              className="rounded-md border border-border/60 bg-muted/20 p-3 space-y-2"
+            >
+              <div className="flex items-center gap-2">
+                <div className="flex-1 space-y-1">
+                  <Label htmlFor={`tmpl-name-${t.key}`} className="text-xs">
+                    Keyword
+                  </Label>
+                  <Input
+                    id={`tmpl-name-${t.key}`}
+                    placeholder="build"
+                    value={t.name}
+                    onChange={(e) => onUpdate(t.key, "name", e.target.value)}
+                    maxLength={50}
+                    className="h-7 text-xs font-mono"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="mt-5 size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => onRemove(t.key)}
+                  aria-label="Remove template"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+              <div className="space-y-1">
+                <Label
+                  htmlFor={`tmpl-body-${t.key}`}
+                  className="text-xs"
+                >
+                  Prompt
+                </Label>
+                <Textarea
+                  id={`tmpl-body-${t.key}`}
+                  placeholder={"Run the build and report any errors.\n\n{{title}}"}
+                  value={t.promptTemplate}
+                  onChange={(e) =>
+                    onUpdate(t.key, "promptTemplate", e.target.value)
+                  }
+                  maxLength={10_000}
+                  rows={3}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -1,8 +1,11 @@
 import "server-only";
 
 import { parseMentions } from "@/lib/comments/mentions";
+import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
 import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
+import { findTemplateByAgentAndName } from "@/server/agents/agent-template.repository";
+import { findIssueById } from "@/server/issues/issue.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
@@ -18,7 +21,7 @@ const NEEDS_MESSAGE_NOTICE = (name: string) =>
   `Please provide a message for @${name} after the mention.`;
 
 const NOT_FOUND_NOTICE = (handle: string) =>
-  `No agent named “${handle}” was found.`;
+  `No agent named "${handle}" was found.`;
 
 export type MentionTriggerOptions = {
   // Sessions already handled upstream (e.g. parent-reply forwarding) — we
@@ -66,6 +69,24 @@ export async function triggerCommentMentions(
   }
 }
 
+// Extract the first word of message and check if it matches a named template.
+// Returns the template row and remaining message if matched, or null.
+async function resolveTemplateKeyword(
+  agentId: string,
+  message: string,
+): Promise<{ template: { name: string; promptTemplate: string }; rest: string } | null> {
+  if (!message) return null;
+  const spaceIdx = message.indexOf(" ");
+  const keyword = spaceIdx === -1 ? message : message.slice(0, spaceIdx);
+  if (!/^[a-z0-9_-]+$/.test(keyword)) return null;
+
+  const template = await findTemplateByAgentAndName(agentId, keyword);
+  if (!template) return null;
+
+  const rest = spaceIdx === -1 ? "" : message.slice(spaceIdx + 1).trim();
+  return { template, rest };
+}
+
 async function dispatchToAgent(args: {
   issueId: string;
   parentCommentId: string;
@@ -75,23 +96,61 @@ async function dispatchToAgent(args: {
 }): Promise<void> {
   const { issueId, parentCommentId, content, agent, skipSessions } = args;
 
+  const { contentWithoutMentions } = parseMentions(content);
+
+  // Check if the message starts with a named template keyword.
+  const templateMatch = await resolveTemplateKeyword(
+    agent.id,
+    contentWithoutMentions,
+  );
+
   const existing = await findLatestAgentSessionByAgent(issueId, agent.id);
 
   if (!existing) {
-    // No session yet — start the standard build flow. startSession
-    // auto-fires the first message using the agent's prompt template +
-    // issue title/description.
-    const started = await startSession({
-      issueId,
-      kind: "agent",
-      agentId: agent.id,
-    });
-    await postAgentProcessingAck(
-      issueId,
-      parentCommentId,
-      agent.id,
-      started.id,
-    );
+    // No session yet — start a new one.
+    if (templateMatch) {
+      // Use the named template instead of the agent's default template.
+      const started = await startSession({
+        issueId,
+        kind: "agent",
+        agentId: agent.id,
+        promptTemplateOverride: templateMatch.template.promptTemplate,
+      });
+      await postAgentProcessingAck(
+        issueId,
+        parentCommentId,
+        agent.id,
+        started.id,
+      );
+    } else if (contentWithoutMentions) {
+      // Direct message with no session — start a session using the direct
+      // message as the initial prompt (bypasses default template).
+      const started = await startSession({
+        issueId,
+        kind: "agent",
+        agentId: agent.id,
+        promptTemplateOverride: contentWithoutMentions,
+      });
+      await postAgentProcessingAck(
+        issueId,
+        parentCommentId,
+        agent.id,
+        started.id,
+      );
+    } else {
+      // No message — start with the default template (existing behaviour).
+      const started = await startSession({
+        issueId,
+        kind: "agent",
+        agentId: agent.id,
+      });
+      await postAgentProcessingAck(
+        issueId,
+        parentCommentId,
+        agent.id,
+        started.id,
+      );
+    }
     return;
   }
 
@@ -105,9 +164,26 @@ async function dispatchToAgent(args: {
     return;
   }
 
-  // Existing session — forward the user message after stripping the
-  // mention tokens. If nothing is left, ask the user for a message.
-  const { contentWithoutMentions } = parseMentions(content);
+  if (templateMatch) {
+    // Named template matched — resolve variables using the issue context and
+    // send the rendered prompt to the existing session.
+    const issue = await findIssueById(issueId);
+    const prompt = buildAgentPrompt(
+      templateMatch.template.promptTemplate,
+      issue?.title ?? "",
+      issue?.description ?? null,
+    );
+    await sendAgentMessage(existing.id, { prompt });
+    await postAgentProcessingAck(
+      issueId,
+      parentCommentId,
+      agent.id,
+      existing.id,
+    );
+    return;
+  }
+
+  // No template match — existing session: forward the user message directly.
   if (!contentWithoutMentions) {
     await postNotice(
       issueId,

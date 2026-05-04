@@ -1,9 +1,14 @@
 export {
   createAgent,
+  createAgentTemplate,
   deleteAgent,
+  deleteAgentTemplateById,
+  findTemplateByAgentAndName,
   getAgentById,
   listAgents,
+  listAgentTemplates,
   updateAgent,
+  updateAgentTemplateById,
 } from "./agent.service";
 export {
   getRenderedAgentMcpConfig,

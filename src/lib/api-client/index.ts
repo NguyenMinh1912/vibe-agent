@@ -45,14 +45,18 @@ export {
 } from "./comments";
 export {
   createAgentRequest,
+  createAgentTemplateRequest,
   deleteAgentRequest,
+  deleteAgentTemplateRequest,
   getAgentRequest,
   installAgentMcpRequest,
   listAgentsRequest,
+  listAgentTemplatesRequest,
   listMcpToolsRequest,
   uninstallAgentMcpRequest,
   updateAgentMcpRequest,
   updateAgentRequest,
+  updateAgentTemplateRequest,
 } from "./agents";
 export {
   createAiProviderRequest,
