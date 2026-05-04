@@ -109,6 +109,10 @@ export async function ensureWorktree({
   } catch {
     // Path is gone — fall through to recreate.
   }
+  // Pull latest code so the new worktree starts from an up-to-date base.
+  await execFileP("git", ["-C", repoPath, "pull", "--ff-only"]).catch((err) => {
+    console.warn("[worktree] git pull failed, proceeding anyway:", extractStderr(err));
+  });
   // Drop any stale worktree registration before re-adding the path.
   await execFileP("git", ["-C", repoPath, "worktree", "prune"]).catch(
     () => undefined,
