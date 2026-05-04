@@ -1,0 +1,7 @@
+# This file is rewritten by deploy.sh on every blue/green switch.
+# The real upstream.conf is gitignored — this .example exists so a fresh
+# checkout has a starting template. deploy.sh creates upstream.conf
+# automatically before nginx is started for the first time.
+upstream app_active {
+  server app-blue:3000;
+}

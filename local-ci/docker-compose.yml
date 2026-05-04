@@ -1,0 +1,92 @@
+# Local blue/green CI deploy stack.
+#
+# Two app replicas (app-blue, app-green) sit behind an nginx reverse proxy.
+# Only one is "active" at a time — selected by nginx/conf.d/upstream.conf,
+# which is rewritten by deploy.sh during a switch.
+#
+# Entry point is local-ci/deploy.sh, NOT `docker compose up` directly:
+# the deploy script writes upstream.conf before nginx starts.
+
+x-app-common: &app-common
+  build:
+    context: ..
+    dockerfile: Dockerfile
+    args:
+      CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+  image: vibe-agent:local-ci
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-vibe}:${POSTGRES_PASSWORD:-vibe}@db:5432/${POSTGRES_DB:-vibe_agent}
+    NODE_ENV: production
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+    interval: 5s
+    timeout: 5s
+    retries: 24
+    start_period: 15s
+  volumes:
+    - ${REPOS_HOST_DIR:-./repos}:${REPOS_CONTAINER_DIR:-/workspace}
+    - claude_home:/home/node/.claude
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vibe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vibe}
+      POSTGRES_DB: ${POSTGRES_DB:-vibe_agent}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vibe} -d ${POSTGRES_DB:-vibe_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app-blue:
+    <<: *app-common
+    container_name: vibe-app-blue
+
+  app-green:
+    <<: *app-common
+    container_name: vibe-app-green
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+
+  # One-shot migration runner. Invoked by deploy.sh before switching traffic.
+  #   docker compose -f local-ci/docker-compose.yml --profile migrate run --rm migrate
+  migrate:
+    image: vibe-agent:local-ci
+    profiles: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-vibe}:${POSTGRES_PASSWORD:-vibe}@db:5432/${POSTGRES_DB:-vibe_agent}
+      NODE_ENV: production
+    entrypoint: ["/usr/bin/tini", "--"]
+    working_dir: /app/apps/web
+    command: ["node_modules/.bin/drizzle-kit", "migrate"]
+
+volumes:
+  postgres_data:
+  claude_home:

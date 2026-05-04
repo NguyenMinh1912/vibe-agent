@@ -1,0 +1,12 @@
+# Local secrets — never commit.
+.env
+
+# Active-color state, written by deploy.sh on each switch.
+state/
+
+# Live nginx upstream. deploy.sh rewrites it on every blue/green flip;
+# the committed template is upstream.conf.example.
+nginx/conf.d/upstream.conf
+
+# Default mount point for repos when REPOS_HOST_DIR isn't customized.
+repos/
