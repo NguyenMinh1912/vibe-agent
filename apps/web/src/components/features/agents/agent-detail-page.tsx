@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Bot,
   Check,
   Copy,
   Pencil,
@@ -39,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { AgentMcpDialog } from "./agent-mcp-dialog";
 import { AgentTemplateDialog } from "./agent-template-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
+import { AgentIconPicker, AgentIconDisplay } from "./agent-icon-picker";
 import {
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
@@ -87,8 +87,8 @@ export function AgentDetailPage({ agent, providers }: Props) {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
-            <Bot className="size-5 text-muted-foreground" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-xl">
+            <AgentIconDisplay icon={agent.icon} />
           </span>
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">
@@ -288,6 +288,7 @@ function AgentEditForm({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(agent.name);
+  const [icon, setIcon] = useState<string | null>(agent.icon ?? null);
   const [aiProviderId, setAiProviderId] = useState(agent.aiProviderId);
   const selectedProvider = useMemo(
     () => providers.find((p) => p.id === aiProviderId),
@@ -373,6 +374,7 @@ function AgentEditForm({
     try {
       const patch: UpdateAgentInput = {};
       if (name !== agent.name) patch.name = name;
+      if (icon !== (agent.icon ?? null)) patch.icon = icon;
       if (aiProviderId !== agent.aiProviderId) patch.aiProviderId = aiProviderId;
       if (model !== agent.model) patch.model = model;
       if (executionMode !== agent.executionMode)
@@ -409,14 +411,17 @@ function AgentEditForm({
     <form className="space-y-6" onSubmit={handleSubmit} noValidate>
       <div className="space-y-2">
         <Label htmlFor="agent-name">Name</Label>
-        <Input
-          id="agent-name"
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          maxLength={100}
-        />
+        <div className="flex items-center gap-2">
+          <AgentIconPicker value={icon} onChange={setIcon} disabled={submitting} />
+          <Input
+            id="agent-name"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={100}
+          />
+        </div>
       </div>
 
       <div className="space-y-2">

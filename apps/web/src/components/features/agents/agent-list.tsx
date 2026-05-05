@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -20,6 +20,7 @@ import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import { DeleteAgentDialog } from "./delete-agent-dialog";
+import { AgentIconDisplay } from "./agent-icon-picker";
 import { EXECUTION_MODE_LABEL } from "./agent-display";
 
 type Props = {
@@ -54,7 +55,7 @@ export function AgentList({ agents, providers }: Props) {
               />
               <CardHeader className="relative z-10 pointer-events-none">
                 <div className="flex items-start gap-2">
-                  <Bot className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <AgentIconDisplay icon={agent.icon} className="mt-0.5 size-4 shrink-0" />
                   <CardTitle className="truncate text-base">
                     {agent.name}
                   </CardTitle>

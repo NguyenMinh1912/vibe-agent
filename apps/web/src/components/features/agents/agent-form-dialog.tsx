@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
 import { AgentTemplateDialog } from "./agent-template-dialog";
+import { AgentIconPicker } from "./agent-icon-picker";
 import {
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
@@ -116,6 +117,7 @@ export function AgentFormDialog({
   const isEdit = Boolean(agent);
 
   const [name, setName] = useState(agent?.name ?? "");
+  const [icon, setIcon] = useState<string | null>(agent?.icon ?? null);
   const [aiProviderId, setAiProviderId] = useState(() =>
     pickInitialProviderId(agent, providers),
   );
@@ -249,6 +251,7 @@ export function AgentFormDialog({
       if (isEdit && agent) {
         const patch: UpdateAgentInput = {};
         if (name !== agent.name) patch.name = name;
+        if (icon !== (agent.icon ?? null)) patch.icon = icon;
         if (aiProviderId !== agent.aiProviderId)
           patch.aiProviderId = aiProviderId;
         if (model !== agent.model) patch.model = model;
@@ -270,6 +273,7 @@ export function AgentFormDialog({
       } else {
         const parsed = CreateAgentSchema.safeParse({
           name,
+          icon: icon ?? undefined,
           aiProviderId,
           model,
           executionMode,
@@ -337,15 +341,18 @@ export function AgentFormDialog({
           ) : null}
           <div className="space-y-2">
             <Label htmlFor="agent-name">Name</Label>
-            <Input
-              id="agent-name"
-              autoFocus
-              placeholder="Code reviewer"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={100}
-            />
+            <div className="flex items-center gap-2">
+              <AgentIconPicker value={icon} onChange={setIcon} disabled={submitting} />
+              <Input
+                id="agent-name"
+                autoFocus
+                placeholder="Code reviewer"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                maxLength={100}
+              />
+            </div>
           </div>
 
           <div className="space-y-2">

@@ -13,6 +13,7 @@ export const agentExecutionModeEnum = pgEnum("agent_execution_mode", [
 export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  icon: text("icon"),
   aiProviderId: uuid("ai_provider_id")
     .notNull()
     .references(() => aiProviders.id, { onDelete: "restrict" }),
