@@ -146,7 +146,7 @@ export function SessionTerminalPane({
             />
           </TabsContent>
         )}
-        <TabsContent value="terminal" forceMount className="overflow-hidden">
+        <TabsContent value="terminal" className="overflow-hidden">
           <div className="relative h-full min-h-0 overflow-hidden">
             <div className="absolute inset-0">
               <TerminalView sessionId={session.id} />
