@@ -44,6 +44,7 @@ export {
   updateCommentRequest,
 } from "./comments";
 export {
+  cloneAgentRequest,
   createAgentRequest,
   createAgentTemplateRequest,
   deleteAgentRequest,

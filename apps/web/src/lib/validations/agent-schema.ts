@@ -58,6 +58,11 @@ export type McpInstallInput = z.infer<typeof McpInstallSchema>;
 export const ListAgentsQuerySchema = PaginationSchema;
 export type ListAgentsQuery = z.infer<typeof ListAgentsQuerySchema>;
 
+export const CloneAgentSchema = z.object({
+  name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+});
+export type CloneAgentInput = z.infer<typeof CloneAgentSchema>;
+
 export const CreateAgentTemplateSchema = z.object({
   name: z
     .string()
