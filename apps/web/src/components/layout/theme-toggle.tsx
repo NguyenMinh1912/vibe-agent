@@ -1,6 +1,7 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, ChevronUp, Palette } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
@@ -8,42 +9,66 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { THEMES, getThemeDef } from "@/config/themes";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
+  const [showAll, setShowAll] = useState(false);
+
+  const current = getThemeDef(theme);
+  const TriggerIcon = current?.icon ?? Palette;
+
+  const visible = showAll ? THEMES : THEMES.filter((t) => t.primary);
+  const hasMore = THEMES.some((t) => !t.primary);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) setShowAll(false);
+      }}
+    >
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Toggle theme">
-          <Sun className="size-4 dark:hidden" />
-          <Moon className="hidden size-4 dark:block" />
+        <Button variant="ghost" size="icon-sm" aria-label="Choose theme">
+          <TriggerIcon className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-36">
-        <DropdownMenuItem
-          onSelect={() => setTheme("light")}
-          aria-checked={theme === "light"}
-        >
-          <Sun />
-          Light
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => setTheme("dark")}
-          aria-checked={theme === "dark"}
-        >
-          <Moon />
-          Dark
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => setTheme("system")}
-          aria-checked={theme === "system"}
-        >
-          <Monitor />
-          System
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-44">
+        {visible.map((t) => {
+          const ItemIcon = t.icon;
+          const active = theme === t.id;
+          return (
+            <DropdownMenuItem
+              key={t.id}
+              onSelect={() => setTheme(t.id)}
+              aria-checked={active}
+              className="justify-between"
+            >
+              <span className="flex items-center gap-2">
+                <ItemIcon />
+                {t.label}
+              </span>
+              {active && <Check className="!text-primary" />}
+            </DropdownMenuItem>
+          );
+        })}
+        {hasMore && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                setShowAll((prev) => !prev);
+              }}
+              className="text-muted-foreground"
+            >
+              {showAll ? <ChevronUp /> : <ChevronDown />}
+              {showAll ? "Show less" : "Show more"}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
