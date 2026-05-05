@@ -8,7 +8,11 @@ import {
   readWorktreeFile,
   writeWorktreeFile,
 } from "@/server/editor-files";
-import { browseFolder, searchProjectFiles } from "@/server/filesystem";
+import {
+  browseFolder,
+  createFolder,
+  searchProjectFiles,
+} from "@/server/filesystem";
 import {
   cleanupIssueResources,
   commitStaged,
@@ -94,6 +98,7 @@ export const inProcessHostClient: HostClient = {
 
   // ---- Filesystem -----------------------------------------------------
   browseFolder,
+  createFolder,
   searchProjectFiles,
 
   // ---- Worktrees ------------------------------------------------------

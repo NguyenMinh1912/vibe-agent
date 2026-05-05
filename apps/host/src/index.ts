@@ -5,6 +5,7 @@ import {
   AgentCleanupRequestSchema,
   AgentLaunchRequestSchema,
   BrowseFolderRequestSchema,
+  CreateFolderRequestSchema,
   CreatePullRequestRequestSchema,
   EnsureIssueWorktreeRequestSchema,
   GetDiffRequestSchema,
@@ -25,6 +26,7 @@ import { bearerAuth } from "./auth";
 import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
+import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
@@ -102,6 +104,11 @@ v1.get("/filesystem/browse", async (c) => {
 v1.post("/filesystem/search", async (c) => {
   const input = SearchProjectFilesRequestSchema.parse(await c.req.json());
   return c.json(await searchProjectFiles(input));
+});
+
+v1.post("/filesystem/create-folder", async (c) => {
+  const input = CreateFolderRequestSchema.parse(await c.req.json());
+  return c.json(await createFolder(input));
 });
 
 // ---- Editor ----------------------------------------------------------
