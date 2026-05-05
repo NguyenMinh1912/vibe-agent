@@ -8,6 +8,21 @@ export {
 } from "./issue.service";
 export { getIssueDiff } from "./diff";
 export type { DiffFile, DiffFileStatus, IssueDiff } from "./diff";
+export {
+  commitStaged,
+  discardChanges,
+  getScmFileDiff,
+  getScmStatus,
+  stageFiles,
+  unstageFiles,
+} from "./scm";
+export type {
+  CommitResult,
+  ScmChange,
+  ScmChangeStatus,
+  ScmFileDiff,
+  ScmStatus,
+} from "./scm";
 export { createPullRequest, finalizePullRequest } from "./pr";
 export type { CreatePullRequestResult } from "./pr";
 export {
