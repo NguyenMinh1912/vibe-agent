@@ -11,6 +11,7 @@ import type {
   AgentExecutionMode,
   AgentMcpDTO,
   AgentTemplateDTO,
+  CloneAgentInput,
   CreateAgentInput,
   CreateAgentTemplateInput,
   ListAgentsQuery,
@@ -182,6 +183,50 @@ export async function updateAgent(
 export async function deleteAgent(id: string): Promise<void> {
   const ok = await deleteAgentRow(id);
   if (!ok) throw ApiError.notFound("Agent not found");
+}
+
+// Duplicate an agent with a fresh name. Copies the core config (icon,
+// provider, model, mode, prompt) plus all named templates. If the source
+// has MCP installed, MCP is installed for the clone too — that mints a
+// brand-new bearer token, so the original token is unaffected.
+export async function cloneAgent(
+  sourceId: string,
+  input: CloneAgentInput,
+  ownerUserId: string,
+): Promise<AgentDTO> {
+  const source = await findAgentById(sourceId);
+  if (!source) throw ApiError.notFound("Agent not found");
+
+  const created = await insertAgent({
+    name: input.name,
+    icon: source.icon,
+    aiProviderId: source.aiProviderId,
+    model: source.model,
+    executionMode: source.executionMode,
+    promptTemplate: source.promptTemplate,
+  });
+
+  const sourceTemplates = await listTemplatesByAgent(sourceId);
+  for (const tpl of sourceTemplates) {
+    await insertAgentTemplate({
+      agentId: created.id,
+      name: tpl.name,
+      promptTemplate: tpl.promptTemplate,
+    });
+  }
+
+  if (source.mcpApiKeyId && source.mcpAllowedTools.length > 0) {
+    await installAgentMcp(
+      created.id,
+      ownerUserId,
+      created.name,
+      source.mcpAllowedTools,
+    );
+    const refreshed = await findAgentById(created.id);
+    if (refreshed) return toAgentDTO(refreshed);
+  }
+
+  return toAgentDTO(created);
 }
 
 export async function listAgentTemplates(

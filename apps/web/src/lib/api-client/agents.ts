@@ -1,6 +1,7 @@
 import type {
   AgentDTO,
   AgentTemplateDTO,
+  CloneAgentInput,
   CreateAgentInput,
   CreateAgentTemplateInput,
   ListAgentsQuery,
@@ -50,6 +51,16 @@ export function updateAgentRequest(
 
 export function deleteAgentRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/agents/${id}`, { method: "DELETE" });
+}
+
+export function cloneAgentRequest(
+  id: string,
+  input: CloneAgentInput,
+): Promise<AgentDTO> {
+  return apiFetch<AgentDTO>(`/api/v1/agents/${id}/clone`, {
+    method: "POST",
+    json: input,
+  });
 }
 
 export function listMcpToolsRequest(): Promise<McpToolInfo[]> {

@@ -3,6 +3,7 @@
 import {
   Check,
   Copy,
+  CopyPlus,
   Pencil,
   Plug,
   Plus,
@@ -37,6 +38,7 @@ import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
 import { AgentTemplateDialog } from "./agent-template-dialog";
+import { CloneAgentDialog } from "./clone-agent-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { AgentIconPicker, AgentIconDisplay } from "./agent-icon-picker";
 import {
@@ -82,6 +84,7 @@ export function AgentDetailPage({ agent, providers }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -118,6 +121,15 @@ export function AgentDetailPage({ agent, providers }: Props) {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setCloneOpen(true)}
+            >
+              <CopyPlus className="size-3.5" />
+              Clone
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               className="text-destructive hover:text-destructive"
               onClick={() => setDeleteOpen(true)}
             >
@@ -149,6 +161,15 @@ export function AgentDetailPage({ agent, providers }: Props) {
         agentName={agent.name}
         onDeleted={() => router.push("/agents")}
       />
+
+      {cloneOpen ? (
+        <CloneAgentDialog
+          open
+          onOpenChange={setCloneOpen}
+          agent={agent}
+          onCloned={(clone) => router.push(`/agents/${clone.id}`)}
+        />
+      ) : null}
     </div>
   );
 }
