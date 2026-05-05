@@ -1,8 +1,9 @@
 "use client";
 
-import { FolderKanban, Plus, Search } from "lucide-react";
+import { FolderKanban, Plus, Search, X } from "lucide-react";
 
 import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { DocsPageTree } from "./docs-page-tree";
@@ -13,11 +14,29 @@ type Props = {
   pages: DocPage[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  open: boolean;
+  onClose: () => void;
 };
 
-export function DocsSidebar({ project, pages, selectedId, onSelect }: Props) {
+export function DocsSidebar({
+  project,
+  pages,
+  selectedId,
+  onSelect,
+  open,
+  onClose,
+}: Props) {
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-border/60 bg-muted/10">
+    <aside
+      className={cn(
+        "flex w-64 shrink-0 flex-col border-r border-border/60",
+        // Mobile: fixed overlay with slide animation
+        "fixed bottom-0 left-0 top-12 z-50 bg-background transition-transform duration-200 ease-in-out",
+        open ? "translate-x-0" : "-translate-x-full",
+        // Desktop: static sidebar, always visible
+        "md:static md:top-auto md:bottom-auto md:z-auto md:translate-x-0 md:bg-muted/10 md:transition-none",
+      )}
+    >
       <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5">
         <div className="flex size-7 items-center justify-center rounded-md bg-accent/60 text-accent-foreground">
           <FolderKanban className="size-3.5" />
@@ -28,6 +47,14 @@ export function DocsSidebar({ project, pages, selectedId, onSelect }: Props) {
             Docs
           </div>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+          aria-label="Close navigation"
+        >
+          <X className="size-3.5" />
+        </button>
       </div>
 
       <div className="px-2 pt-2">
