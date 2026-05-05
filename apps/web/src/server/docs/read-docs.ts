@@ -3,13 +3,9 @@ import "server-only";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-export type DocPageDTO = {
-  id: string;
-  title: string;
-  emoji: string;
-  content: string;
-  children: DocPageDTO[];
-};
+import type { DocPageDTO } from "@/lib/validations/docs-schema";
+
+export type { DocPageDTO } from "@/lib/validations/docs-schema";
 
 const DOCS_FOLDER = "docs";
 const INDEX_NAMES = ["index.md", "README.md", "readme.md"];
@@ -77,6 +73,7 @@ async function readFileAsPage(
     title: extractTitle(content) ?? humanize(baseName),
     emoji: "",
     content,
+    mdPath: `${DOCS_FOLDER}/${id}.md`,
     children: [],
   };
 }
@@ -93,9 +90,11 @@ async function readDirAsPage(
 
   let title = humanize(dirName);
   let content = "";
+  let mdPath: string | null = null;
   if (indexEntry) {
     content = await readFile(join(absDir, indexEntry.name), "utf8");
     title = extractTitle(content) ?? title;
+    mdPath = `${DOCS_FOLDER}/${id}/${indexEntry.name}`;
   }
 
   const children = await readDir(absDir, id);
@@ -105,6 +104,7 @@ async function readDirAsPage(
     title,
     emoji: "",
     content,
+    mdPath,
     children,
   };
 }
