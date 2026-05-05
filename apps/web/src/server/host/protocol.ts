@@ -41,6 +41,11 @@ import type { OpenEditorResult } from "@/server/editor";
 import type { IssueDiff } from "@/server/issues/diff";
 import type { CreatePullRequestResult } from "@/server/issues/pr";
 import type {
+  CommitResult,
+  ScmFileDiff,
+  ScmStatus,
+} from "@/server/issues/scm";
+import type {
   AgentEventListener,
   AgentHistoryPage,
 } from "@/server/sessions/agent/agent.types";
@@ -202,6 +207,18 @@ export interface HostClient {
     issueId: string,
     input: CreatePrInput,
   ): Promise<CreatePullRequestResult>;
+
+  // ---- SCM (in-editor source control) ---------------------------------
+  getScmStatus(issueId: string): Promise<ScmStatus>;
+  scmStageFiles(issueId: string, paths: string[]): Promise<void>;
+  scmUnstageFiles(issueId: string, paths: string[]): Promise<void>;
+  scmDiscardChanges(issueId: string, paths: string[]): Promise<void>;
+  scmCommit(issueId: string, message: string): Promise<CommitResult>;
+  getScmFileDiff(
+    issueId: string,
+    path: string,
+    source: "staged" | "unstaged",
+  ): Promise<ScmFileDiff>;
 
   // ---- Editor ----------------------------------------------------------
   openInVSCode(

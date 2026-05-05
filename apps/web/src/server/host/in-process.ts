@@ -11,8 +11,14 @@ import {
 import { browseFolder, searchProjectFiles } from "@/server/filesystem";
 import {
   cleanupIssueResources,
+  commitStaged,
   createPullRequest,
+  discardChanges,
   getIssueDiff,
+  getScmFileDiff,
+  getScmStatus,
+  stageFiles,
+  unstageFiles,
 } from "@/server/issues";
 import * as agent from "@/server/sessions/agent";
 import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
@@ -136,6 +142,15 @@ export const inProcessHostClient: HostClient = {
   getIssueDiff,
   cleanupIssueResources,
   createPullRequest,
+
+  // ---- SCM ------------------------------------------------------------
+  getScmStatus,
+  scmStageFiles: (issueId, paths) => stageFiles(issueId, paths),
+  scmUnstageFiles: (issueId, paths) => unstageFiles(issueId, paths),
+  scmDiscardChanges: (issueId, paths) => discardChanges(issueId, paths),
+  scmCommit: (issueId, message) => commitStaged(issueId, message),
+  getScmFileDiff: (issueId, path, source) =>
+    getScmFileDiff(issueId, path, source),
 
   // ---- Editor ---------------------------------------------------------
   openInVSCode,

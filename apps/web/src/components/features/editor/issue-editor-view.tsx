@@ -9,6 +9,11 @@ import {
   EditorActivityBar,
 } from "@/components/features/editor/editor-activity-bar";
 import { MonacoFileEditor } from "@/components/features/editor/monaco-file-editor";
+import { ScmDiffViewer } from "@/components/features/editor/scm-diff-viewer";
+import {
+  ScmPanel,
+  type ScmFileSelection,
+} from "@/components/features/editor/scm-panel";
 import { WorktreeFileTree } from "@/components/features/editor/worktree-file-tree";
 import {
   ResizableHandle,
@@ -96,6 +101,12 @@ export function IssueEditorView({ issueId, branch }: Props) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // When the SCM view is active and the user clicks a changed file, we
+  // show its diff in the main pane instead of the editor. Cleared when
+  // the user opens a file from the explorer or closes the diff tab.
+  const [scmSelection, setScmSelection] = useState<ScmFileSelection | null>(
+    null,
+  );
 
   const dirty = !!loaded && !loaded.isBinary && draft !== loaded.original;
 
@@ -111,6 +122,7 @@ export function IssueEditorView({ issueId, branch }: Props) {
       ) {
         return;
       }
+      setScmSelection(null);
       setSelected(entry);
       setLoading(true);
       setError(null);
@@ -130,6 +142,14 @@ export function IssueEditorView({ issueId, branch }: Props) {
     },
     [dirty, issueId, loaded],
   );
+
+  const handleSelectScmFile = useCallback((sel: ScmFileSelection) => {
+    setScmSelection(sel);
+  }, []);
+
+  const handleCloseScmDiff = useCallback(() => {
+    setScmSelection(null);
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!loaded || loaded.isBinary || saving) return;
@@ -200,15 +220,22 @@ export function IssueEditorView({ issueId, branch }: Props) {
               <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
                 {sidebarTitle}
               </div>
-              <div className="flex-1 overflow-y-auto py-1">
+              <div className="min-h-0 flex-1 overflow-hidden">
                 {activeView === "explorer" ? (
-                  <WorktreeFileTree
-                    issueId={issueId}
-                    selectedPath={selected?.path ?? null}
-                    onSelect={handleSelect}
-                  />
+                  <div className="h-full overflow-y-auto py-1">
+                    <WorktreeFileTree
+                      issueId={issueId}
+                      selectedPath={selected?.path ?? null}
+                      onSelect={handleSelect}
+                    />
+                  </div>
                 ) : (
-                  <SourceControlPlaceholder branch={branch} />
+                  <ScmPanel
+                    issueId={issueId}
+                    branch={branch}
+                    selection={scmSelection}
+                    onSelectFile={handleSelectScmFile}
+                  />
                 )}
               </div>
             </div>
@@ -216,15 +243,28 @@ export function IssueEditorView({ issueId, branch }: Props) {
           <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
           <ResizablePanel defaultSize={80} minSize={40}>
             <div className="flex h-full flex-col bg-[#1e1e1e]">
-              <EditorTabBar
-                path={loaded?.path ?? null}
-                dirty={dirty}
-                saving={saving}
-                onSave={handleSave}
-                onClose={handleCloseTab}
-              />
+              {scmSelection ? (
+                <ScmDiffTabBar
+                  selection={scmSelection}
+                  onClose={handleCloseScmDiff}
+                />
+              ) : (
+                <EditorTabBar
+                  path={loaded?.path ?? null}
+                  dirty={dirty}
+                  saving={saving}
+                  onSave={handleSave}
+                  onClose={handleCloseTab}
+                />
+              )}
               <div className="min-h-0 flex-1 bg-[#1e1e1e]">
-                {loading ? (
+                {scmSelection ? (
+                  <ScmDiffViewer
+                    key={`${scmSelection.source}:${scmSelection.path}`}
+                    issueId={issueId}
+                    selection={scmSelection}
+                  />
+                ) : loading ? (
                   <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
                     <Loader2 className="size-3 animate-spin" />
                     Loading file…
@@ -334,17 +374,29 @@ function EmptyState() {
   );
 }
 
-function SourceControlPlaceholder({ branch }: { branch?: string }) {
+function ScmDiffTabBar({
+  selection,
+  onClose,
+}: {
+  selection: ScmFileSelection;
+  onClose: () => void;
+}) {
+  const name = basename(selection.path);
   return (
-    <div className="flex flex-col gap-3 px-3 py-3 text-[12px] text-[#cccccc]">
-      {branch ? (
-        <div className="flex items-center gap-1.5 text-[#969696]">
-          <GitBranch className="size-3.5" />
-          <span className="truncate font-mono text-[11px]">{branch}</span>
-        </div>
-      ) : null}
-      <div className="text-[11px] text-[#6c6c6c]">
-        Source control view coming soon.
+    <div className="flex h-9 shrink-0 items-stretch border-b border-[#2d2d30] bg-[#252526]">
+      <div className="group flex items-center gap-2 border-r border-[#2d2d30] bg-[#1e1e1e] px-3 text-xs text-[#ffffff]">
+        <span className="font-medium">{name}</span>
+        <span className="rounded-sm bg-[#3c3c3c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#cccccc]">
+          {selection.source === "staged" ? "Staged" : "Diff"}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-1 rounded p-0.5 text-[#969696] opacity-60 transition-all hover:bg-white/10 hover:text-white group-hover:opacity-100"
+          title="Close"
+        >
+          <X className="size-3.5" />
+        </button>
       </div>
     </div>
   );
