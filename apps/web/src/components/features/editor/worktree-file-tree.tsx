@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, FileText, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiClientError, getWorktreeTreeRequest } from "@/lib/api-client";
@@ -19,6 +19,39 @@ type DirState = {
   entries: WorktreeEntryDTO[] | null;
   expanded: boolean;
 };
+
+const FILE_ICON_COLOR: Record<string, string> = {
+  ts: "#3178c6",
+  tsx: "#3178c6",
+  js: "#f1e05a",
+  jsx: "#f1e05a",
+  mjs: "#f1e05a",
+  cjs: "#f1e05a",
+  json: "#cbcb41",
+  md: "#519aba",
+  mdx: "#519aba",
+  css: "#563d7c",
+  scss: "#c6538c",
+  html: "#e34c26",
+  py: "#3572a5",
+  rs: "#dea584",
+  go: "#00add8",
+  java: "#b07219",
+  rb: "#701516",
+  php: "#4f5d95",
+  sh: "#89e051",
+  yml: "#cb171e",
+  yaml: "#cb171e",
+  toml: "#9c4221",
+  sql: "#dad8d8",
+};
+
+function fileIconColor(name: string): string {
+  const ext = name.includes(".")
+    ? name.split(".").pop()?.toLowerCase() ?? ""
+    : "";
+  return FILE_ICON_COLOR[ext] ?? "#969696";
+}
 
 export function WorktreeFileTree({ issueId, selectedPath, onSelect }: Props) {
   const [state, setState] = useState<Record<string, DirState>>({});
@@ -99,7 +132,7 @@ export function WorktreeFileTree({ issueId, selectedPath, onSelect }: Props) {
 
   if (!root || root.loading) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 px-3 py-2 text-xs text-[#969696]">
         <Loader2 className="size-3 animate-spin" />
         Loading…
       </div>
@@ -107,12 +140,12 @@ export function WorktreeFileTree({ issueId, selectedPath, onSelect }: Props) {
   }
   if (root.error) {
     return (
-      <div className="px-3 py-2 text-xs text-destructive">{root.error}</div>
+      <div className="px-3 py-2 text-xs text-[#f48771]">{root.error}</div>
     );
   }
 
   return (
-    <div className="py-1 text-sm">
+    <div className="text-[13px] text-[#cccccc]">
       {(root.entries ?? []).map((entry) => (
         <TreeRow
           key={entry.path}
@@ -143,7 +176,7 @@ function TreeRow({
   onToggle: (path: string) => void;
   onSelect: (entry: WorktreeEntryDTO) => void;
 }) {
-  const indent = useMemo(() => ({ paddingLeft: depth * 12 + 4 }), [depth]);
+  const indent = useMemo(() => ({ paddingLeft: depth * 12 + 6 }), [depth]);
 
   if (entry.kind === "directory") {
     const dir = state[entry.path];
@@ -153,18 +186,22 @@ function TreeRow({
         <button
           type="button"
           onClick={() => onToggle(entry.path)}
-          className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-foreground/80 hover:bg-accent/50"
+          className="flex h-[22px] w-full items-center gap-1 text-left text-[#cccccc] hover:bg-[#2a2d2e]"
           style={indent}
           title={entry.path}
         >
           {expanded ? (
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            <ChevronDown className="size-3.5 shrink-0 text-[#969696]" />
           ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+            <ChevronRight className="size-3.5 shrink-0 text-[#969696]" />
           )}
-          <span className="truncate text-xs">{entry.name}</span>
+          <Folder
+            className="size-3.5 shrink-0 text-[#dcb67a]"
+            fill={expanded ? "#dcb67a" : "none"}
+          />
+          <span className="truncate">{entry.name}</span>
           {dir?.loading ? (
-            <Loader2 className="size-3 animate-spin text-muted-foreground" />
+            <Loader2 className="size-3 animate-spin text-[#969696]" />
           ) : null}
         </button>
         {expanded && dir?.entries
@@ -182,7 +219,7 @@ function TreeRow({
           : null}
         {expanded && dir?.error ? (
           <div
-            className="px-1 py-0.5 text-[11px] text-destructive"
+            className="py-0.5 text-[11px] text-[#f48771]"
             style={{ paddingLeft: (depth + 1) * 12 + 18 }}
           >
             {dir.error}
@@ -198,14 +235,46 @@ function TreeRow({
       type="button"
       onClick={() => onSelect(entry)}
       className={cn(
-        "flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-xs",
-        isSelected ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+        "flex h-[22px] w-full items-center gap-1 text-left",
+        isSelected
+          ? "bg-[#37373d] text-white"
+          : "text-[#cccccc] hover:bg-[#2a2d2e]",
       )}
       style={indent}
       title={entry.path}
     >
-      <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="size-3.5 shrink-0" aria-hidden />
+      <FileIcon name={entry.name} />
       <span className="min-w-0 flex-1 truncate">{entry.name}</span>
     </button>
+  );
+}
+
+function FileIcon({ name }: { name: string }) {
+  const color = fileIconColor(name);
+  return (
+    <svg
+      className="size-3.5 shrink-0"
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+    >
+      <path
+        d="M9 1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5L9 1z"
+        fill={color}
+        fillOpacity="0.18"
+        stroke={color}
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 1v4h4"
+        stroke={color}
+        strokeWidth="1"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
   );
 }

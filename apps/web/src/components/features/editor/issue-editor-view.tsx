@@ -1,12 +1,11 @@
 "use client";
 
-import { Loader2, Save } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { GitBranch, Loader2, Save, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { MonacoFileEditor } from "@/components/features/editor/monaco-file-editor";
 import { WorktreeFileTree } from "@/components/features/editor/worktree-file-tree";
-import { Button } from "@/components/ui/button";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -17,6 +16,7 @@ import {
   getWorktreeFileRequest,
   saveWorktreeFileRequest,
 } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import type {
   WorktreeEntryDTO,
   WorktreeFileContentDTO,
@@ -24,6 +24,7 @@ import type {
 
 type Props = {
   issueId: string;
+  branch?: string;
 };
 
 type LoadedFile = {
@@ -42,7 +43,48 @@ function toLoadedFile(file: WorktreeFileContentDTO): LoadedFile {
   };
 }
 
-export function IssueEditorView({ issueId }: Props) {
+function basename(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx === -1 ? path : path.slice(idx + 1);
+}
+
+function detectLanguageLabel(path: string): string {
+  const lower = path.toLowerCase();
+  const base = lower.split("/").pop() ?? lower;
+  if (base === "dockerfile") return "Dockerfile";
+  const ext = base.includes(".") ? base.split(".").pop() ?? "" : "";
+  const map: Record<string, string> = {
+    ts: "TypeScript",
+    tsx: "TypeScript JSX",
+    js: "JavaScript",
+    jsx: "JavaScript JSX",
+    mjs: "JavaScript",
+    cjs: "JavaScript",
+    json: "JSON",
+    md: "Markdown",
+    mdx: "MDX",
+    css: "CSS",
+    scss: "SCSS",
+    html: "HTML",
+    yaml: "YAML",
+    yml: "YAML",
+    py: "Python",
+    rs: "Rust",
+    go: "Go",
+    java: "Java",
+    c: "C",
+    cpp: "C++",
+    rb: "Ruby",
+    php: "PHP",
+    sh: "Shell",
+    sql: "SQL",
+    toml: "TOML",
+    xml: "XML",
+  };
+  return map[ext] ?? "Plain Text";
+}
+
+export function IssueEditorView({ issueId, branch }: Props) {
   const [selected, setSelected] = useState<WorktreeEntryDTO | null>(null);
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [draft, setDraft] = useState<string>("");
@@ -50,7 +92,7 @@ export function IssueEditorView({ issueId }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const dirty = loaded && !loaded.isBinary && draft !== loaded.original;
+  const dirty = !!loaded && !loaded.isBinary && draft !== loaded.original;
 
   const handleSelect = useCallback(
     async (entry: WorktreeEntryDTO) => {
@@ -106,6 +148,20 @@ export function IssueEditorView({ issueId }: Props) {
     }
   }, [draft, issueId, loaded, saving]);
 
+  const handleCloseTab = useCallback(() => {
+    if (
+      dirty &&
+      loaded &&
+      !window.confirm(`${loaded.path} has unsaved changes. Discard them?`)
+    ) {
+      return;
+    }
+    setSelected(null);
+    setLoaded(null);
+    setDraft("");
+    setError(null);
+  }, [dirty, loaded]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -119,104 +175,190 @@ export function IssueEditorView({ issueId }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave, loaded]);
 
+  const lineCount = useMemo(
+    () => (loaded && !loaded.isBinary ? draft.split("\n").length : 0),
+    [draft, loaded],
+  );
+
   return (
-    <ResizablePanelGroup direction="horizontal" className="h-full w-full">
-      <ResizablePanel defaultSize={22} minSize={12} maxSize={40}>
-        <div className="flex h-full flex-col border-r border-border/60 bg-muted/20">
-          <div className="shrink-0 border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
-            Worktree files
-          </div>
-          <div className="flex-1 overflow-y-auto px-1">
-            <WorktreeFileTree
-              issueId={issueId}
-              selectedPath={selected?.path ?? null}
-              onSelect={handleSelect}
-            />
-          </div>
-        </div>
-      </ResizablePanel>
-      <ResizableHandle />
-      <ResizablePanel defaultSize={78} minSize={40}>
-        <div className="flex h-full flex-col">
-          <EditorHeader
-            path={loaded?.path ?? null}
-            dirty={!!dirty}
-            saving={saving}
-            canSave={!!loaded && !loaded.isBinary}
-            onSave={handleSave}
-          />
-          <div className="min-h-0 flex-1">
-            {loading ? (
-              <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                Loading file…
-              </div>
-            ) : error ? (
-              <div className="px-4 py-3 text-sm text-destructive">{error}</div>
-            ) : !loaded ? (
-              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                Select a file to start editing.
-              </div>
-            ) : loaded.isBinary ? (
-              <div className="px-4 py-3 text-sm text-muted-foreground">
-                {loaded.path} is a binary file or exceeds the editable size
-                limit.
-              </div>
-            ) : (
-              <MonacoFileEditor
-                path={loaded.path}
-                value={draft}
-                onChange={setDraft}
+    <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
+      <ResizablePanelGroup
+        direction="horizontal"
+        className="min-h-0 flex-1"
+      >
+        <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
+          <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
+            <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
+              Explorer
+            </div>
+            <div className="flex-1 overflow-y-auto py-1">
+              <WorktreeFileTree
+                issueId={issueId}
+                selectedPath={selected?.path ?? null}
+                onSelect={handleSelect}
               />
-            )}
+            </div>
           </div>
-        </div>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+        </ResizablePanel>
+        <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
+        <ResizablePanel defaultSize={80} minSize={40}>
+          <div className="flex h-full flex-col bg-[#1e1e1e]">
+            <EditorTabBar
+              path={loaded?.path ?? null}
+              dirty={dirty}
+              saving={saving}
+              onSave={handleSave}
+              onClose={handleCloseTab}
+            />
+            <div className="min-h-0 flex-1 bg-[#1e1e1e]">
+              {loading ? (
+                <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
+                  <Loader2 className="size-3 animate-spin" />
+                  Loading file…
+                </div>
+              ) : error ? (
+                <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
+              ) : !loaded ? (
+                <EmptyState />
+              ) : loaded.isBinary ? (
+                <div className="px-4 py-3 text-sm text-[#969696]">
+                  {loaded.path} is a binary file or exceeds the editable size
+                  limit.
+                </div>
+              ) : (
+                <MonacoFileEditor
+                  path={loaded.path}
+                  value={draft}
+                  onChange={setDraft}
+                />
+              )}
+            </div>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+      <StatusBar
+        branch={branch}
+        path={loaded?.path ?? null}
+        dirty={dirty}
+        saving={saving}
+        lineCount={lineCount}
+      />
+    </div>
   );
 }
 
-function EditorHeader({
+function EditorTabBar({
   path,
   dirty,
   saving,
-  canSave,
   onSave,
+  onClose,
 }: {
   path: string | null;
   dirty: boolean;
   saving: boolean;
-  canSave: boolean;
   onSave: () => void;
+  onClose: () => void;
+}) {
+  if (!path) {
+    return (
+      <div className="flex h-9 shrink-0 items-center border-b border-[#2d2d30] bg-[#252526]" />
+    );
+  }
+  const name = basename(path);
+  return (
+    <div className="flex h-9 shrink-0 items-stretch border-b border-[#2d2d30] bg-[#252526]">
+      <div className="group flex items-center gap-2 border-r border-[#2d2d30] bg-[#1e1e1e] px-3 text-xs text-[#ffffff]">
+        <span className="font-medium">{name}</span>
+        {dirty ? (
+          <span
+            className="size-2 rounded-full bg-[#cccccc]"
+            aria-label="Unsaved changes"
+          />
+        ) : null}
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-1 rounded p-0.5 text-[#969696] opacity-60 transition-all hover:bg-white/10 hover:text-white group-hover:opacity-100"
+          title="Close"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex flex-1 items-center justify-end gap-1 px-2">
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={!dirty || saving}
+          title="Save (Ctrl/Cmd+S)"
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+            "bg-[#0e639c] text-white hover:bg-[#1177bb]",
+            "disabled:cursor-not-allowed disabled:bg-[#3c3c3c] disabled:text-[#888888]",
+          )}
+        >
+          {saving ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <Save className="size-3" />
+          )}
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 text-[#6c6c6c]">
+      <div className="text-sm">Select a file from the Explorer to begin</div>
+      <div className="font-mono text-[11px] text-[#5a5a5a]">
+        Ctrl/Cmd + S to save
+      </div>
+    </div>
+  );
+}
+
+function StatusBar({
+  branch,
+  path,
+  dirty,
+  saving,
+  lineCount,
+}: {
+  branch?: string;
+  path: string | null;
+  dirty: boolean;
+  saving: boolean;
+  lineCount: number;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
-      <div className="min-w-0 truncate text-xs text-muted-foreground">
-        {path ? (
-          <>
-            <span className="font-mono text-foreground">{path}</span>
-            {dirty ? (
-              <span className="ml-2 text-[color:var(--warning)]">●</span>
-            ) : null}
-          </>
-        ) : (
-          "No file selected"
-        )}
-      </div>
-      <Button
-        type="button"
-        variant="default"
-        size="sm"
-        disabled={!canSave || saving || !dirty}
-        onClick={onSave}
-      >
+    <div className="flex h-6 shrink-0 items-center justify-between border-t border-[#007acc] bg-[#007acc] px-2 text-[11px] text-white">
+      <div className="flex items-center gap-3">
+        {branch ? (
+          <span className="inline-flex items-center gap-1">
+            <GitBranch className="size-3" />
+            {branch}
+          </span>
+        ) : null}
         {saving ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : (
-          <Save className="size-3.5" />
-        )}
-        Save
-      </Button>
+          <span className="inline-flex items-center gap-1">
+            <Loader2 className="size-3 animate-spin" />
+            Saving…
+          </span>
+        ) : dirty ? (
+          <span>Modified</span>
+        ) : path ? (
+          <span>Saved</span>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-3">
+        {path ? <span>{lineCount} lines</span> : null}
+        {path ? <span>{detectLanguageLabel(path)}</span> : null}
+        <span>UTF-8</span>
+        <span>LF</span>
+      </div>
     </div>
   );
 }

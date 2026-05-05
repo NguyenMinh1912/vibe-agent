@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, GitBranch } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -36,28 +36,30 @@ export default async function IssueEditorPage({
 
   if (issue.projectId !== parsed.data.id) notFound();
 
+  const branch = `vibe/${issue.key}-editor`;
+
   return (
-    <div className="flex h-[calc(100vh-3rem)] flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#2d2d30] bg-[#3c3c3c] px-3 text-xs text-[#cccccc]">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href={`/projects/${project.id}/issues/${issue.id}`}
-            className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[#969696] transition-colors hover:bg-white/5 hover:text-white"
+            title="Back to issue"
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-3.5" />
             {issue.key}
           </Link>
-          <span className="truncate text-foreground">{issue.title}</span>
+          <span className="text-[#5a5a5a]">/</span>
+          <span className="truncate text-[#cccccc]">{issue.title}</span>
         </div>
-        <div className="text-xs text-muted-foreground">
-          Editing worktree on branch{" "}
-          <span className="font-mono text-foreground">
-            vibe/{issue.key}-editor
-          </span>
+        <div className="hidden items-center gap-1 text-[#969696] sm:flex">
+          <GitBranch className="size-3.5" />
+          <span className="font-mono text-[11px]">{branch}</span>
         </div>
       </div>
       <div className="min-h-0 flex-1">
-        <IssueEditorView issueId={issue.id} />
+        <IssueEditorView issueId={issue.id} branch={branch} />
       </div>
     </div>
   );

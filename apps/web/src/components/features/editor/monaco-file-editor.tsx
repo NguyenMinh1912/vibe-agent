@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 const MonacoEditor = dynamic(
   () => import("@monaco-editor/react").then((m) => m.default),
@@ -17,7 +17,7 @@ type Props = {
 
 function EditorLoading() {
   return (
-    <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+    <div className="flex h-full items-center justify-center bg-[#1e1e1e] text-xs text-[#969696]">
       Loading editor…
     </div>
   );
@@ -25,7 +25,6 @@ function EditorLoading() {
 
 export function MonacoFileEditor({ path, value, onChange, readOnly }: Props) {
   const language = useMemo(() => detectLanguage(path), [path]);
-  const isDark = useDarkPreference();
 
   return (
     <MonacoEditor
@@ -33,39 +32,26 @@ export function MonacoFileEditor({ path, value, onChange, readOnly }: Props) {
       path={path}
       language={language}
       value={value}
-      theme={isDark ? "vs-dark" : "vs"}
+      theme="vs-dark"
       onChange={(next) => onChange(next ?? "")}
       options={{
         readOnly,
-        minimap: { enabled: false },
+        minimap: { enabled: true, scale: 1 },
         scrollBeyondLastLine: false,
         smoothScrolling: true,
         fontSize: 13,
+        fontFamily:
+          "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+        fontLigatures: true,
         tabSize: 2,
         wordWrap: "on",
         automaticLayout: true,
+        renderLineHighlight: "all",
+        cursorBlinking: "smooth",
+        padding: { top: 8, bottom: 8 },
       }}
     />
   );
-}
-
-function useDarkPreference(): boolean {
-  const [isDark, setIsDark] = useState(() => {
-    if (typeof window === "undefined") return true;
-    try {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    } catch {
-      return true;
-    }
-  });
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = (event: MediaQueryListEvent) => setIsDark(event.matches);
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
-  return isDark;
 }
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
