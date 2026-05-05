@@ -1,33 +1,98 @@
 "use client";
 
 import { FileText, Menu } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
 
+import { ApiClientError, saveIssueDocRequest } from "@/lib/api-client";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { DocsPageView } from "./docs-page-view";
 import { DocsSidebar } from "./docs-sidebar";
-import type { DocPage } from "./types";
+import type { DocPage, EditContext } from "./types";
 
 type Props = {
   project: ProjectDTO;
   pages: DocPage[];
+  /** When set, the workspace is in worktree-edit mode for this issue. */
+  edit: EditContext | null;
 };
 
-export function DocsWorkspace({ project, pages }: Props) {
+export function DocsWorkspace({ project, pages, edit }: Props) {
   const initialId = useMemo(() => firstPageId(pages), [pages]);
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Per-file drafts keyed by mdPath. Survives switching between pages so
+  // a user can edit several files before saving them one at a time.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savingPath, setSavingPath] = useState<string | null>(null);
+  // Bumped on Discard to force the editor to remount with the saved
+  // content. Saving doesn't bump this — the editor's current state
+  // already matches what's now on disk.
+  const [editorVersion, setEditorVersion] = useState(0);
 
   const selection = useMemo(
     () => (selectedId ? findPath(pages, selectedId) : null),
     [pages, selectedId],
   );
 
-  function handleSelect(id: string) {
+  const currentPage = selection ? selection[selection.length - 1] : null;
+  const currentMdPath = currentPage?.mdPath ?? null;
+  const currentDraft =
+    currentMdPath !== null ? drafts[currentMdPath] ?? null : null;
+
+  const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
     setSidebarOpen(false);
-  }
+  }, []);
+
+  const handleDraftChange = useCallback(
+    (markdown: string) => {
+      if (!currentMdPath) return;
+      setDrafts((prev) => ({ ...prev, [currentMdPath]: markdown }));
+    },
+    [currentMdPath],
+  );
+
+  const handleDiscard = useCallback(() => {
+    if (!currentMdPath) return;
+    setDrafts((prev) => {
+      if (!(currentMdPath in prev)) return prev;
+      const next = { ...prev };
+      delete next[currentMdPath];
+      return next;
+    });
+    setEditorVersion((v) => v + 1);
+  }, [currentMdPath]);
+
+  const handleSave = useCallback(async () => {
+    if (!edit || !currentMdPath || currentDraft === null) return;
+    setSavingPath(currentMdPath);
+    try {
+      await saveIssueDocRequest(edit.issueId, {
+        mdPath: currentMdPath,
+        content: currentDraft,
+      });
+      toast.success("Saved to worktree", {
+        description: `${edit.issueKey} · ${currentMdPath}`,
+      });
+      // Drop the draft now that it matches what's on disk. The page list
+      // shown in the sidebar still reflects the version that was loaded
+      // when the page rendered — a soft refresh would re-fetch but we
+      // avoid triggering it here so the user keeps their place.
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[currentMdPath];
+        return next;
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof ApiClientError ? err.message : "Failed to save",
+      );
+    } finally {
+      setSavingPath(null);
+    }
+  }, [edit, currentMdPath, currentDraft]);
 
   return (
     <div className="relative flex h-screen min-h-0 w-full overflow-hidden md:h-[calc(100vh-3rem)]">
@@ -48,10 +113,19 @@ export function DocsWorkspace({ project, pages }: Props) {
         onClose={() => setSidebarOpen(false)}
       />
 
-      {selection ? (
+      {selection && currentPage ? (
         <DocsPageView
-          page={selection[selection.length - 1]}
+          project={project}
+          page={currentPage}
           breadcrumb={selection}
+          edit={edit}
+          draft={currentDraft}
+          dirty={currentDraft !== null}
+          saving={savingPath === currentMdPath}
+          editorVersion={editorVersion}
+          onDraftChange={handleDraftChange}
+          onSave={handleSave}
+          onDiscard={handleDiscard}
           onMenuClick={() => setSidebarOpen(true)}
         />
       ) : (

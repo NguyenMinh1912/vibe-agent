@@ -82,6 +82,10 @@ export {
   saveWorktreeFileRequest,
 } from "./editor-files";
 export {
+  listIssueDocsRequest,
+  saveIssueDocRequest,
+} from "./docs";
+export {
   getScmFileDiffRequest,
   getScmStatusRequest,
   scmCommitRequest,
