@@ -80,7 +80,7 @@ export function DocsPageView({ page, breadcrumb }: Props) {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <article className="mx-auto w-full max-w-3xl px-12 pb-32 pt-16">
+        <article className="w-full px-6 pb-12 pt-8">
           {page.emoji ? (
             <div className="mb-3 text-5xl leading-none">{page.emoji}</div>
           ) : null}
