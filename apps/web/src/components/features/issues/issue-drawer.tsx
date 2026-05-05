@@ -178,7 +178,6 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
             issue={issue}
             selectedSessionId={sessionId}
             onSelectSession={setSelectedSession}
-            onIssueUpdate={onIssueUpdate}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
@@ -195,14 +194,12 @@ function DrawerBody({
   issue: initial,
   selectedSessionId,
   onSelectSession,
-  onIssueUpdate,
 }: {
   issue: IssueDTO;
   selectedSessionId: string | null;
   onSelectSession: (sessionId: string | null) => void;
-  onIssueUpdate?: (updated: IssueDTO) => void;
 }) {
-  const { issue, error, save, cleanupDialog } = useInlineIssue(initial, onIssueUpdate);
+  const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-5">
