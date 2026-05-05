@@ -11,6 +11,7 @@ import {
 
 import { useGlobalTerminal } from "@/components/features/terminal/global-terminal-provider";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { MobileNav } from "./mobile-nav";
@@ -36,8 +37,15 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
   const { toggle: toggleTerminal, isOpen: terminalOpen } = useGlobalTerminal();
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebar();
 
+  const isDocsPage = pathname.startsWith("/docs/");
+
   return (
-    <header className="flex h-12 items-center justify-between border-b border-border/60 px-4">
+    <header
+      className={cn(
+        "flex h-12 items-center justify-between border-b border-border/60 px-4",
+        isDocsPage && "hidden md:flex",
+      )}
+    >
       <div className="flex items-center gap-2 text-sm font-medium">
         <MobileNav projects={projects} />
         <Button

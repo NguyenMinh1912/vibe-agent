@@ -1,6 +1,7 @@
 "use client";
 
-import { FolderKanban, Plus, Search, X } from "lucide-react";
+import { FolderKanban, LayoutGrid, Plus, Search, X } from "lucide-react";
+import Link from "next/link";
 
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
@@ -30,13 +31,23 @@ export function DocsSidebar({
     <aside
       className={cn(
         "flex w-64 shrink-0 flex-col border-r border-border/60",
-        // Mobile: fixed overlay with slide animation
-        "fixed bottom-0 left-0 top-12 z-50 bg-background transition-transform duration-200 ease-in-out",
+        // Mobile: fixed overlay with slide animation (top-0 since AppHeader is hidden on mobile docs)
+        "fixed bottom-0 left-0 top-0 z-50 bg-background transition-transform duration-200 ease-in-out",
         open ? "translate-x-0" : "-translate-x-full",
         // Desktop: static sidebar, always visible
         "md:static md:top-auto md:bottom-auto md:z-auto md:translate-x-0 md:bg-muted/10 md:transition-none",
       )}
     >
+      <div className="border-b border-border/60 px-2 py-2">
+        <Link
+          href="/projects"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <LayoutGrid className="size-3.5" />
+          <span>Projects</span>
+        </Link>
+      </div>
+
       <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5">
         <div className="flex size-7 items-center justify-center rounded-md bg-accent/60 text-accent-foreground">
           <FolderKanban className="size-3.5" />
