@@ -17,9 +17,12 @@ if (result.error) {
   process.exit(1);
 }
 
+// Custom server entry — wraps Next.js plus the browser-facing WebSocket on
+// the same port (see apps/web/server.ts). tsx is the runtime so the file
+// stays TypeScript and resolves the same `@/` path aliases as the app.
 const child = spawn(
   process.execPath,
-  ["node_modules/next/dist/bin/next", "start", ...process.argv.slice(2)],
+  ["--import", "tsx", "server.ts", ...process.argv.slice(2)],
   { stdio: "inherit", env: process.env },
 );
 

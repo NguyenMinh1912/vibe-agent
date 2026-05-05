@@ -2,11 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  ApiClientError,
-  cancelAgentRunRequest,
-  sendAgentMessageRequest,
-} from "@/lib/api-client";
+import { ApiClientError } from "@/lib/api-client";
 import {
   computeAgentSummary,
   mapAgentEvents,
@@ -19,6 +15,7 @@ import type {
   AgentModel,
   AgentRunStatus,
 } from "@/lib/validations/session-schema";
+import { request, subscribe, WSRequestError } from "@/lib/ws/client";
 
 type State = {
   events: AgentEventDTO[];
@@ -62,45 +59,35 @@ export function useAgent(sessionId: string) {
   useEffect(() => {
     eventsRef.current = [];
     setState(initial);
+    setState((s) => ({ ...s, connected: true }));
 
-    const es = new EventSource(`/api/v1/sessions/${sessionId}/agent/events`);
+    const unsubscribe = subscribe(
+      "session-agent-events",
+      { sessionId },
+      (payload) => {
+        const parsed = payload as AgentEventDTO;
+        if (isRunStatusEvent(parsed.event)) {
+          const status = parsed.event.status;
+          setState((s) => ({ ...s, runStatus: status }));
+          return;
+        }
+        eventsRef.current = [...eventsRef.current, parsed];
+        const transcript = mapAgentEvents(eventsRef.current);
+        const summary = computeAgentSummary(eventsRef.current);
+        setState((s) => ({
+          ...s,
+          events: eventsRef.current,
+          transcript,
+          summary,
+        }));
+      },
+      {
+        onEnd: () => setState((s) => ({ ...s, connected: false })),
+        onError: () => setState((s) => ({ ...s, connected: false })),
+      },
+    );
 
-    es.onopen = () => {
-      setState((s) => ({ ...s, connected: true }));
-    };
-
-    es.onmessage = (ev) => {
-      let parsed: AgentEventDTO;
-      try {
-        parsed = JSON.parse(ev.data) as AgentEventDTO;
-      } catch {
-        return;
-      }
-      if (isRunStatusEvent(parsed.event)) {
-        const status = parsed.event.status;
-        setState((s) => ({ ...s, runStatus: status }));
-        return;
-      }
-      eventsRef.current = [...eventsRef.current, parsed];
-      const transcript = mapAgentEvents(eventsRef.current);
-      const summary = computeAgentSummary(eventsRef.current);
-      // If we just received a user/assistant/result event, the run is at
-      // least "running" until close. Only the close event flips it back.
-      setState((s) => ({
-        ...s,
-        events: eventsRef.current,
-        transcript,
-        summary,
-      }));
-    };
-
-    es.onerror = () => {
-      setState((s) => ({ ...s, connected: false }));
-    };
-
-    return () => {
-      es.close();
-    };
+    return unsubscribe;
   }, [sessionId]);
 
   const send = useCallback(
@@ -108,13 +95,15 @@ export function useAgent(sessionId: string) {
       setBusy(true);
       setState((s) => ({ ...s, error: null, runStatus: "running" }));
       try {
-        await sendAgentMessageRequest(sessionId, { prompt, model, mode });
+        await request("agent-send-message", { sessionId, prompt, model, mode });
       } catch (err) {
         setState((s) => ({
           ...s,
           runStatus: "failed",
           error:
-            err instanceof ApiClientError ? err.message : "Failed to send",
+            err instanceof ApiClientError || err instanceof WSRequestError
+              ? err.message
+              : "Failed to send",
         }));
       } finally {
         setBusy(false);
@@ -126,7 +115,7 @@ export function useAgent(sessionId: string) {
   const cancel = useCallback(async () => {
     setBusy(true);
     try {
-      await cancelAgentRunRequest(sessionId);
+      await request("agent-cancel-run", { sessionId });
       // Optimistically flip runStatus so the input re-enables immediately.
       // The server's synthetic run_status SSE event lands after the proc
       // exit + finish-comment write, which can be seconds long; without
@@ -139,7 +128,9 @@ export function useAgent(sessionId: string) {
       setState((s) => ({
         ...s,
         error:
-          err instanceof ApiClientError ? err.message : "Failed to cancel",
+          err instanceof ApiClientError || err instanceof WSRequestError
+            ? err.message
+            : "Failed to cancel",
       }));
     } finally {
       setBusy(false);

@@ -33,12 +33,5 @@ export function deleteGlobalTerminalRequest(id: string): Promise<void> {
   });
 }
 
-export function sendGlobalTerminalInputRequest(
-  id: string,
-  data: string,
-): Promise<void> {
-  return apiFetch<void>(`/api/v1/global-terminal/${id}/input`, {
-    method: "POST",
-    json: { data },
-  });
-}
+// Global terminal stdin now rides the multiplexed WebSocket — see
+// lib/ws/client.ts and src/server/ws/actions.ts.

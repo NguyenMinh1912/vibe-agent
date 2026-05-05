@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 
 import { useEffect, useRef } from "react";
 
-import { sendGlobalTerminalInputRequest } from "@/lib/api-client";
+import { request, subscribe } from "@/lib/ws/client";
 
 type Props = {
   terminalId: string;
@@ -53,24 +53,24 @@ export function GlobalTerminalView({ terminalId }: Props) {
       resizeObs.observe(container);
 
       const decoder = new TextDecoder();
-      const es = new EventSource(
-        `/api/v1/global-terminal/${terminalId}/stream`,
-      );
-      es.onmessage = (e) => {
-        try {
-          const binary = atob(e.data);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
+      const unsubscribe = subscribe(
+        "global-terminal-output",
+        { terminalId },
+        (payload) => {
+          const chunk = (payload as { chunk?: string } | null)?.chunk;
+          if (typeof chunk !== "string") return;
+          try {
+            const binary = atob(chunk);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            term.write(decoder.decode(bytes, { stream: true }));
+          } catch {
+            // bad frame — skip
           }
-          term.write(decoder.decode(bytes, { stream: true }));
-        } catch {
-          // bad frame — skip
-        }
-      };
-      es.onerror = () => {
-        // EventSource auto-reconnects.
-      };
+        },
+      );
 
       let inputBuffer = "";
       let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,7 +84,7 @@ export function GlobalTerminalView({ terminalId }: Props) {
         if (inputBuffer.length === 0) return;
         const data = inputBuffer;
         inputBuffer = "";
-        void sendGlobalTerminalInputRequest(terminalId, data).catch(
+        void request("global-terminal-input", { terminalId, data }).catch(
           () => undefined,
         );
       };
@@ -100,7 +100,7 @@ export function GlobalTerminalView({ terminalId }: Props) {
         () => dataDisposable.dispose(),
         () => flushInput(),
         () => resizeObs.disconnect(),
-        () => es.close(),
+        () => unsubscribe(),
         () => term.dispose(),
       );
     })();

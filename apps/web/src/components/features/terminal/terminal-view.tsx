@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 
 import { useEffect, useRef } from "react";
 
-import { sendSessionInputRequest } from "@/lib/api-client";
+import { request, subscribe } from "@/lib/ws/client";
 
 type Props = {
   sessionId: string;
@@ -53,22 +53,24 @@ export function TerminalView({ sessionId }: Props) {
       resizeObs.observe(container);
 
       const decoder = new TextDecoder();
-      const es = new EventSource(`/api/v1/sessions/${sessionId}/stream`);
-      es.onmessage = (e) => {
-        try {
-          const binary = atob(e.data);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
+      const unsubscribe = subscribe(
+        "session-terminal-output",
+        { sessionId },
+        (payload) => {
+          const chunk = (payload as { chunk?: string } | null)?.chunk;
+          if (typeof chunk !== "string") return;
+          try {
+            const binary = atob(chunk);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            term.write(decoder.decode(bytes, { stream: true }));
+          } catch {
+            // bad frame — skip
           }
-          term.write(decoder.decode(bytes, { stream: true }));
-        } catch {
-          // bad frame — skip
-        }
-      };
-      es.onerror = () => {
-        // EventSource will auto-reconnect; nothing to do here.
-      };
+        },
+      );
 
       let inputBuffer = "";
       let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,7 +84,9 @@ export function TerminalView({ sessionId }: Props) {
         if (inputBuffer.length === 0) return;
         const data = inputBuffer;
         inputBuffer = "";
-        void sendSessionInputRequest(sessionId, data).catch(() => undefined);
+        void request("session-terminal-input", { sessionId, data }).catch(
+          () => undefined,
+        );
       };
 
       const dataDisposable = term.onData((d) => {
@@ -96,7 +100,7 @@ export function TerminalView({ sessionId }: Props) {
         () => dataDisposable.dispose(),
         () => flushInput(),
         () => resizeObs.disconnect(),
-        () => es.close(),
+        () => unsubscribe(),
         () => term.dispose(),
       );
     })();

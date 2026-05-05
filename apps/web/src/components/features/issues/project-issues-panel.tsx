@@ -6,6 +6,7 @@ import { ApiClientError } from "@/lib/api-client/fetch";
 import { listIssuesRequest } from "@/lib/api-client/issues";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
+import { subscribe } from "@/lib/ws/client";
 
 import { STATUS_OPTIONS } from "./issue-display";
 import { IssueDrawer } from "./issue-drawer";
@@ -179,62 +180,56 @@ export function ProjectIssuesPanel({
   // Subscribe to server-pushed issue events so the list stays live across
   // tabs and across other entry points (PR creation, deletes, status edits).
   useEffect(() => {
-    const es = new EventSource(
-      `/api/v1/projects/${project.id}/issues/stream`,
-    );
-    es.onmessage = (ev) => {
-      let parsed: IssueStreamEvent;
-      try {
-        parsed = JSON.parse(ev.data) as IssueStreamEvent;
-      } catch {
-        return;
-      }
-      if (parsed.type === "issue.deleted") {
-        setIssues((prev) => {
-          const next = prev.filter((i) => i.id !== parsed.issueId);
-          if (next.length !== prev.length) {
-            setTotal((t) => Math.max(0, t - 1));
-          }
-          return next;
-        });
-        return;
-      }
-      if (parsed.type === "issue.created") {
-        if (filterSet.size > 0 && !filterSet.has(parsed.issue.status)) return;
-        setIssues((prev) => {
-          if (prev.some((i) => i.id === parsed.issue.id)) return prev;
-          setTotal((t) => t + 1);
-          return [parsed.issue, ...prev];
-        });
-        return;
-      }
-      // issue.updated — if a filter is active and the issue's new status no
-      // longer matches, remove it from the local list to mirror SQL results.
-      if (filterSet.size > 0 && !filterSet.has(parsed.issue.status)) {
-        setIssues((prev) => {
-          const next = prev.filter((i) => i.id !== parsed.issue.id);
-          if (next.length !== prev.length) {
-            setTotal((t) => Math.max(0, t - 1));
-          }
-          return next;
-        });
-        return;
-      }
-      setIssues((prev) => {
-        const exists = prev.some((i) => i.id === parsed.issue.id);
-        if (!exists) {
-          // Issue moved into the filtered set after a status change.
-          setTotal((t) => t + 1);
-          return [parsed.issue, ...prev];
+    return subscribe(
+      "project-issues",
+      { projectId: project.id },
+      (payload) => {
+        const parsed = payload as IssueStreamEvent;
+        if (parsed.type === "issue.deleted") {
+          setIssues((prev) => {
+            const next = prev.filter((i) => i.id !== parsed.issueId);
+            if (next.length !== prev.length) {
+              setTotal((t) => Math.max(0, t - 1));
+            }
+            return next;
+          });
+          return;
         }
-        return prev.map((i) =>
-          i.id === parsed.issue.id ? { ...i, ...parsed.issue } : i,
-        );
-      });
-    };
-    return () => {
-      es.close();
-    };
+        if (parsed.type === "issue.created") {
+          if (filterSet.size > 0 && !filterSet.has(parsed.issue.status))
+            return;
+          setIssues((prev) => {
+            if (prev.some((i) => i.id === parsed.issue.id)) return prev;
+            setTotal((t) => t + 1);
+            return [parsed.issue, ...prev];
+          });
+          return;
+        }
+        // issue.updated — if a filter is active and the issue's new status
+        // no longer matches, remove it from the local list to mirror SQL.
+        if (filterSet.size > 0 && !filterSet.has(parsed.issue.status)) {
+          setIssues((prev) => {
+            const next = prev.filter((i) => i.id !== parsed.issue.id);
+            if (next.length !== prev.length) {
+              setTotal((t) => Math.max(0, t - 1));
+            }
+            return next;
+          });
+          return;
+        }
+        setIssues((prev) => {
+          const exists = prev.some((i) => i.id === parsed.issue.id);
+          if (!exists) {
+            // Issue moved into the filtered set after a status change.
+            setTotal((t) => t + 1);
+            return [parsed.issue, ...prev];
+          }
+          return prev.map((i) =>
+            i.id === parsed.issue.id ? { ...i, ...parsed.issue } : i,
+          );
+        });
+      },
+    );
   }, [project.id, filterSet]);
 
   return (

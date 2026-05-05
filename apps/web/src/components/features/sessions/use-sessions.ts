@@ -10,6 +10,7 @@ import {
   stopSessionRequest,
 } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
+import { subscribe } from "@/lib/ws/client";
 
 type State = {
   sessions: SessionDTO[];
@@ -77,21 +78,15 @@ export function useSessions(issueId: string) {
 
   // Subscribe to server-pushed session events so sessions spawned by other
   // entry points (e.g. comment @mention triggers) appear without a manual
-  // refresh, and run-status badges stay live.
+  // refresh, and run-status badges stay live. Multiplexed with every other
+  // subscription on the page over a single tab-wide WebSocket.
   useEffect(() => {
-    const es = new EventSource(`/api/v1/issues/${issueId}/sessions/stream`);
-    es.onmessage = (ev) => {
-      let parsed: StreamEvent;
-      try {
-        parsed = JSON.parse(ev.data) as StreamEvent;
-      } catch {
-        return;
-      }
-      setState((s) => ({ ...s, sessions: applyStreamEvent(s.sessions, parsed) }));
-    };
-    return () => {
-      es.close();
-    };
+    return subscribe("issue-sessions", { issueId }, (payload) => {
+      setState((s) => ({
+        ...s,
+        sessions: applyStreamEvent(s.sessions, payload as StreamEvent),
+      }));
+    });
   }, [issueId]);
 
   const start = useCallback(

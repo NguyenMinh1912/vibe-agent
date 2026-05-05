@@ -28,13 +28,10 @@ export {
   updateIssueRequest,
 } from "./issues";
 export {
-  cancelAgentRunRequest,
   deleteSessionRequest,
   getSessionRequest,
   listSessionsRequest,
   resumeAgentInTerminalRequest,
-  sendAgentMessageRequest,
-  sendSessionInputRequest,
   startSessionRequest,
   stopSessionRequest,
 } from "./sessions";
@@ -71,7 +68,6 @@ export {
   deleteGlobalTerminalRequest,
   listGlobalTerminalsRequest,
   renameGlobalTerminalRequest,
-  sendGlobalTerminalInputRequest,
 } from "./global-terminal";
 export {
   browseFolderRequest,

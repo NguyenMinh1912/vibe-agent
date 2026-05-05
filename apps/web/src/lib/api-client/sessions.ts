@@ -1,6 +1,5 @@
 import type {
   CreateSessionInput,
-  SendAgentMessageInput,
   SessionDTO,
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
@@ -41,31 +40,8 @@ export function deleteSessionRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/sessions/${id}`, { method: "DELETE" });
 }
 
-export function sendSessionInputRequest(
-  id: string,
-  data: string,
-): Promise<void> {
-  return apiFetch<void>(`/api/v1/sessions/${id}/input`, {
-    method: "POST",
-    json: { data },
-  });
-}
-
-export function sendAgentMessageRequest(
-  id: string,
-  input: SendAgentMessageInput,
-): Promise<void> {
-  return apiFetch<void>(`/api/v1/sessions/${id}/agent/messages`, {
-    method: "POST",
-    json: input,
-  });
-}
-
-export function cancelAgentRunRequest(id: string): Promise<void> {
-  return apiFetch<void>(`/api/v1/sessions/${id}/agent/cancel`, {
-    method: "POST",
-  });
-}
+// Terminal stdin, agent prompts, and run cancellation now ride the
+// multiplexed WebSocket — see lib/ws/client.ts and src/server/ws/actions.ts.
 
 export function resumeAgentInTerminalRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/sessions/${id}/agent/resume-terminal`, {

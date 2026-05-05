@@ -1,10 +1,8 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { ApiClientError, getSessionRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { SessionTerminalPane } from "./session-terminal-pane";
@@ -28,41 +26,11 @@ export function SessionPaneDrawer({
   onClose,
   onSessionUpdate,
 }: Props) {
-  // The list-driven `session` is preferred (live updates), but fall back to a
-  // direct fetch when the id is in the URL but not yet in the cached list —
-  // e.g. after a hard refresh or when arriving via a deep link.
-  const [fetched, setFetched] = useState<SessionDTO | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [trackedId, setTrackedId] = useState<string | null>(sessionId);
-
-  if (trackedId !== sessionId) {
-    setTrackedId(sessionId);
-    setFetched(null);
-    setError(null);
-  }
-
-  useEffect(() => {
-    if (!sessionId || session) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const fresh = await getSessionRequest(sessionId);
-        if (!cancelled) setFetched(fresh);
-      } catch (e) {
-        if (cancelled) return;
-        setError(
-          e instanceof ApiClientError || e instanceof Error
-            ? e.message
-            : "Failed to load session",
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId, session]);
-
-  const resolved = session ?? fetched;
+  // `session` comes from the parent's cached sessions list, which is loaded
+  // via listSessionsRequest and kept live by the issue-sessions WS stream.
+  // On a deep-link refresh the list resolves within a tick, so we just show
+  // a loader until it's there — no extra fetch needed.
+  const resolved = session;
 
   return (
     <Sheet
@@ -90,10 +58,6 @@ export function SessionPaneDrawer({
               onClose={onClose}
               onSessionUpdate={onSessionUpdate}
             />
-          ) : error ? (
-            <p role="alert" className="px-4 py-5 text-sm text-destructive">
-              {error}
-            </p>
           ) : (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />

@@ -14,6 +14,7 @@ import type {
   CreateCommentInput,
   UpdateCommentInput,
 } from "@/lib/validations/comment-schema";
+import { subscribe } from "@/lib/ws/client";
 
 type State = {
   comments: CommentDTO[];
@@ -90,19 +91,12 @@ export function useComments(issueId: string) {
   // Subscribe to server-pushed comment events so agent-authored comments
   // (and edits/deletes from other tabs) appear without a manual refresh.
   useEffect(() => {
-    const es = new EventSource(`/api/v1/issues/${issueId}/comments/stream`);
-    es.onmessage = (ev) => {
-      let parsed: StreamEvent;
-      try {
-        parsed = JSON.parse(ev.data) as StreamEvent;
-      } catch {
-        return;
-      }
-      setState((s) => ({ ...s, comments: applyStreamEvent(s.comments, parsed) }));
-    };
-    return () => {
-      es.close();
-    };
+    return subscribe("issue-comments", { issueId }, (payload) => {
+      setState((s) => ({
+        ...s,
+        comments: applyStreamEvent(s.comments, payload as StreamEvent),
+      }));
+    });
   }, [issueId]);
 
   const create = useCallback(
