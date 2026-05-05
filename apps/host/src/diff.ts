@@ -170,6 +170,11 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
   const base = await resolveBaseSha(worktreePath);
   const refArgs = base ? [base] : [];
 
+  // Stage untracked files so they appear in the diff output.
+  await execFileP("git", ["-C", worktreePath, "add", "."], {
+    encoding: "utf8",
+  }).catch(() => {});
+
   let nameStatus = "";
   let numstat = "";
   let patch = "";
