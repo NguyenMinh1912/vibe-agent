@@ -12,6 +12,7 @@ import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
 
 import { generateUniqueProjectKey } from "./key";
 import {
+  deleteProject as deleteProjectRow,
   findProjectById,
   findProjectByKey,
   insertProject,
@@ -103,4 +104,9 @@ export async function updateProject(
   const row = await updateProjectRow(id, patch);
   if (!row) throw ApiError.notFound("Project not found");
   return toProjectDTO(row);
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  const deleted = await deleteProjectRow(id);
+  if (!deleted) throw ApiError.notFound("Project not found");
 }

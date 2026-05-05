@@ -1,5 +1,6 @@
 export {
   createProject,
+  deleteProject,
   getProjectById,
   getProjectByKey,
   listProjects,
