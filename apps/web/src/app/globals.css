@@ -114,7 +114,7 @@
 
 /*
  * Custom themes.
- * Each theme is applied as a class on <html> by next-themes. Dark-style
+ * Each theme is applied as a class on <html> by ThemeProvider. Dark-style
  * themes also include the `dark` class so Tailwind `dark:` utilities keep
  * working — these blocks come after `.dark` so they win the cascade.
  */

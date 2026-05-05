@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 import { Check, ChevronDown, ChevronUp, Palette } from "lucide-react";
-import { useTheme } from "next-themes";
-
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTheme } from "@/components/layout/theme-provider";
 import { THEMES, getThemeDef } from "@/config/themes";
 
 export function ThemeToggle() {

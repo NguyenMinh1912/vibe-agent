@@ -1,7 +1,8 @@
 "use client";
 
-import { useTheme } from "next-themes";
 import { Toaster, type ToasterProps } from "sonner";
+
+import { useTheme } from "@/components/layout/theme-provider";
 
 export function ThemedToaster(props: ToasterProps) {
   const { theme } = useTheme();
