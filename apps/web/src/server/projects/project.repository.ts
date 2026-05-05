@@ -65,6 +65,14 @@ export async function updateProject(
   return row ?? null;
 }
 
+export async function deleteProject(id: string): Promise<boolean> {
+  const [row] = await db
+    .delete(projects)
+    .where(eq(projects.id, id))
+    .returning({ id: projects.id });
+  return !!row;
+}
+
 /**
  * Atomically allocate the next issue sequence number for a project.
  * Implemented as a single `UPDATE … RETURNING`, which Postgres serializes

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Toaster } from "sonner";
 
 import { AuthProvider } from "@/components/features/auth";
 import { GlobalTerminalPanel } from "@/components/features/terminal/global-terminal-panel";
@@ -31,6 +32,7 @@ export default async function AppLayout({
             </div>
           </div>
           <GlobalTerminalPanel />
+          <Toaster richColors position="bottom-right" />
         </GlobalTerminalProvider>
       </SidebarProvider>
     </AuthProvider>

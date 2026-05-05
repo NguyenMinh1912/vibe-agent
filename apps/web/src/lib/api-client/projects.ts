@@ -40,3 +40,7 @@ export function updateProjectRequest(
     json: patch,
   });
 }
+
+export function deleteProjectRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/projects/${id}`, { method: "DELETE" });
+}

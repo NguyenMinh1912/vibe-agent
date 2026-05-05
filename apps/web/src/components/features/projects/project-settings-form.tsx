@@ -13,6 +13,7 @@ import {
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
 
+import { DeleteProjectDialog } from "./delete-project-dialog";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
 type Props = {
@@ -33,6 +34,7 @@ export function ProjectSettingsForm({ project }: Props) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
@@ -267,11 +269,35 @@ export function ProjectSettingsForm({ project }: Props) {
         </Button>
       </div>
     </form>
+
+    <div className="rounded-lg border border-destructive/40 p-4 space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold text-destructive">Danger zone</h2>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Permanently delete this project and all of its issues, sessions, and
+          git worktrees.
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        onClick={() => setDeleteOpen(true)}
+      >
+        Delete project
+      </Button>
+    </div>
     <FolderPickerDialog
       open={pickerOpen}
       initialPath={repoPath.trim() || undefined}
       onOpenChange={setPickerOpen}
       onSelect={(path) => setRepoPath(path)}
+    />
+    <DeleteProjectDialog
+      open={deleteOpen}
+      onOpenChange={setDeleteOpen}
+      projectId={project.id}
+      projectName={project.name}
     />
     </>
   );

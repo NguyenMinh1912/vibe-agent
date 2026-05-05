@@ -7,6 +7,7 @@ export {
 } from "./auth";
 export {
   createProjectRequest,
+  deleteProjectRequest,
   getProjectRequest,
   listProjectsRequest,
   updateProjectRequest,
