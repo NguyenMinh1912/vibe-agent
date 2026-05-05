@@ -126,7 +126,14 @@ export function GlobalTerminalProvider({
   const [width, setWidthState] = useState(() => readStoredLayout().width);
   const [tabs, setTabs] = useState<GlobalTerminalTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const hydratedRef = useRef(false);
+  // Resolves with the persisted terminals once the initial list-from-
+  // server request has settled, so `open()` can wait for it and avoid
+  // creating a duplicate "Terminal 1" when the user clicks the toggle
+  // before hydration finishes (the race that produced one orphan row in
+  // the DB per app restart).
+  const hydrationPromiseRef = useRef<Promise<GlobalTerminalDTO[]> | null>(
+    null,
+  );
 
   // Persist layout whenever it changes.
   useEffect(() => {
@@ -145,25 +152,41 @@ export function GlobalTerminalProvider({
   // opening the app on a different device) restores any terminal tabs the
   // user previously created. Without this, only the React state would track
   // tabs and they would disappear on every reload.
+  //
+  // We deliberately re-run on every mount (no hydratedRef guard): React
+  // Strict Mode in dev double-mounts each effect, and a guard would make
+  // the first run cancel itself while the second skips entirely, leaving
+  // the UI permanently un-hydrated in dev.
   useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
     let cancelled = false;
-    void (async () => {
+    hydrationPromiseRef.current = (async () => {
       try {
         const items = await listGlobalTerminalsRequest();
-        if (cancelled || items.length === 0) return;
-        setTabs(
-          items.map((t) => ({
-            tabId: t.id,
-            terminalId: t.id,
-            title: t.title,
-          })),
-        );
-        setActiveTabId(items[0].id);
+        if (cancelled || items.length === 0) return items;
+        // Merge instead of replace: a tab may have been added between
+        // mount and the list response settling (e.g. via attachTab from
+        // an issue page), and we don't want to drop it.
+        setTabs((prev) => {
+          const existing = new Set(
+            prev
+              .map((t) => t.terminalId)
+              .filter((id): id is string => typeof id === "string"),
+          );
+          const fresh = items
+            .filter((t) => !existing.has(t.id))
+            .map((t) => ({
+              tabId: t.id,
+              terminalId: t.id,
+              title: t.title,
+            }));
+          return [...fresh, ...prev];
+        });
+        setActiveTabId((prev) => prev ?? items[0].id);
+        return items;
       } catch {
         // Network/auth errors here aren't fatal — the panel will just start
         // with no tabs, and `open()` will create a fresh one.
+        return [];
       }
     })();
     return () => {
@@ -237,10 +260,20 @@ export function GlobalTerminalProvider({
 
   const open = useCallback(async () => {
     setIsOpen(true);
-    if (tabs.length === 0) {
+    // Wait for the initial hydration request to settle before deciding
+    // whether to spawn a fresh tab — otherwise the user's previously
+    // persisted terminals are still in flight and `tabs.length === 0`
+    // would falsely create another "Terminal 1" each app restart.
+    // We check the resolved items directly (rather than React state)
+    // since the post-hydration setTabs hasn't been flushed yet when the
+    // await resumes.
+    const hydrated =
+      (await hydrationPromiseRef.current?.catch(() => [] as GlobalTerminalDTO[])) ??
+      [];
+    if (hydrated.length === 0) {
       await createTab("Terminal 1").catch(() => undefined);
     }
-  }, [tabs.length, createTab]);
+  }, [createTab]);
 
   const close = useCallback(() => {
     setIsOpen(false);
