@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranch, Loader2, Save, X } from "lucide-react";
+import { GitBranch, Loader2, Save, TerminalSquare, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -8,6 +8,10 @@ import {
   type ActivityView,
   EditorActivityBar,
 } from "@/components/features/editor/editor-activity-bar";
+import {
+  EditorTerminalPanel,
+  type EditorTerminalTab,
+} from "@/components/features/editor/editor-terminal-panel";
 import { MonacoFileEditor } from "@/components/features/editor/monaco-file-editor";
 import { ScmDiffViewer } from "@/components/features/editor/scm-diff-viewer";
 import {
@@ -107,6 +111,13 @@ export function IssueEditorView({ issueId, branch }: Props) {
   const [scmSelection, setScmSelection] = useState<ScmFileSelection | null>(
     null,
   );
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  // Tabs are lifted here so terminals (and their xterm scrollback) survive
+  // toggling the panel's visibility with Ctrl+`.
+  const [terminalTabs, setTerminalTabs] = useState<EditorTerminalTab[]>([]);
+  const [activeTerminalTabId, setActiveTerminalTabId] = useState<string | null>(
+    null,
+  );
 
   const dirty = !!loaded && !loaded.isBinary && draft !== loaded.original;
 
@@ -187,6 +198,10 @@ export function IssueEditorView({ issueId, branch }: Props) {
     setError(null);
   }, [dirty, loaded]);
 
+  const toggleTerminal = useCallback(() => {
+    setTerminalOpen((prev) => !prev);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -194,11 +209,23 @@ export function IssueEditorView({ issueId, branch }: Props) {
           event.preventDefault();
           void handleSave();
         }
+        return;
+      }
+      // Ctrl+` (Cmd+` on macOS) toggles the integrated terminal, matching
+      // VSCode's default. event.key is "`" with no shift modifier.
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key === "`"
+      ) {
+        event.preventDefault();
+        toggleTerminal();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave, loaded]);
+  }, [handleSave, loaded, toggleTerminal]);
 
   const lineCount = useMemo(
     () => (loaded && !loaded.isBinary ? draft.split("\n").length : 0),
@@ -207,95 +234,117 @@ export function IssueEditorView({ issueId, branch }: Props) {
 
   const sidebarTitle = activeView === "explorer" ? "Explorer" : "Source Control";
 
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
-      <div className="flex min-h-0 flex-1">
-        <EditorActivityBar active={activeView} onSelect={setActiveView} />
-        <ResizablePanelGroup
-          direction="horizontal"
-          className="min-h-0 flex-1"
-        >
-          <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
-            <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
-              <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
-                {sidebarTitle}
-              </div>
-              <div className="min-h-0 flex-1 overflow-hidden">
-                {activeView === "explorer" ? (
-                  <div className="h-full overflow-y-auto py-1">
-                    <WorktreeFileTree
-                      issueId={issueId}
-                      selectedPath={selected?.path ?? null}
-                      onSelect={handleSelect}
-                    />
-                  </div>
-                ) : (
-                  <ScmPanel
-                    issueId={issueId}
-                    branch={branch}
-                    selection={scmSelection}
-                    onSelectFile={handleSelectScmFile}
-                  />
-                )}
-              </div>
+  const workbench = (
+    <div className="flex h-full min-h-0">
+      <EditorActivityBar active={activeView} onSelect={setActiveView} />
+      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
+          <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
+            <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
+              {sidebarTitle}
             </div>
-          </ResizablePanel>
-          <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
-          <ResizablePanel defaultSize={80} minSize={40}>
-            <div className="flex h-full flex-col bg-[#1e1e1e]">
-              {scmSelection ? (
-                <ScmDiffTabBar
-                  selection={scmSelection}
-                  onClose={handleCloseScmDiff}
-                />
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {activeView === "explorer" ? (
+                <div className="h-full overflow-y-auto py-1">
+                  <WorktreeFileTree
+                    issueId={issueId}
+                    selectedPath={selected?.path ?? null}
+                    onSelect={handleSelect}
+                  />
+                </div>
               ) : (
-                <EditorTabBar
-                  path={loaded?.path ?? null}
-                  dirty={dirty}
-                  saving={saving}
-                  onSave={handleSave}
-                  onClose={handleCloseTab}
+                <ScmPanel
+                  issueId={issueId}
+                  branch={branch}
+                  selection={scmSelection}
+                  onSelectFile={handleSelectScmFile}
                 />
               )}
-              <div className="min-h-0 flex-1 bg-[#1e1e1e]">
-                {scmSelection ? (
-                  <ScmDiffViewer
-                    key={`${scmSelection.source}:${scmSelection.path}`}
-                    issueId={issueId}
-                    selection={scmSelection}
-                  />
-                ) : loading ? (
-                  <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
-                    <Loader2 className="size-3 animate-spin" />
-                    Loading file…
-                  </div>
-                ) : error ? (
-                  <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
-                ) : !loaded ? (
-                  <EmptyState />
-                ) : loaded.isBinary ? (
-                  <div className="px-4 py-3 text-sm text-[#969696]">
-                    {loaded.path} is a binary file or exceeds the editable size
-                    limit.
-                  </div>
-                ) : (
-                  <MonacoFileEditor
-                    path={loaded.path}
-                    value={draft}
-                    onChange={setDraft}
-                  />
-                )}
-              </div>
             </div>
+          </div>
+        </ResizablePanel>
+        <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
+        <ResizablePanel defaultSize={80} minSize={40}>
+          <div className="flex h-full flex-col bg-[#1e1e1e]">
+            {scmSelection ? (
+              <ScmDiffTabBar
+                selection={scmSelection}
+                onClose={handleCloseScmDiff}
+              />
+            ) : (
+              <EditorTabBar
+                path={loaded?.path ?? null}
+                dirty={dirty}
+                saving={saving}
+                onSave={handleSave}
+                onClose={handleCloseTab}
+              />
+            )}
+            <div className="min-h-0 flex-1 bg-[#1e1e1e]">
+              {scmSelection ? (
+                <ScmDiffViewer
+                  key={`${scmSelection.source}:${scmSelection.path}`}
+                  issueId={issueId}
+                  selection={scmSelection}
+                />
+              ) : loading ? (
+                <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
+                  <Loader2 className="size-3 animate-spin" />
+                  Loading file…
+                </div>
+              ) : error ? (
+                <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
+              ) : !loaded ? (
+                <EmptyState />
+              ) : loaded.isBinary ? (
+                <div className="px-4 py-3 text-sm text-[#969696]">
+                  {loaded.path} is a binary file or exceeds the editable size
+                  limit.
+                </div>
+              ) : (
+                <MonacoFileEditor
+                  path={loaded.path}
+                  value={draft}
+                  onChange={setDraft}
+                />
+              )}
+            </div>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
+      {terminalOpen ? (
+        <ResizablePanelGroup direction="vertical" className="min-h-0 flex-1">
+          <ResizablePanel defaultSize={65} minSize={20}>
+            {workbench}
+          </ResizablePanel>
+          <ResizableHandle className="h-px bg-[#2d2d30] hover:bg-[#007acc]" />
+          <ResizablePanel defaultSize={35} minSize={12}>
+            <EditorTerminalPanel
+              issueId={issueId}
+              tabs={terminalTabs}
+              activeTabId={activeTerminalTabId}
+              onTabsChange={setTerminalTabs}
+              onActiveTabChange={setActiveTerminalTabId}
+              onClose={() => setTerminalOpen(false)}
+            />
           </ResizablePanel>
         </ResizablePanelGroup>
-      </div>
+      ) : (
+        <div className="min-h-0 flex-1">{workbench}</div>
+      )}
       <StatusBar
         branch={branch}
         path={loaded?.path ?? null}
         dirty={dirty}
         saving={saving}
         lineCount={lineCount}
+        terminalOpen={terminalOpen}
+        onToggleTerminal={toggleTerminal}
       />
     </div>
   );
@@ -408,12 +457,16 @@ function StatusBar({
   dirty,
   saving,
   lineCount,
+  terminalOpen,
+  onToggleTerminal,
 }: {
   branch?: string;
   path: string | null;
   dirty: boolean;
   saving: boolean;
   lineCount: number;
+  terminalOpen: boolean;
+  onToggleTerminal: () => void;
 }) {
   return (
     <div className="flex h-6 shrink-0 items-center justify-between border-t border-[#007acc] bg-[#007acc] px-2 text-[11px] text-white">
@@ -440,6 +493,19 @@ function StatusBar({
         {path ? <span>{detectLanguageLabel(path)}</span> : null}
         <span>UTF-8</span>
         <span>LF</span>
+        <button
+          type="button"
+          onClick={onToggleTerminal}
+          aria-pressed={terminalOpen}
+          title="Toggle terminal (Ctrl+`)"
+          className={cn(
+            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-white/15",
+            terminalOpen && "bg-white/20",
+          )}
+        >
+          <TerminalSquare className="size-3" />
+          Terminal
+        </button>
       </div>
     </div>
   );
