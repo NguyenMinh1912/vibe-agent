@@ -112,6 +112,421 @@
   --priority-none: oklch(0.6 0.01 270);
 }
 
+/*
+ * Custom themes.
+ * Each theme is applied as a class on <html> by next-themes. Dark-style
+ * themes also include the `dark` class so Tailwind `dark:` utilities keep
+ * working — these blocks come after `.dark` so they win the cascade.
+ */
+
+/* Claude — warm cream paper with Anthropic-style coral accent */
+.claude {
+  --background: oklch(0.985 0.012 75);
+  --foreground: oklch(0.22 0.02 50);
+
+  --surface: oklch(0.97 0.014 75);
+  --surface-foreground: oklch(0.22 0.02 50);
+
+  --muted: oklch(0.945 0.018 75);
+  --muted-foreground: oklch(0.5 0.025 55);
+
+  --card: oklch(1 0.006 75);
+  --card-foreground: oklch(0.22 0.02 50);
+
+  --popover: oklch(1 0.006 75);
+  --popover-foreground: oklch(0.22 0.02 50);
+
+  --primary: oklch(0.66 0.16 38);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.95 0.018 75);
+  --secondary-foreground: oklch(0.28 0.025 50);
+
+  --accent: oklch(0.93 0.04 45);
+  --accent-foreground: oklch(0.4 0.12 38);
+
+  --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.62 0.15 152);
+  --warning: oklch(0.74 0.16 75);
+  --info: oklch(0.62 0.13 230);
+
+  --border: oklch(0.9 0.018 70);
+  --input: oklch(0.9 0.018 70);
+  --ring: oklch(0.66 0.16 38);
+
+  --status-backlog: oklch(0.7 0.015 60);
+  --status-todo: oklch(0.55 0.02 60);
+  --status-in-progress: oklch(0.74 0.16 75);
+  --status-in-review: oklch(0.62 0.13 230);
+  --status-done: oklch(0.66 0.16 38);
+  --status-canceled: oklch(0.55 0.015 60);
+
+  --priority-urgent: oklch(0.58 0.22 27);
+  --priority-high: oklch(0.7 0.18 55);
+  --priority-medium: oklch(0.74 0.16 75);
+  --priority-low: oklch(0.6 0.05 250);
+  --priority-none: oklch(0.7 0.015 60);
+}
+
+/* Claude Dark — warm dark with the same coral accent */
+.claude-dark {
+  --background: oklch(0.18 0.012 50);
+  --foreground: oklch(0.93 0.012 70);
+
+  --surface: oklch(0.21 0.014 50);
+  --surface-foreground: oklch(0.93 0.012 70);
+
+  --muted: oklch(0.27 0.018 50);
+  --muted-foreground: oklch(0.7 0.018 60);
+
+  --card: oklch(0.22 0.015 50);
+  --card-foreground: oklch(0.93 0.012 70);
+
+  --popover: oklch(0.24 0.018 50);
+  --popover-foreground: oklch(0.93 0.012 70);
+
+  --primary: oklch(0.72 0.15 40);
+  --primary-foreground: oklch(0.18 0.012 50);
+
+  --secondary: oklch(0.28 0.02 50);
+  --secondary-foreground: oklch(0.93 0.012 70);
+
+  --accent: oklch(0.34 0.06 40);
+  --accent-foreground: oklch(0.88 0.08 45);
+
+  --destructive: oklch(0.65 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.7 0.15 152);
+  --warning: oklch(0.78 0.16 75);
+  --info: oklch(0.7 0.13 230);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.15 40);
+
+  --status-backlog: oklch(0.55 0.015 60);
+  --status-todo: oklch(0.7 0.015 60);
+  --status-in-progress: oklch(0.78 0.16 75);
+  --status-in-review: oklch(0.7 0.13 230);
+  --status-done: oklch(0.72 0.15 40);
+  --status-canceled: oklch(0.5 0.015 60);
+
+  --priority-urgent: oklch(0.65 0.22 27);
+  --priority-high: oklch(0.75 0.18 55);
+  --priority-medium: oklch(0.78 0.16 75);
+  --priority-low: oklch(0.7 0.05 250);
+  --priority-none: oklch(0.6 0.015 60);
+}
+
+/* Nord — arctic blue dark theme */
+.nord {
+  --background: oklch(0.31 0.02 250);
+  --foreground: oklch(0.93 0.012 235);
+
+  --surface: oklch(0.36 0.022 250);
+  --surface-foreground: oklch(0.93 0.012 235);
+
+  --muted: oklch(0.4 0.025 250);
+  --muted-foreground: oklch(0.78 0.02 235);
+
+  --card: oklch(0.36 0.022 250);
+  --card-foreground: oklch(0.93 0.012 235);
+
+  --popover: oklch(0.39 0.025 250);
+  --popover-foreground: oklch(0.93 0.012 235);
+
+  --primary: oklch(0.74 0.09 220);
+  --primary-foreground: oklch(0.22 0.02 250);
+
+  --secondary: oklch(0.42 0.025 250);
+  --secondary-foreground: oklch(0.93 0.012 235);
+
+  --accent: oklch(0.66 0.1 195);
+  --accent-foreground: oklch(0.18 0.02 250);
+
+  --destructive: oklch(0.65 0.16 22);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.72 0.13 145);
+  --warning: oklch(0.82 0.13 85);
+  --info: oklch(0.74 0.09 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.74 0.09 220);
+
+  --status-backlog: oklch(0.6 0.02 235);
+  --status-todo: oklch(0.74 0.025 235);
+  --status-in-progress: oklch(0.82 0.13 85);
+  --status-in-review: oklch(0.74 0.09 220);
+  --status-done: oklch(0.72 0.13 145);
+  --status-canceled: oklch(0.55 0.02 250);
+
+  --priority-urgent: oklch(0.65 0.16 22);
+  --priority-high: oklch(0.78 0.14 50);
+  --priority-medium: oklch(0.82 0.13 85);
+  --priority-low: oklch(0.74 0.09 220);
+  --priority-none: oklch(0.6 0.02 235);
+}
+
+/* Solarized — light cream with cyan/teal accents */
+.solarized {
+  --background: oklch(0.97 0.022 95);
+  --foreground: oklch(0.45 0.025 220);
+
+  --surface: oklch(0.94 0.025 95);
+  --surface-foreground: oklch(0.45 0.025 220);
+
+  --muted: oklch(0.92 0.028 95);
+  --muted-foreground: oklch(0.6 0.02 220);
+
+  --card: oklch(0.99 0.018 95);
+  --card-foreground: oklch(0.45 0.025 220);
+
+  --popover: oklch(0.99 0.018 95);
+  --popover-foreground: oklch(0.45 0.025 220);
+
+  --primary: oklch(0.6 0.13 195);
+  --primary-foreground: oklch(0.97 0.022 95);
+
+  --secondary: oklch(0.92 0.028 95);
+  --secondary-foreground: oklch(0.42 0.03 220);
+
+  --accent: oklch(0.88 0.06 195);
+  --accent-foreground: oklch(0.4 0.12 195);
+
+  --destructive: oklch(0.58 0.2 28);
+  --destructive-foreground: oklch(0.97 0.022 95);
+
+  --success: oklch(0.6 0.16 130);
+  --warning: oklch(0.72 0.16 70);
+  --info: oklch(0.6 0.13 240);
+
+  --border: oklch(0.86 0.03 95);
+  --input: oklch(0.86 0.03 95);
+  --ring: oklch(0.6 0.13 195);
+
+  --status-backlog: oklch(0.65 0.02 220);
+  --status-todo: oklch(0.5 0.02 220);
+  --status-in-progress: oklch(0.72 0.16 70);
+  --status-in-review: oklch(0.6 0.13 240);
+  --status-done: oklch(0.6 0.13 195);
+  --status-canceled: oklch(0.55 0.02 220);
+
+  --priority-urgent: oklch(0.58 0.2 28);
+  --priority-high: oklch(0.7 0.17 50);
+  --priority-medium: oklch(0.72 0.16 70);
+  --priority-low: oklch(0.6 0.06 240);
+  --priority-none: oklch(0.65 0.02 220);
+}
+
+/* Catppuccin Mocha — pastel mauve dark theme */
+.catppuccin {
+  --background: oklch(0.22 0.025 290);
+  --foreground: oklch(0.93 0.018 285);
+
+  --surface: oklch(0.26 0.028 290);
+  --surface-foreground: oklch(0.93 0.018 285);
+
+  --muted: oklch(0.3 0.03 290);
+  --muted-foreground: oklch(0.78 0.025 285);
+
+  --card: oklch(0.26 0.028 290);
+  --card-foreground: oklch(0.93 0.018 285);
+
+  --popover: oklch(0.28 0.03 290);
+  --popover-foreground: oklch(0.93 0.018 285);
+
+  --primary: oklch(0.78 0.13 320);
+  --primary-foreground: oklch(0.2 0.025 290);
+
+  --secondary: oklch(0.32 0.03 290);
+  --secondary-foreground: oklch(0.93 0.018 285);
+
+  --accent: oklch(0.34 0.06 320);
+  --accent-foreground: oklch(0.85 0.1 320);
+
+  --destructive: oklch(0.72 0.16 25);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.78 0.16 145);
+  --warning: oklch(0.85 0.13 90);
+  --info: oklch(0.78 0.12 230);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.78 0.13 320);
+
+  --status-backlog: oklch(0.6 0.02 285);
+  --status-todo: oklch(0.74 0.025 285);
+  --status-in-progress: oklch(0.85 0.13 90);
+  --status-in-review: oklch(0.78 0.12 230);
+  --status-done: oklch(0.78 0.13 320);
+  --status-canceled: oklch(0.55 0.02 290);
+
+  --priority-urgent: oklch(0.72 0.16 25);
+  --priority-high: oklch(0.8 0.15 55);
+  --priority-medium: oklch(0.85 0.13 90);
+  --priority-low: oklch(0.78 0.12 230);
+  --priority-none: oklch(0.6 0.02 285);
+}
+
+/* Rose Pine — moody dusk rose */
+.rose-pine {
+  --background: oklch(0.22 0.022 320);
+  --foreground: oklch(0.91 0.018 35);
+
+  --surface: oklch(0.26 0.025 320);
+  --surface-foreground: oklch(0.91 0.018 35);
+
+  --muted: oklch(0.3 0.028 320);
+  --muted-foreground: oklch(0.74 0.025 35);
+
+  --card: oklch(0.26 0.025 320);
+  --card-foreground: oklch(0.91 0.018 35);
+
+  --popover: oklch(0.28 0.028 320);
+  --popover-foreground: oklch(0.91 0.018 35);
+
+  --primary: oklch(0.74 0.12 25);
+  --primary-foreground: oklch(0.22 0.022 320);
+
+  --secondary: oklch(0.32 0.03 320);
+  --secondary-foreground: oklch(0.91 0.018 35);
+
+  --accent: oklch(0.36 0.06 25);
+  --accent-foreground: oklch(0.85 0.1 25);
+
+  --destructive: oklch(0.7 0.18 22);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.72 0.13 165);
+  --warning: oklch(0.82 0.14 80);
+  --info: oklch(0.74 0.1 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.74 0.12 25);
+
+  --status-backlog: oklch(0.6 0.02 35);
+  --status-todo: oklch(0.74 0.025 35);
+  --status-in-progress: oklch(0.82 0.14 80);
+  --status-in-review: oklch(0.74 0.1 220);
+  --status-done: oklch(0.74 0.12 25);
+  --status-canceled: oklch(0.55 0.02 320);
+
+  --priority-urgent: oklch(0.7 0.18 22);
+  --priority-high: oklch(0.78 0.16 50);
+  --priority-medium: oklch(0.82 0.14 80);
+  --priority-low: oklch(0.74 0.1 220);
+  --priority-none: oklch(0.6 0.02 35);
+}
+
+/* Forest — deep green nature theme */
+.forest {
+  --background: oklch(0.22 0.022 150);
+  --foreground: oklch(0.93 0.018 130);
+
+  --surface: oklch(0.26 0.025 150);
+  --surface-foreground: oklch(0.93 0.018 130);
+
+  --muted: oklch(0.3 0.028 150);
+  --muted-foreground: oklch(0.76 0.025 130);
+
+  --card: oklch(0.26 0.025 150);
+  --card-foreground: oklch(0.93 0.018 130);
+
+  --popover: oklch(0.28 0.028 150);
+  --popover-foreground: oklch(0.93 0.018 130);
+
+  --primary: oklch(0.72 0.13 145);
+  --primary-foreground: oklch(0.18 0.025 150);
+
+  --secondary: oklch(0.32 0.03 150);
+  --secondary-foreground: oklch(0.93 0.018 130);
+
+  --accent: oklch(0.34 0.06 145);
+  --accent-foreground: oklch(0.85 0.12 145);
+
+  --destructive: oklch(0.66 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.72 0.13 145);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.72 0.1 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.13 145);
+
+  --status-backlog: oklch(0.6 0.02 130);
+  --status-todo: oklch(0.74 0.025 130);
+  --status-in-progress: oklch(0.8 0.15 80);
+  --status-in-review: oklch(0.72 0.1 220);
+  --status-done: oklch(0.72 0.13 145);
+  --status-canceled: oklch(0.55 0.02 150);
+
+  --priority-urgent: oklch(0.66 0.2 27);
+  --priority-high: oklch(0.76 0.16 50);
+  --priority-medium: oklch(0.8 0.15 80);
+  --priority-low: oklch(0.72 0.1 220);
+  --priority-none: oklch(0.6 0.02 130);
+}
+
+/* Ocean — deep sea blue theme */
+.ocean {
+  --background: oklch(0.22 0.025 230);
+  --foreground: oklch(0.93 0.018 215);
+
+  --surface: oklch(0.26 0.028 230);
+  --surface-foreground: oklch(0.93 0.018 215);
+
+  --muted: oklch(0.3 0.03 230);
+  --muted-foreground: oklch(0.76 0.025 215);
+
+  --card: oklch(0.26 0.028 230);
+  --card-foreground: oklch(0.93 0.018 215);
+
+  --popover: oklch(0.28 0.03 230);
+  --popover-foreground: oklch(0.93 0.018 215);
+
+  --primary: oklch(0.72 0.12 220);
+  --primary-foreground: oklch(0.18 0.025 230);
+
+  --secondary: oklch(0.32 0.03 230);
+  --secondary-foreground: oklch(0.93 0.018 215);
+
+  --accent: oklch(0.34 0.06 220);
+  --accent-foreground: oklch(0.85 0.12 220);
+
+  --destructive: oklch(0.66 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.7 0.13 165);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.72 0.12 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.12 220);
+
+  --status-backlog: oklch(0.6 0.02 215);
+  --status-todo: oklch(0.74 0.025 215);
+  --status-in-progress: oklch(0.8 0.15 80);
+  --status-in-review: oklch(0.72 0.12 220);
+  --status-done: oklch(0.7 0.13 165);
+  --status-canceled: oklch(0.55 0.02 230);
+
+  --priority-urgent: oklch(0.66 0.2 27);
+  --priority-high: oklch(0.76 0.16 50);
+  --priority-medium: oklch(0.8 0.15 80);
+  --priority-low: oklch(0.72 0.12 220);
+  --priority-none: oklch(0.6 0.02 215);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

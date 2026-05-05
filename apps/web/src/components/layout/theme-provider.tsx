@@ -3,6 +3,8 @@
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 import type { ComponentProps } from "react";
 
+import { THEME_IDS, THEME_VALUE_MAP } from "@/config/themes";
+
 export function ThemeProvider({
   children,
   ...props
@@ -13,6 +15,8 @@ export function ThemeProvider({
       defaultTheme="system"
       enableSystem
       disableTransitionOnChange
+      themes={THEME_IDS}
+      value={THEME_VALUE_MAP}
       {...props}
     >
       {children}
