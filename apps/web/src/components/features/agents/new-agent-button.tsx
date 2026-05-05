@@ -1,45 +1,31 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
-
-import { AgentFormDialog } from "./agent-form-dialog";
 
 type Props = {
-  providers: AiProviderDTO[];
   variant?: "default" | "secondary" | "outline" | "ghost";
   size?: "default" | "sm" | "lg";
   label?: string;
 };
 
 export function NewAgentButton({
-  providers,
   variant = "default",
   size = "default",
   label = "New agent",
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const router = useRouter();
   return (
-    <>
-      <Button
-        type="button"
-        variant={variant}
-        size={size}
-        onClick={() => setOpen(true)}
-      >
-        <Plus className="size-4" />
-        {label}
-      </Button>
-      {open ? (
-        <AgentFormDialog
-          open
-          onOpenChange={setOpen}
-          providers={providers}
-        />
-      ) : null}
-    </>
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      onClick={() => router.push("/agents/new")}
+    >
+      <Plus className="size-4" />
+      {label}
+    </Button>
   );
 }

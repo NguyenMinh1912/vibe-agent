@@ -19,8 +19,6 @@ import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
-import { AgentDetailDrawer } from "./agent-detail-drawer";
-import { AgentFormDialog } from "./agent-form-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { EXECUTION_MODE_LABEL } from "./agent-display";
 
@@ -31,21 +29,12 @@ type Props = {
 
 export function AgentList({ agents, providers }: Props) {
   const router = useRouter();
-  const [selected, setSelected] = useState<AgentDTO | null>(null);
-  const [editing, setEditing] = useState<AgentDTO | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AgentDTO | null>(null);
 
   const providerById = useMemo(
     () => new Map(providers.map((p) => [p.id, p])),
     [providers],
   );
-
-  // Re-resolve the selected agent against the current `agents` prop so
-  // edits made via the form dialog (which triggers router.refresh()) are
-  // reflected in the open drawer instead of pinning to a stale snapshot.
-  const selectedAgent = selected
-    ? agents.find((a) => a.id === selected.id) ?? null
-    : null;
 
   return (
     <>
@@ -59,7 +48,7 @@ export function AgentList({ agents, providers }: Props) {
             <Card key={agent.id} className="group relative h-full">
               <button
                 type="button"
-                onClick={() => setSelected(agent)}
+                onClick={() => router.push(`/agents/${agent.id}`)}
                 aria-label={`Open ${agent.name} details`}
                 className="absolute inset-0 z-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
@@ -82,7 +71,9 @@ export function AgentList({ agents, providers }: Props) {
                         <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setEditing(agent)}>
+                        <DropdownMenuItem
+                          onSelect={() => router.push(`/agents/${agent.id}`)}
+                        >
                           <Pencil className="size-3.5" />
                           <span>Edit</span>
                         </DropdownMenuItem>
@@ -109,9 +100,7 @@ export function AgentList({ agents, providers }: Props) {
                       via {provider.name}
                     </span>
                   ) : (
-                    <span className="text-destructive">
-                      provider missing
-                    </span>
+                    <span className="text-destructive">provider missing</span>
                   )}
                 </CardDescription>
                 <p className="line-clamp-3 pt-2 text-xs text-muted-foreground">
@@ -125,32 +114,6 @@ export function AgentList({ agents, providers }: Props) {
           );
         })}
       </div>
-
-      <AgentDetailDrawer
-        agent={selectedAgent}
-        providers={providers}
-        onClose={() => setSelected(null)}
-        onEdit={(agent) => {
-          setSelected(null);
-          setEditing(agent);
-        }}
-        onDelete={(agent) => {
-          setSelected(null);
-          setPendingDelete(agent);
-        }}
-      />
-
-      {editing ? (
-        <AgentFormDialog
-          key={editing.id}
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
-          agent={editing}
-          providers={providers}
-        />
-      ) : null}
 
       <DeleteAgentDialog
         open={pendingDelete !== null}

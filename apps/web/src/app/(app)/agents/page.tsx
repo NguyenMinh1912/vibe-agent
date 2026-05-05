@@ -22,7 +22,7 @@ export default async function AgentsPage() {
               : `${total} agent${total === 1 ? "" : "s"}`}
           </p>
         </div>
-        <NewAgentButton size="sm" providers={providers} />
+        <NewAgentButton size="sm" />
       </header>
 
       {noProviders ? (
@@ -44,11 +44,7 @@ export default async function AgentsPage() {
             Agents are reusable templates with a provider, model, execution
             mode, and prompt.
           </p>
-          <NewAgentButton
-            size="sm"
-            label="Create your first agent"
-            providers={providers}
-          />
+          <NewAgentButton size="sm" label="Create your first agent" />
         </div>
       ) : (
         <AgentList agents={items} providers={providers} />
