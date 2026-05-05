@@ -47,6 +47,7 @@ export {
   createAgentTemplateRequest,
   deleteAgentRequest,
   deleteAgentTemplateRequest,
+  getAgentMcpConfigRequest,
   getAgentRequest,
   installAgentMcpRequest,
   listAgentsRequest,
