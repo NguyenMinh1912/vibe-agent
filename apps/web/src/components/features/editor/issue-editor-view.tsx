@@ -4,6 +4,10 @@ import { GitBranch, Loader2, Save, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  type ActivityView,
+  EditorActivityBar,
+} from "@/components/features/editor/editor-activity-bar";
 import { MonacoFileEditor } from "@/components/features/editor/monaco-file-editor";
 import { WorktreeFileTree } from "@/components/features/editor/worktree-file-tree";
 import {
@@ -85,6 +89,7 @@ function detectLanguageLabel(path: string): string {
 }
 
 export function IssueEditorView({ issueId, branch }: Props) {
+  const [activeView, setActiveView] = useState<ActivityView>("explorer");
   const [selected, setSelected] = useState<WorktreeEntryDTO | null>(null);
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [draft, setDraft] = useState<string>("");
@@ -180,62 +185,71 @@ export function IssueEditorView({ issueId, branch }: Props) {
     [draft, loaded],
   );
 
+  const sidebarTitle = activeView === "explorer" ? "Explorer" : "Source Control";
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
-      <ResizablePanelGroup
-        direction="horizontal"
-        className="min-h-0 flex-1"
-      >
-        <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
-          <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
-            <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
-              Explorer
+      <div className="flex min-h-0 flex-1">
+        <EditorActivityBar active={activeView} onSelect={setActiveView} />
+        <ResizablePanelGroup
+          direction="horizontal"
+          className="min-h-0 flex-1"
+        >
+          <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
+            <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
+              <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
+                {sidebarTitle}
+              </div>
+              <div className="flex-1 overflow-y-auto py-1">
+                {activeView === "explorer" ? (
+                  <WorktreeFileTree
+                    issueId={issueId}
+                    selectedPath={selected?.path ?? null}
+                    onSelect={handleSelect}
+                  />
+                ) : (
+                  <SourceControlPlaceholder branch={branch} />
+                )}
+              </div>
             </div>
-            <div className="flex-1 overflow-y-auto py-1">
-              <WorktreeFileTree
-                issueId={issueId}
-                selectedPath={selected?.path ?? null}
-                onSelect={handleSelect}
+          </ResizablePanel>
+          <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
+          <ResizablePanel defaultSize={80} minSize={40}>
+            <div className="flex h-full flex-col bg-[#1e1e1e]">
+              <EditorTabBar
+                path={loaded?.path ?? null}
+                dirty={dirty}
+                saving={saving}
+                onSave={handleSave}
+                onClose={handleCloseTab}
               />
+              <div className="min-h-0 flex-1 bg-[#1e1e1e]">
+                {loading ? (
+                  <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
+                    <Loader2 className="size-3 animate-spin" />
+                    Loading file…
+                  </div>
+                ) : error ? (
+                  <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
+                ) : !loaded ? (
+                  <EmptyState />
+                ) : loaded.isBinary ? (
+                  <div className="px-4 py-3 text-sm text-[#969696]">
+                    {loaded.path} is a binary file or exceeds the editable size
+                    limit.
+                  </div>
+                ) : (
+                  <MonacoFileEditor
+                    path={loaded.path}
+                    value={draft}
+                    onChange={setDraft}
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        </ResizablePanel>
-        <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
-        <ResizablePanel defaultSize={80} minSize={40}>
-          <div className="flex h-full flex-col bg-[#1e1e1e]">
-            <EditorTabBar
-              path={loaded?.path ?? null}
-              dirty={dirty}
-              saving={saving}
-              onSave={handleSave}
-              onClose={handleCloseTab}
-            />
-            <div className="min-h-0 flex-1 bg-[#1e1e1e]">
-              {loading ? (
-                <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
-                  <Loader2 className="size-3 animate-spin" />
-                  Loading file…
-                </div>
-              ) : error ? (
-                <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
-              ) : !loaded ? (
-                <EmptyState />
-              ) : loaded.isBinary ? (
-                <div className="px-4 py-3 text-sm text-[#969696]">
-                  {loaded.path} is a binary file or exceeds the editable size
-                  limit.
-                </div>
-              ) : (
-                <MonacoFileEditor
-                  path={loaded.path}
-                  value={draft}
-                  onChange={setDraft}
-                />
-              )}
-            </div>
-          </div>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
       <StatusBar
         branch={branch}
         path={loaded?.path ?? null}
@@ -315,6 +329,22 @@ function EmptyState() {
       <div className="text-sm">Select a file from the Explorer to begin</div>
       <div className="font-mono text-[11px] text-[#5a5a5a]">
         Ctrl/Cmd + S to save
+      </div>
+    </div>
+  );
+}
+
+function SourceControlPlaceholder({ branch }: { branch?: string }) {
+  return (
+    <div className="flex flex-col gap-3 px-3 py-3 text-[12px] text-[#cccccc]">
+      {branch ? (
+        <div className="flex items-center gap-1.5 text-[#969696]">
+          <GitBranch className="size-3.5" />
+          <span className="truncate font-mono text-[11px]">{branch}</span>
+        </div>
+      ) : null}
+      <div className="text-[11px] text-[#6c6c6c]">
+        Source control view coming soon.
       </div>
     </div>
   );
