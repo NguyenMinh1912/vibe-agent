@@ -35,6 +35,7 @@ import {
 } from "./inline-issue-fields";
 import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
+import { OpenOnlineEditorButton } from "./open-online-editor-button";
 import { PreviewButton } from "./preview-button";
 
 type Props = {
@@ -140,6 +141,7 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
                     onIssueUpdate?.({ ...issue, prUrl: url })
                   }
                 />
+                <OpenOnlineEditorButton projectId={project.id} issueId={issue.id} />
                 <OpenInVSCodeButton issueId={issue.id} />
                 <OpenInTerminalButton issueId={issue.id} onOpened={close} />
                 <DeleteIssueAction issue={issue} onDeleted={close} />
