@@ -7,7 +7,7 @@ import { AgentEventStore } from "./event-store";
 import { reconcileRunningSessions as reconcileWithDeps } from "./reconciler";
 import { RunRegistry } from "./run-registry";
 import { AgentRunner } from "./runner";
-import type { AgentEventListener } from "./agent.types";
+import type { AgentEventListener, AgentHistoryPage } from "./agent.types";
 
 export { resumeAgentInTerminal } from "./terminal-resume";
 
@@ -30,6 +30,14 @@ export function subscribeAgent(
 
 export function getAgentHistory(sessionId: string): Promise<AgentEventDTO[]> {
   return store.history(sessionId);
+}
+
+export function getAgentHistoryPage(
+  sessionId: string,
+  limit: number,
+  beforeSeq?: number,
+): Promise<AgentHistoryPage> {
+  return store.historyPage(sessionId, limit, beforeSeq);
 }
 
 export function persistAndBroadcast(

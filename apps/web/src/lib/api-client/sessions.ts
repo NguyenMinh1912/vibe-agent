@@ -1,4 +1,5 @@
 import type {
+  AgentEventsPageDTO,
   CreateSessionInput,
   SessionDTO,
   SessionWithIssueDTO,
@@ -47,4 +48,22 @@ export function resumeAgentInTerminalRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/sessions/${id}/agent/resume-terminal`, {
     method: "POST",
   });
+}
+
+// Fetch a page of an agent session's persisted events. Omit `beforeSeq`
+// for the latest page; pass the current oldest seq to walk backwards.
+export function listAgentEventsRequest(
+  id: string,
+  opts: { limit?: number; beforeSeq?: number } = {},
+): Promise<AgentEventsPageDTO> {
+  const params = new URLSearchParams();
+  if (opts.limit !== undefined) params.set("limit", String(opts.limit));
+  if (opts.beforeSeq !== undefined) {
+    params.set("beforeSeq", String(opts.beforeSeq));
+  }
+  const qs = params.toString();
+  return apiFetch<AgentEventsPageDTO>(
+    `/api/v1/sessions/${id}/agent/events${qs ? `?${qs}` : ""}`,
+    { method: "GET" },
+  );
 }

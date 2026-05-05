@@ -30,6 +30,7 @@ export {
 export {
   deleteSessionRequest,
   getSessionRequest,
+  listAgentEventsRequest,
   listSessionsRequest,
   resumeAgentInTerminalRequest,
   startSessionRequest,

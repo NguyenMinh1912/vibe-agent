@@ -5,10 +5,15 @@ import type { AgentEventDTO } from "@/lib/validations/session-schema";
 import {
   insertAgentEvent,
   listAgentEvents,
+  listAgentEventsPage,
   nextAgentSeq,
 } from "../agent.repository";
 
-import type { IAgentEventBus, IAgentEventStore } from "./agent.types";
+import type {
+  AgentHistoryPage,
+  IAgentEventBus,
+  IAgentEventStore,
+} from "./agent.types";
 import { updateSessionAndPublish } from "./session-state";
 
 // Pull the active todo's user-facing label out of a TodoWrite tool_use
@@ -122,5 +127,31 @@ export class AgentEventStore implements IAgentEventStore {
       event: r.event,
       createdAt: r.createdAt.toISOString(),
     }));
+  }
+
+  // Pull a page of newest events (or older than `beforeSeq`) for the
+  // session-detail UI to render a tail-first transcript without
+  // shipping the entire history every time the panel mounts. The repo
+  // returns rows newest-first; we reverse so callers can append the
+  // page to a transcript that's already ordered ascending by seq.
+  async historyPage(
+    sessionId: string,
+    limit: number,
+    beforeSeq?: number,
+  ): Promise<AgentHistoryPage> {
+    const { rows, hasMore } = await listAgentEventsPage(
+      sessionId,
+      limit,
+      beforeSeq,
+    );
+    const events = rows
+      .map((r) => ({
+        id: r.id,
+        seq: r.seq,
+        event: r.event,
+        createdAt: r.createdAt.toISOString(),
+      }))
+      .reverse();
+    return { events, hasMore };
   }
 }

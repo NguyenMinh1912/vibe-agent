@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, lt, max } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -18,6 +18,32 @@ export async function listAgentEvents(
     .from(sessionAgentEvents)
     .where(eq(sessionAgentEvents.sessionId, sessionId))
     .orderBy(asc(sessionAgentEvents.seq));
+}
+
+// Pull the newest `limit` events with seq < beforeSeq (or simply the newest
+// `limit` when no cursor is given). Returns rows in DESC order; callers
+// reverse if they want them oldest-first. Fetches `limit + 1` so the caller
+// can tell whether more older events exist without a separate count query.
+export async function listAgentEventsPage(
+  sessionId: string,
+  limit: number,
+  beforeSeq?: number,
+): Promise<{ rows: SessionAgentEvent[]; hasMore: boolean }> {
+  const where =
+    beforeSeq === undefined
+      ? eq(sessionAgentEvents.sessionId, sessionId)
+      : and(
+          eq(sessionAgentEvents.sessionId, sessionId),
+          lt(sessionAgentEvents.seq, beforeSeq),
+        );
+  const rows = await db
+    .select()
+    .from(sessionAgentEvents)
+    .where(where)
+    .orderBy(desc(sessionAgentEvents.seq))
+    .limit(limit + 1);
+  const hasMore = rows.length > limit;
+  return { rows: hasMore ? rows.slice(0, limit) : rows, hasMore };
 }
 
 export async function nextAgentSeq(sessionId: string): Promise<number> {

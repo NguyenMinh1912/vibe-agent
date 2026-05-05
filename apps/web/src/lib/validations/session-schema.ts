@@ -89,3 +89,19 @@ export type AgentEventDTO = {
   event: unknown;
   createdAt: string;
 };
+
+// Query schema for the paginated agent-events endpoint. `limit` defaults
+// to 10 (the default page size for the session-detail transcript) and
+// `beforeSeq` is the cursor: omit it for the first page (newest events),
+// pass the lowest seq currently rendered to fetch the next older page.
+export const ListAgentEventsQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(100).default(10),
+  beforeSeq: z.coerce.number().int().nonnegative().optional(),
+});
+export type ListAgentEventsQuery = z.infer<typeof ListAgentEventsQuerySchema>;
+
+export type AgentEventsPageDTO = {
+  events: AgentEventDTO[];
+  hasMore: boolean;
+  runStatus: AgentRunStatus;
+};

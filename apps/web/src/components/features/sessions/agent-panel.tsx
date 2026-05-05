@@ -12,7 +12,13 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   getAgentRequest,
@@ -69,8 +75,19 @@ export function AgentPanel({
   onResumeInTerminal,
   onSessionUpdate,
 }: Props) {
-  const { transcript, summary, runStatus, error, busy, send, cancel } =
-    useAgent(session.id);
+  const {
+    transcript,
+    summary,
+    runStatus,
+    error,
+    busy,
+    send,
+    cancel,
+    hasMore,
+    loadingMore,
+    initialLoading,
+    loadMore,
+  } = useAgent(session.id);
   const [model, setModel] = useState<AgentModel>(
     session.agentModel ?? "claude-sonnet-4-6",
   );
@@ -123,6 +140,12 @@ export function AgentPanel({
   const stickToBottomRef = useRef(true);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const prevRunStatusRef = useRef(runStatus);
+  // Records `scrollHeight` right before a load-more pass so the
+  // post-render layout effect can re-anchor `scrollTop` and stop the
+  // viewport from jumping to the very top when older messages are
+  // prepended.
+  const preLoadScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const transcriptCountRef = useRef(0);
 
   const handleScroll = useCallback(() => {
     const el = scrollerRef.current;
@@ -132,11 +155,38 @@ export function AgentPanel({
     const atBottom = distanceFromBottom < 64;
     stickToBottomRef.current = atBottom;
     setShowJumpToBottom(!atBottom && el.scrollHeight > el.clientHeight + 200);
-  }, []);
+    // Page in older events when the user reaches the top and there's
+    // more to fetch. We capture the current geometry so the layout
+    // effect below can hold the viewport in place after the prepend.
+    if (
+      el.scrollTop < 64 &&
+      hasMore &&
+      !loadingMore &&
+      !initialLoading
+    ) {
+      preLoadScrollRef.current = {
+        height: el.scrollHeight,
+        top: el.scrollTop,
+      };
+      void loadMore();
+    }
+  }, [hasMore, loadingMore, initialLoading, loadMore]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
+    const prevCount = transcriptCountRef.current;
+    transcriptCountRef.current = transcript.length;
+    const prepended =
+      preLoadScrollRef.current !== null && transcript.length > prevCount;
+    if (prepended) {
+      const snapshot = preLoadScrollRef.current!;
+      preLoadScrollRef.current = null;
+      // Keep the message the user was looking at fixed: shift scrollTop
+      // by exactly the height the prepended rows added.
+      el.scrollTop = snapshot.top + (el.scrollHeight - snapshot.height);
+      return;
+    }
     if (stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
@@ -220,7 +270,30 @@ export function AgentPanel({
           onScroll={handleScroll}
           className="absolute inset-0 space-y-2 overflow-y-auto px-4 py-4"
         >
-          {transcript.length === 0 ? (
+          {loadingMore ? (
+            <div className="flex items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              Loading older messages…
+            </div>
+          ) : hasMore ? (
+            <div className="flex items-center justify-center py-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="h-7 gap-1.5 text-xs text-muted-foreground"
+              >
+                Load older messages
+              </Button>
+            </div>
+          ) : null}
+          {initialLoading ? (
+            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+            </div>
+          ) : transcript.length === 0 ? (
             <EmptyState />
           ) : (
             transcript.map((item) => (
