@@ -30,7 +30,7 @@ export function DocsWorkspace({ project, pages }: Props) {
   }
 
   return (
-    <div className="relative flex h-[calc(100vh-3rem)] min-h-0 w-full overflow-hidden">
+    <div className="relative flex h-screen min-h-0 w-full overflow-hidden md:h-[calc(100vh-3rem)]">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/50 md:hidden"
