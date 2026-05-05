@@ -77,6 +77,11 @@ export {
   searchProjectFilesRequest,
 } from "./filesystem";
 export {
+  getWorktreeFileRequest,
+  getWorktreeTreeRequest,
+  saveWorktreeFileRequest,
+} from "./editor-files";
+export {
   createIssueTypeRequest,
   deleteIssueTypeRequest,
   listIssueTypesRequest,

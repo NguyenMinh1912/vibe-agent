@@ -8,6 +8,7 @@ import { GitDiffButton } from "@/components/features/issues/git-diff/git-diff-bu
 import { IssueDetailView } from "@/components/features/issues/issue-detail-view";
 import { OpenInTerminalButton } from "@/components/features/issues/open-in-terminal-button";
 import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-button";
+import { OpenOnlineEditorButton } from "@/components/features/issues/open-online-editor-button";
 import { PreviewButton } from "@/components/features/issues/preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { getIssueById } from "@/server/issues";
@@ -65,6 +66,7 @@ export default async function IssueDetailPage({
             defaultBody={issue.description ?? ""}
             existingPrUrl={issue.prUrl}
           />
+          <OpenOnlineEditorButton projectId={project.id} issueId={issue.id} />
           <OpenInVSCodeButton issueId={issue.id} />
           <OpenInTerminalButton issueId={issue.id} />
         </div>

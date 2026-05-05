@@ -3,6 +3,11 @@ import "server-only";
 import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 
 import { openInVSCode } from "@/server/editor";
+import {
+  listWorktreeTree,
+  readWorktreeFile,
+  writeWorktreeFile,
+} from "@/server/editor-files";
 import { browseFolder, searchProjectFiles } from "@/server/filesystem";
 import {
   cleanupIssueResources,
@@ -87,6 +92,11 @@ export const inProcessHostClient: HostClient = {
 
   // ---- Worktrees ------------------------------------------------------
   ensureIssueWorktree,
+
+  // ---- Worktree file editor -------------------------------------------
+  listWorktreeTree,
+  readWorktreeFile,
+  writeWorktreeFile,
 
   // ---- Sessions (arrow-wrapped to dodge the circular init order) -----
   listAllSessions: () => sessionService.listAllSessions(),

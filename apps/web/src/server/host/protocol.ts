@@ -20,6 +20,10 @@ import type {
 } from "@vibe/host-protocol";
 
 import type {
+  WorktreeFileContentDTO,
+  WorktreeTreeDTO,
+} from "@/lib/validations/editor-schema";
+import type {
   BrowseFolderDTO,
   BrowseFolderQuery,
   ProjectFileEntryDTO,
@@ -115,6 +119,21 @@ export interface HostClient {
     repoPath: string;
     issueKey: string;
   }): Promise<string>;
+
+  // ---- Worktree file editor -------------------------------------------
+  listWorktreeTree(input: {
+    worktreePath: string;
+    relPath: string;
+  }): Promise<WorktreeTreeDTO>;
+  readWorktreeFile(input: {
+    worktreePath: string;
+    relPath: string;
+  }): Promise<WorktreeFileContentDTO>;
+  writeWorktreeFile(input: {
+    worktreePath: string;
+    relPath: string;
+    content: string;
+  }): Promise<WorktreeFileContentDTO>;
 
   // ---- Sessions --------------------------------------------------------
   listAllSessions(): Promise<SessionWithIssueDTO[]>;
