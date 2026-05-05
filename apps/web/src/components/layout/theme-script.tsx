@@ -25,5 +25,5 @@ export function ThemeScript() {
 
   const code = `(function(){try{var c=${payload};var r=document.documentElement;var s=null;try{s=localStorage.getItem(c.storageKey)}catch(e){}var id=s||c.defaultTheme;var resolved=id==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):id;var cls=c.valueMap[resolved]||resolved;if(c.allClasses.length)r.classList.remove.apply(r.classList,c.allClasses);if(cls)cls.split(" ").forEach(function(x){if(x)r.classList.add(x)});var v=c.variantMap[resolved]||(resolved==="dark"?"dark":"light");if(v==="dark"||v==="light")r.style.colorScheme=v}catch(e){}})();`;
 
-  return <script dangerouslySetInnerHTML={{ __html: code }} />;
+  return <script dangerouslySetInnerHTML={{ __html: code }} suppressHydrationWarning />;
 }
