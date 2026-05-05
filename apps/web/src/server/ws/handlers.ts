@@ -59,18 +59,15 @@ const handlers: {
   },
 
   "session-agent-events": async ({ sessionId }, e) => {
+    // History is fetched separately via GET /api/v1/sessions/[id]/agent/events
+    // so the panel can paginate (last 10 first, scroll-to-top loads more).
+    // This stream now only carries the synthetic run_status snapshot and
+    // live events that arrive after the subscription is established. The
+    // client de-duplicates by `seq` so an event persisted between the REST
+    // fetch and this subscribe is harmless.
     const host = getHostClient();
-    const history = await host.getAgentHistory(sessionId);
     const session = await getSessionById(sessionId);
 
-    for (const ev of history) {
-      if (e.signal.aborted) return;
-      e.emit(ev);
-    }
-
-    // Synthetic run_status (seq=-1) so a reconnecting client knows whether
-    // an agent run is mid-flight even though the persisted history doesn't
-    // record terminal status events. Same logic the SSE route used.
     const liveStatus = host.isAgentRunning(sessionId)
       ? "running"
       : session.agentRunStatus;
@@ -81,12 +78,7 @@ const handlers: {
       createdAt: new Date().toISOString(),
     });
 
-    let lastSeq = history.length > 0 ? history[history.length - 1].seq : -1;
-    const unsubscribe = host.subscribeAgent(sessionId, (ev) => {
-      if (ev.seq >= 0 && ev.seq <= lastSeq) return;
-      if (ev.seq > lastSeq) lastSeq = ev.seq;
-      e.emit(ev);
-    });
+    const unsubscribe = host.subscribeAgent(sessionId, (ev) => e.emit(ev));
     e.signal.addEventListener("abort", unsubscribe);
   },
 

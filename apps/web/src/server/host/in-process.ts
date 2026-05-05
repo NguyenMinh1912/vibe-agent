@@ -105,6 +105,8 @@ export const inProcessHostClient: HostClient = {
   // ---- Agent runtime --------------------------------------------------
   cancelAgentRun: (sessionId) => agent.cancelAgentRun(sessionId),
   getAgentHistory: (sessionId) => agent.getAgentHistory(sessionId),
+  getAgentHistoryPage: (sessionId, limit, beforeSeq) =>
+    agent.getAgentHistoryPage(sessionId, limit, beforeSeq),
   isAgentRunning: (sessionId) => agent.isAgentRunning(sessionId),
   subscribeAgent: (sessionId, listener) =>
     agent.subscribeAgent(sessionId, listener),

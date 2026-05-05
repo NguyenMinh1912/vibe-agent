@@ -19,6 +19,11 @@ export interface IAgentEventBus {
   broadcast(sessionId: string, event: AgentEventDTO): void;
 }
 
+export type AgentHistoryPage = {
+  events: AgentEventDTO[];
+  hasMore: boolean;
+};
+
 export interface IAgentEventStore {
   append(
     sessionId: string,
@@ -26,6 +31,11 @@ export interface IAgentEventStore {
     ndjsonOffset?: number,
   ): Promise<void>;
   history(sessionId: string): Promise<AgentEventDTO[]>;
+  historyPage(
+    sessionId: string,
+    limit: number,
+    beforeSeq?: number,
+  ): Promise<AgentHistoryPage>;
 }
 
 export interface IRunRegistry {

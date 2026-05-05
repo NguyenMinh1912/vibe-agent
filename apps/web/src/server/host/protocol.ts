@@ -36,7 +36,10 @@ import type {
 import type { OpenEditorResult } from "@/server/editor";
 import type { IssueDiff } from "@/server/issues/diff";
 import type { CreatePullRequestResult } from "@/server/issues/pr";
-import type { AgentEventListener } from "@/server/sessions/agent/agent.types";
+import type {
+  AgentEventListener,
+  AgentHistoryPage,
+} from "@/server/sessions/agent/agent.types";
 import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
 
 export interface HostClient {
@@ -132,6 +135,11 @@ export interface HostClient {
   // ---- Agent runtime ---------------------------------------------------
   cancelAgentRun(sessionId: string): Promise<void>;
   getAgentHistory(sessionId: string): Promise<AgentEventDTO[]>;
+  getAgentHistoryPage(
+    sessionId: string,
+    limit: number,
+    beforeSeq?: number,
+  ): Promise<AgentHistoryPage>;
   isAgentRunning(sessionId: string): boolean;
   subscribeAgent(
     sessionId: string,
