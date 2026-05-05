@@ -214,13 +214,13 @@ export function ScmPanel({
   }, [status]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col text-[12px] text-[#cccccc]">
+    <div className="flex h-full min-h-0 flex-col text-[12px] text-foreground">
       {branch ? (
-        <div className="flex shrink-0 items-center gap-1.5 border-b border-[#2d2d30] px-3 py-2 text-[11px] text-[#969696]">
+        <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-2 text-[11px] text-muted-foreground">
           <GitBranch className="size-3.5 shrink-0" />
           <span className="truncate font-mono">{branch}</span>
           {status && (status.ahead > 0 || status.behind > 0) ? (
-            <span className="ml-auto font-mono text-[#969696]">
+            <span className="ml-auto font-mono text-muted-foreground">
               {status.ahead > 0 ? `↑${status.ahead}` : ""}
               {status.behind > 0 ? `↓${status.behind}` : ""}
             </span>
@@ -228,7 +228,7 @@ export function ScmPanel({
         </div>
       ) : null}
 
-      <div className="shrink-0 border-b border-[#2d2d30] p-2">
+      <div className="shrink-0 border-b border-border p-2">
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
@@ -236,8 +236,8 @@ export function ScmPanel({
           placeholder="Message (Ctrl+Enter to commit)"
           rows={2}
           className={cn(
-            "w-full resize-none rounded-sm border border-[#3c3c3c] bg-[#1e1e1e] px-2 py-1.5 text-[12px] text-[#cccccc]",
-            "placeholder:text-[#6c6c6c] focus:border-[#007acc] focus:outline-none",
+            "w-full resize-none rounded-sm border border-input bg-background px-2 py-1.5 text-[12px] text-foreground",
+            "placeholder:text-muted-foreground focus:border-ring focus:outline-none",
           )}
         />
         <button
@@ -246,8 +246,8 @@ export function ScmPanel({
           disabled={committing || stagedCount === 0 || !message.trim()}
           className={cn(
             "mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-sm px-2 py-1.5 text-[12px] font-medium transition-colors",
-            "bg-[#0e639c] text-white hover:bg-[#1177bb]",
-            "disabled:cursor-not-allowed disabled:bg-[#3c3c3c] disabled:text-[#888888]",
+            "bg-primary text-primary-foreground hover:bg-primary/90",
+            "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
           )}
           title={
             stagedCount === 0
@@ -267,14 +267,14 @@ export function ScmPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading && !status ? (
-          <div className="flex items-center justify-center gap-2 px-3 py-4 text-[11px] text-[#6c6c6c]">
+          <div className="flex items-center justify-center gap-2 px-3 py-4 text-[11px] text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />
             Loading…
           </div>
         ) : error ? (
-          <div className="px-3 py-3 text-[11px] text-[#f48771]">{error}</div>
+          <div className="px-3 py-3 text-[11px] text-destructive">{error}</div>
         ) : !status || (stagedCount === 0 && unstagedCount === 0) ? (
-          <div className="px-3 py-4 text-[11px] text-[#6c6c6c]">
+          <div className="px-3 py-4 text-[11px] text-muted-foreground">
             No changes detected.
           </div>
         ) : (
@@ -360,11 +360,11 @@ function ChangeGroup({
   onDiscard,
 }: GroupProps) {
   return (
-    <div className="border-b border-[#2d2d30] last:border-b-0">
-      <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
+    <div className="border-b border-border last:border-b-0">
+      <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-foreground">
         <span className="flex items-center gap-2">
           {title}
-          <span className="rounded-sm bg-[#3c3c3c] px-1.5 py-0.5 text-[10px] font-mono normal-case tracking-normal text-[#cccccc]">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-mono normal-case tracking-normal text-muted-foreground">
             {count}
           </span>
         </span>
@@ -373,7 +373,7 @@ function ChangeGroup({
           onClick={onAction}
           title={actionLabel}
           aria-label={actionLabel}
-          className="rounded-sm p-1 text-[#969696] transition-colors hover:bg-white/10 hover:text-white"
+          className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           {actionIcon}
         </button>
@@ -432,8 +432,8 @@ function ChangeRow({
   return (
     <li
       className={cn(
-        "group flex cursor-pointer items-center gap-1.5 px-3 py-1 hover:bg-[#2a2d2e]",
-        selected && "bg-[#094771] hover:bg-[#094771]",
+        "group flex cursor-pointer items-center gap-1.5 px-3 py-1 hover:bg-accent/60",
+        selected && "bg-accent text-accent-foreground hover:bg-accent",
       )}
       onClick={handleClick}
       role="button"
@@ -449,14 +449,14 @@ function ChangeRow({
       <span className="min-w-0 flex-1 truncate text-[12px]">
         <span className={cn(statusTextColor(change.status))}>{name}</span>
         {dir ? (
-          <span className="ml-2 truncate text-[11px] text-[#969696]">
+          <span className="ml-2 truncate text-[11px] text-muted-foreground">
             {dir}
           </span>
         ) : null}
       </span>
       <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
         {pending ? (
-          <Loader2 className="size-3.5 animate-spin text-[#969696]" />
+          <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
         ) : (
           <>
             {showDiscard ? (
@@ -468,7 +468,7 @@ function ChangeRow({
                 }}
                 title="Discard changes"
                 aria-label="Discard changes"
-                className="rounded-sm p-1 text-[#969696] transition-colors hover:bg-white/10 hover:text-white"
+                className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <RotateCcw className="size-3.5" />
               </button>
@@ -481,7 +481,7 @@ function ChangeRow({
               }}
               title={itemActionTitle}
               aria-label={itemActionTitle}
-              className="rounded-sm p-1 text-[#969696] transition-colors hover:bg-white/10 hover:text-white"
+              className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               {itemActionIcon}
             </button>
@@ -541,36 +541,37 @@ function statusLetter(status: ScmChangeDTO["status"]): string {
   }
 }
 
-// Colors mirror VS Code's SCM palette.
+// Colors mirror VS Code's SCM palette but resolve through theme tokens so
+// they adapt to whichever theme the user has selected.
 function statusBadgeColor(status: ScmChangeDTO["status"]): string {
   switch (status) {
     case "added":
     case "untracked":
-      return "text-[#73c991]";
+      return "text-success";
     case "modified":
-      return "text-[#e2c08d]";
+      return "text-warning";
     case "deleted":
-      return "text-[#f48771]";
+      return "text-destructive";
     case "renamed":
     case "copied":
-      return "text-[#75beff]";
+      return "text-info";
     case "conflicted":
-      return "text-[#f48771]";
+      return "text-destructive";
     case "type-changed":
-      return "text-[#c586c0]";
+      return "text-primary";
   }
 }
 
 function statusTextColor(status: ScmChangeDTO["status"]): string {
   switch (status) {
     case "deleted":
-      return "text-[#f48771] line-through";
+      return "text-destructive line-through";
     case "untracked":
-      return "text-[#73c991]";
+      return "text-success";
     case "conflicted":
-      return "text-[#f48771]";
+      return "text-destructive";
     default:
-      return "text-[#cccccc]";
+      return "text-foreground";
   }
 }
 
@@ -578,16 +579,16 @@ function statusDotColor(status: ScmChangeDTO["status"]): string {
   switch (status) {
     case "added":
     case "untracked":
-      return "bg-[#73c991]";
+      return "bg-success";
     case "modified":
-      return "bg-[#e2c08d]";
+      return "bg-warning";
     case "deleted":
     case "conflicted":
-      return "bg-[#f48771]";
+      return "bg-destructive";
     case "renamed":
     case "copied":
-      return "bg-[#75beff]";
+      return "bg-info";
     case "type-changed":
-      return "bg-[#c586c0]";
+      return "bg-primary";
   }
 }

@@ -240,7 +240,7 @@ export function GlobalTerminalPanel() {
       {/* Terminal area — render every active terminal mounted but only show
           the active one. Mounting/unmounting on tab switch would tear down
           the xterm instance and lose scrollback. */}
-      <div className="relative flex-1 overflow-hidden bg-[#0b0b0c]">
+      <div className="relative flex-1 overflow-hidden bg-editor-terminal-background">
         {tabs.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             No terminals open. Click + to start a new one.

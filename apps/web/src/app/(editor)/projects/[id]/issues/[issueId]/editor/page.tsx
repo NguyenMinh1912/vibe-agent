@@ -40,20 +40,20 @@ export default async function IssueEditorPage({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#2d2d30] bg-[#3c3c3c] px-3 text-xs text-[#cccccc]">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-muted px-3 text-xs text-foreground">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href={`/projects/${project.id}/issues/${issue.id}`}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[#969696] transition-colors hover:bg-white/5 hover:text-white"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             title="Back to issue"
           >
             <ChevronLeft className="size-3.5" />
             {issue.key}
           </Link>
-          <span className="text-[#5a5a5a]">/</span>
-          <span className="truncate text-[#cccccc]">{issue.title}</span>
+          <span className="text-muted-foreground/60">/</span>
+          <span className="truncate text-foreground">{issue.title}</span>
         </div>
-        <div className="hidden items-center gap-1 text-[#969696] sm:flex">
+        <div className="hidden items-center gap-1 text-muted-foreground sm:flex">
           <GitBranch className="size-3.5" />
           <span className="font-mono text-[11px]">{branch}</span>
         </div>

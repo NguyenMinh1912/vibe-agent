@@ -239,8 +239,8 @@ export function IssueEditorView({ issueId, branch }: Props) {
       <EditorActivityBar active={activeView} onSelect={setActiveView} />
       <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
         <ResizablePanel defaultSize={20} minSize={12} maxSize={40}>
-          <div className="flex h-full flex-col border-r border-[#2d2d30] bg-[#252526]">
-            <div className="flex h-8 shrink-0 items-center border-b border-[#2d2d30] px-4 text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
+          <div className="flex h-full flex-col border-r border-border bg-surface">
+            <div className="flex h-8 shrink-0 items-center border-b border-border px-4 text-[11px] font-semibold uppercase tracking-wider text-foreground">
               {sidebarTitle}
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
@@ -263,9 +263,9 @@ export function IssueEditorView({ issueId, branch }: Props) {
             </div>
           </div>
         </ResizablePanel>
-        <ResizableHandle className="w-px bg-[#2d2d30] hover:bg-[#007acc]" />
+        <ResizableHandle className="w-px bg-border hover:bg-primary" />
         <ResizablePanel defaultSize={80} minSize={40}>
-          <div className="flex h-full flex-col bg-[#1e1e1e]">
+          <div className="flex h-full flex-col bg-background">
             {scmSelection ? (
               <ScmDiffTabBar
                 selection={scmSelection}
@@ -280,7 +280,7 @@ export function IssueEditorView({ issueId, branch }: Props) {
                 onClose={handleCloseTab}
               />
             )}
-            <div className="min-h-0 flex-1 bg-[#1e1e1e]">
+            <div className="min-h-0 flex-1 bg-background">
               {scmSelection ? (
                 <ScmDiffViewer
                   key={`${scmSelection.source}:${scmSelection.path}`}
@@ -288,16 +288,16 @@ export function IssueEditorView({ issueId, branch }: Props) {
                   selection={scmSelection}
                 />
               ) : loading ? (
-                <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
+                <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="size-3 animate-spin" />
                   Loading file…
                 </div>
               ) : error ? (
-                <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>
+                <div className="px-4 py-3 text-sm text-destructive">{error}</div>
               ) : !loaded ? (
                 <EmptyState />
               ) : loaded.isBinary ? (
-                <div className="px-4 py-3 text-sm text-[#969696]">
+                <div className="px-4 py-3 text-sm text-muted-foreground">
                   {loaded.path} is a binary file or exceeds the editable size
                   limit.
                 </div>
@@ -316,13 +316,13 @@ export function IssueEditorView({ issueId, branch }: Props) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
+    <div className="flex h-full min-h-0 flex-col bg-background">
       {terminalOpen ? (
         <ResizablePanelGroup direction="vertical" className="min-h-0 flex-1">
           <ResizablePanel defaultSize={65} minSize={20}>
             {workbench}
           </ResizablePanel>
-          <ResizableHandle className="h-px bg-[#2d2d30] hover:bg-[#007acc]" />
+          <ResizableHandle className="h-px bg-border hover:bg-primary" />
           <ResizablePanel defaultSize={35} minSize={12}>
             <EditorTerminalPanel
               issueId={issueId}
@@ -365,24 +365,24 @@ function EditorTabBar({
 }) {
   if (!path) {
     return (
-      <div className="flex h-9 shrink-0 items-center border-b border-[#2d2d30] bg-[#252526]" />
+      <div className="flex h-9 shrink-0 items-center border-b border-border bg-surface" />
     );
   }
   const name = basename(path);
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-[#2d2d30] bg-[#252526]">
-      <div className="group flex items-center gap-2 border-r border-[#2d2d30] bg-[#1e1e1e] px-3 text-xs text-[#ffffff]">
+    <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface">
+      <div className="group flex items-center gap-2 border-r border-border bg-background px-3 text-xs text-foreground">
         <span className="font-medium">{name}</span>
         {dirty ? (
           <span
-            className="size-2 rounded-full bg-[#cccccc]"
+            className="size-2 rounded-full bg-foreground"
             aria-label="Unsaved changes"
           />
         ) : null}
         <button
           type="button"
           onClick={onClose}
-          className="ml-1 rounded p-0.5 text-[#969696] opacity-60 transition-all hover:bg-white/10 hover:text-white group-hover:opacity-100"
+          className="ml-1 rounded p-0.5 text-muted-foreground opacity-60 transition-all hover:bg-accent hover:text-accent-foreground group-hover:opacity-100"
           title="Close"
         >
           <X className="size-3.5" />
@@ -396,8 +396,8 @@ function EditorTabBar({
           title="Save (Ctrl/Cmd+S)"
           className={cn(
             "inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors",
-            "bg-[#0e639c] text-white hover:bg-[#1177bb]",
-            "disabled:cursor-not-allowed disabled:bg-[#3c3c3c] disabled:text-[#888888]",
+            "bg-primary text-primary-foreground hover:bg-primary/90",
+            "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
           )}
         >
           {saving ? (
@@ -414,9 +414,9 @@ function EditorTabBar({
 
 function EmptyState() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 text-[#6c6c6c]">
+    <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
       <div className="text-sm">Select a file from the Explorer to begin</div>
-      <div className="font-mono text-[11px] text-[#5a5a5a]">
+      <div className="font-mono text-[11px] text-muted-foreground/70">
         Ctrl/Cmd + S to save
       </div>
     </div>
@@ -432,16 +432,16 @@ function ScmDiffTabBar({
 }) {
   const name = basename(selection.path);
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-[#2d2d30] bg-[#252526]">
-      <div className="group flex items-center gap-2 border-r border-[#2d2d30] bg-[#1e1e1e] px-3 text-xs text-[#ffffff]">
+    <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface">
+      <div className="group flex items-center gap-2 border-r border-border bg-background px-3 text-xs text-foreground">
         <span className="font-medium">{name}</span>
-        <span className="rounded-sm bg-[#3c3c3c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#cccccc]">
+        <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
           {selection.source === "staged" ? "Staged" : "Diff"}
         </span>
         <button
           type="button"
           onClick={onClose}
-          className="ml-1 rounded p-0.5 text-[#969696] opacity-60 transition-all hover:bg-white/10 hover:text-white group-hover:opacity-100"
+          className="ml-1 rounded p-0.5 text-muted-foreground opacity-60 transition-all hover:bg-accent hover:text-accent-foreground group-hover:opacity-100"
           title="Close"
         >
           <X className="size-3.5" />
@@ -469,7 +469,7 @@ function StatusBar({
   onToggleTerminal: () => void;
 }) {
   return (
-    <div className="flex h-6 shrink-0 items-center justify-between border-t border-[#007acc] bg-[#007acc] px-2 text-[11px] text-white">
+    <div className="flex h-6 shrink-0 items-center justify-between border-t border-editor-statusbar bg-editor-statusbar px-2 text-[11px] text-editor-statusbar-foreground">
       <div className="flex items-center gap-3">
         {branch ? (
           <span className="inline-flex items-center gap-1">
@@ -499,8 +499,8 @@ function StatusBar({
           aria-pressed={terminalOpen}
           title="Toggle terminal (Ctrl+`)"
           className={cn(
-            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-white/15",
-            terminalOpen && "bg-white/20",
+            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-black/15 dark:hover:bg-white/15",
+            terminalOpen && "bg-black/20 dark:bg-white/20",
           )}
         >
           <TerminalSquare className="size-3" />

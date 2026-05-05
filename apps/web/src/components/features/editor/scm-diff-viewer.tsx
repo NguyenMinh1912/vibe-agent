@@ -47,28 +47,28 @@ export function ScmDiffViewer({ issueId, selection }: Props) {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 text-xs text-[#969696]">
+      <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
         <Loader2 className="size-3 animate-spin" />
         Loading diff…
       </div>
     );
   }
   if (error) {
-    return <div className="px-4 py-3 text-sm text-[#f48771]">{error}</div>;
+    return <div className="px-4 py-3 text-sm text-destructive">{error}</div>;
   }
   if (!diff) return null;
 
   const isBinary = diff.isBinary || parsed.isBinary;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#1e1e1e] text-[#cccccc]">
-      <div className="flex shrink-0 items-center gap-2 border-b border-[#2d2d30] bg-[#252526] px-3 py-2 text-[12px]">
-        <span className="rounded-sm bg-[#3c3c3c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#cccccc]">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 text-[12px]">
+        <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
           {selection.source === "staged" ? "Staged" : "Working tree"}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono">
           {diff.oldPath && diff.oldPath !== diff.path ? (
-            <span className="text-[#969696]">
+            <span className="text-muted-foreground">
               {diff.oldPath}
               <span className="px-1">→</span>
             </span>
@@ -78,17 +78,17 @@ export function ScmDiffViewer({ issueId, selection }: Props) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto font-mono text-[12px] leading-5">
         {isBinary ? (
-          <div className="px-3 py-3 text-xs italic text-[#969696]">
+          <div className="px-3 py-3 text-xs italic text-muted-foreground">
             Binary file not shown.
           </div>
         ) : parsed.hunks.length === 0 ? (
-          <div className="px-3 py-3 text-xs italic text-[#969696]">
+          <div className="px-3 py-3 text-xs italic text-muted-foreground">
             No textual changes.
           </div>
         ) : (
           parsed.hunks.map((hunk, i) => (
             <div key={`${hunk.header}-${i}`}>
-              <div className="bg-[#2a2d2e] px-2 py-1 text-[11px] text-[#75beff]">
+              <div className="bg-muted px-2 py-1 text-[11px] text-info">
                 {hunk.header}
               </div>
               {hunk.lines.map((line, j) => (
@@ -96,21 +96,21 @@ export function ScmDiffViewer({ issueId, selection }: Props) {
                   key={j}
                   className={cn(
                     "flex whitespace-pre",
-                    line.kind === "added" && "bg-[#1c3026]",
-                    line.kind === "removed" && "bg-[#3a1d1d]",
+                    line.kind === "added" && "bg-editor-diff-added",
+                    line.kind === "removed" && "bg-editor-diff-removed",
                   )}
                 >
-                  <span className="w-10 shrink-0 select-none px-1 text-right text-[#6c6c6c]">
+                  <span className="w-10 shrink-0 select-none px-1 text-right text-muted-foreground">
                     {line.oldNumber ?? ""}
                   </span>
-                  <span className="w-10 shrink-0 select-none px-1 text-right text-[#6c6c6c]">
+                  <span className="w-10 shrink-0 select-none px-1 text-right text-muted-foreground">
                     {line.newNumber ?? ""}
                   </span>
                   <span
                     className={cn(
                       "w-4 shrink-0 select-none text-center",
-                      line.kind === "added" && "text-[#73c991]",
-                      line.kind === "removed" && "text-[#f48771]",
+                      line.kind === "added" && "text-success",
+                      line.kind === "removed" && "text-destructive",
                     )}
                   >
                     {line.kind === "added"

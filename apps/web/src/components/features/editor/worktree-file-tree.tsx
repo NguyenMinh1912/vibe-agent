@@ -132,7 +132,7 @@ export function WorktreeFileTree({ issueId, selectedPath, onSelect }: Props) {
 
   if (!root || root.loading) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 text-xs text-[#969696]">
+      <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
         <Loader2 className="size-3 animate-spin" />
         Loading…
       </div>
@@ -140,12 +140,12 @@ export function WorktreeFileTree({ issueId, selectedPath, onSelect }: Props) {
   }
   if (root.error) {
     return (
-      <div className="px-3 py-2 text-xs text-[#f48771]">{root.error}</div>
+      <div className="px-3 py-2 text-xs text-destructive">{root.error}</div>
     );
   }
 
   return (
-    <div className="text-[13px] text-[#cccccc]">
+    <div className="text-[13px] text-foreground">
       {(root.entries ?? []).map((entry) => (
         <TreeRow
           key={entry.path}
@@ -186,22 +186,22 @@ function TreeRow({
         <button
           type="button"
           onClick={() => onToggle(entry.path)}
-          className="flex h-[22px] w-full items-center gap-1 text-left text-[#cccccc] hover:bg-[#2a2d2e]"
+          className="flex h-[22px] w-full items-center gap-1 text-left text-foreground hover:bg-accent/60"
           style={indent}
           title={entry.path}
         >
           {expanded ? (
-            <ChevronDown className="size-3.5 shrink-0 text-[#969696]" />
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-[#969696]" />
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
           )}
           <Folder
-            className="size-3.5 shrink-0 text-[#dcb67a]"
-            fill={expanded ? "#dcb67a" : "none"}
+            className="size-3.5 shrink-0 text-editor-folder-icon"
+            fill={expanded ? "currentColor" : "none"}
           />
           <span className="truncate">{entry.name}</span>
           {dir?.loading ? (
-            <Loader2 className="size-3 animate-spin text-[#969696]" />
+            <Loader2 className="size-3 animate-spin text-muted-foreground" />
           ) : null}
         </button>
         {expanded && dir?.entries
@@ -219,7 +219,7 @@ function TreeRow({
           : null}
         {expanded && dir?.error ? (
           <div
-            className="py-0.5 text-[11px] text-[#f48771]"
+            className="py-0.5 text-[11px] text-destructive"
             style={{ paddingLeft: (depth + 1) * 12 + 18 }}
           >
             {dir.error}
@@ -237,8 +237,8 @@ function TreeRow({
       className={cn(
         "flex h-[22px] w-full items-center gap-1 text-left",
         isSelected
-          ? "bg-[#37373d] text-white"
-          : "text-[#cccccc] hover:bg-[#2a2d2e]",
+          ? "bg-accent text-accent-foreground"
+          : "text-foreground hover:bg-accent/60",
       )}
       style={indent}
       title={entry.path}
