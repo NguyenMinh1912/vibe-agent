@@ -72,7 +72,9 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
           variant="ghost"
           size="icon-sm"
           aria-label="Toggle terminal"
+          aria-keyshortcuts="Alt+T"
           aria-pressed={terminalOpen}
+          title="Toggle terminal (Alt+T)"
           onClick={() => void toggleTerminal()}
         >
           <Terminal />

@@ -5,6 +5,8 @@ import { GlobalTerminalPanel } from "@/components/features/terminal/global-termi
 import { GlobalTerminalProvider } from "@/components/features/terminal/global-terminal-provider";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { GlobalShortcuts } from "@/components/layout/global-shortcuts";
+import { KeyboardShortcutsProvider } from "@/components/layout/keyboard-shortcuts-provider";
 import { SidebarProvider } from "@/components/layout/sidebar-provider";
 import { ThemedToaster } from "@/components/layout/themed-toaster";
 import { getCurrentUser } from "@/server/auth";
@@ -22,19 +24,22 @@ export default async function AppLayout({
 
   return (
     <AuthProvider initialUser={user}>
-      <SidebarProvider>
-        <GlobalTerminalProvider>
-          <div className="flex min-h-screen">
-            <AppSidebar projects={projects} />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <AppHeader projects={projects} />
-              <main className="flex-1 overflow-y-auto">{children}</main>
+      <KeyboardShortcutsProvider>
+        <SidebarProvider>
+          <GlobalTerminalProvider>
+            <GlobalShortcuts />
+            <div className="flex min-h-screen">
+              <AppSidebar projects={projects} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <AppHeader projects={projects} />
+                <main className="flex-1 overflow-y-auto">{children}</main>
+              </div>
             </div>
-          </div>
-          <GlobalTerminalPanel />
-          <ThemedToaster />
-        </GlobalTerminalProvider>
-      </SidebarProvider>
+            <GlobalTerminalPanel />
+            <ThemedToaster />
+          </GlobalTerminalProvider>
+        </SidebarProvider>
+      </KeyboardShortcutsProvider>
     </AuthProvider>
   );
 }
