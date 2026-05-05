@@ -40,6 +40,7 @@ export function DeleteProjectDialog({
       onOpenChange(false);
       toast.success(`Project "${projectName}" deleted`);
       router.push("/");
+      router.refresh();
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Failed to delete project",
