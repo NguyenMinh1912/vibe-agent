@@ -52,10 +52,63 @@ export async function tmuxNewSession({
 }
 
 export async function tmuxKillSession(name: string): Promise<void> {
+  // tmux kill-session only sends SIGHUP to the pane processes, which the
+  // headless `claude` Node CLI ignores — so cancelling a run would leave
+  // the agent (and its tool subprocesses) running until they finished
+  // naturally. Walk the pane's child tree and SIGKILL every descendant
+  // first; then drop the tmux session for cleanup.
+  const panePids = await listPanePidsForSession(name);
+  for (const pid of panePids) {
+    await killProcessTree(pid);
+  }
   try {
     await execFileP("tmux", ["kill-session", "-t", name]);
   } catch {
     // Idempotent — silently ignore if it's already gone.
+  }
+}
+
+async function listPanePidsForSession(name: string): Promise<number[]> {
+  try {
+    const { stdout } = await execFileP("tmux", [
+      "list-panes",
+      "-s",
+      "-t",
+      name,
+      "-F",
+      "#{pane_pid}",
+    ]);
+    return stdout
+      .split("\n")
+      .map((s) => Number.parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  } catch {
+    // Session missing or tmux unavailable — caller falls back to no-op.
+    return [];
+  }
+}
+
+async function killProcessTree(pid: number): Promise<void> {
+  // Recurse into descendants before killing the parent so `pgrep -P`
+  // can still see them; once the parent exits its children re-parent
+  // to init and disappear from `-P` queries.
+  let children: number[] = [];
+  try {
+    const { stdout } = await execFileP("pgrep", ["-P", String(pid)]);
+    children = stdout
+      .split("\n")
+      .map((s) => Number.parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  } catch {
+    // pgrep exits 1 when no matches — treat as "no children".
+  }
+  for (const child of children) {
+    await killProcessTree(child);
+  }
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Already gone — nothing to do.
   }
 }
 
