@@ -22,7 +22,12 @@ import { attachBrowserStream } from "@/server/ws/server";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOST ?? "0.0.0.0";
-const port = Number.parseInt(process.env.PORT ?? "3000", 10);
+
+const _pFlag = process.argv.indexOf("-p");
+const port =
+  _pFlag !== -1 && process.argv[_pFlag + 1]
+    ? Number.parseInt(process.argv[_pFlag + 1], 10)
+    : Number.parseInt(process.env.PORT ?? "3000", 10);
 
 const STREAM_PATH = "/api/v1/ws";
 
