@@ -84,6 +84,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
   return {
     id: row.id,
     name: row.name,
+    icon: row.icon ?? null,
     aiProviderId: row.aiProviderId,
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
@@ -140,6 +141,7 @@ export async function createAgent(
   await assertModelBelongsToProvider(input.aiProviderId, input.model);
   const row = await insertAgent({
     name: input.name,
+    icon: input.icon ?? null,
     aiProviderId: input.aiProviderId,
     model: input.model,
     executionMode: input.executionMode,

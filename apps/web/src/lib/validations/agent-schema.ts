@@ -18,6 +18,7 @@ export const McpAllowedToolsSchema = z.array(McpToolNameSchema).max(64);
 
 export const CreateAgentSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  icon: z.string().trim().max(10).nullable().optional(),
   aiProviderId: z
     .string()
     .uuid({ message: "Choose an AI provider" }),
@@ -38,6 +39,7 @@ export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
 export const UpdateAgentSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
+    icon: z.string().trim().max(10).nullable().optional(),
     aiProviderId: z.string().uuid().optional(),
     model: z.string().trim().min(1).max(100).optional(),
     executionMode: AgentExecutionModeSchema.optional(),
@@ -107,6 +109,7 @@ export type AgentMcpDTO = {
 export type AgentDTO = {
   id: string;
   name: string;
+  icon: string | null;
   aiProviderId: string;
   model: string;
   executionMode: AgentExecutionMode;

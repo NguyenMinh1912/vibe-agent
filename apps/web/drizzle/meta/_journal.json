@@ -232,6 +232,13 @@
       "when": 1778428800006,
       "tag": "0032_melodic_dreaming_celestial",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1777979170050,
+      "tag": "0033_aspiring_toad",
+      "breakpoints": true
     }
   ]
 }
