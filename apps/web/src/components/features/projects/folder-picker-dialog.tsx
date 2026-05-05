@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Folder,
   FolderGit2,
+  FolderPlus,
   Home,
   Loader2,
   RefreshCw,
@@ -27,7 +28,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ApiClientError, browseFolderRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  browseFolderRequest,
+  createFolderRequest,
+} from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BrowseFolderDTO } from "@/lib/validations/filesystem-schema";
 
@@ -49,6 +54,10 @@ export function FolderPickerDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [newFolderError, setNewFolderError] = useState<string | null>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const requestIdRef = useRef(0);
 
   const loadPath = useCallback(async (path?: string) => {
@@ -61,6 +70,9 @@ export function FolderPickerDialog({
       setData(result);
       setPathInput(result.path);
       setSearchQuery("");
+      setNewFolderOpen(false);
+      setNewFolderName("");
+      setNewFolderError(null);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
       setError(
@@ -94,6 +106,10 @@ export function FolderPickerDialog({
       setSearchQuery("");
       setError(null);
       setLoading(false);
+      setNewFolderOpen(false);
+      setNewFolderName("");
+      setNewFolderError(null);
+      setCreatingFolder(false);
     });
   }, [open]);
 
@@ -108,6 +124,33 @@ export function FolderPickerDialog({
     if (!data) return;
     onSelect(data.path);
     onOpenChange(false);
+  }
+
+  async function handleCreateFolder(e: FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    const name = newFolderName.trim();
+    if (name.length === 0) {
+      setNewFolderError("Name is required");
+      return;
+    }
+    setCreatingFolder(true);
+    setNewFolderError(null);
+    try {
+      const result = await createFolderRequest({ parent: data.path, name });
+      setNewFolderOpen(false);
+      setNewFolderName("");
+      await loadPath(data.path);
+      setPathInput(result.path);
+    } catch (err) {
+      setNewFolderError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to create folder",
+      );
+    } finally {
+      setCreatingFolder(false);
+    }
   }
 
   const filteredEntries = data
@@ -173,17 +216,81 @@ export function FolderPickerDialog({
           </Button>
         </form>
 
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search folders…"
-            className="pl-8 text-sm"
-            disabled={!data || loading}
-            autoComplete="off"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative flex flex-1 items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search folders…"
+              className="pl-8 text-sm"
+              disabled={!data || loading}
+              autoComplete="off"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setNewFolderOpen(true);
+              setNewFolderError(null);
+            }}
+            disabled={!data || loading || newFolderOpen}
+            title="Create folder in current directory"
+          >
+            <FolderPlus className="size-4" />
+            New folder
+          </Button>
         </div>
+
+        {newFolderOpen ? (
+          <form
+            onSubmit={handleCreateFolder}
+            className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-2"
+          >
+            <div className="flex items-center gap-2">
+              <FolderPlus className="size-4 shrink-0 text-muted-foreground" />
+              <Input
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Folder name"
+                className="h-8 text-sm"
+                autoFocus
+                disabled={creatingFolder}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                disabled={creatingFolder || newFolderName.trim().length === 0}
+              >
+                {creatingFolder ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  "Create"
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setNewFolderOpen(false);
+                  setNewFolderName("");
+                  setNewFolderError(null);
+                }}
+                disabled={creatingFolder}
+              >
+                Cancel
+              </Button>
+            </div>
+            {newFolderError ? (
+              <p className="pl-6 text-xs text-destructive">{newFolderError}</p>
+            ) : null}
+          </form>
+        ) : null}
 
         <div className="h-72 overflow-y-auto rounded-md border border-border bg-background">
           {loading && !data ? (

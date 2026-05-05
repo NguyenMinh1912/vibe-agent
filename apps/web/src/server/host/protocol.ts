@@ -26,6 +26,8 @@ import type {
 import type {
   BrowseFolderDTO,
   BrowseFolderQuery,
+  CreateFolderDTO,
+  CreateFolderInput,
   ProjectFileEntryDTO,
   SearchProjectFilesQuery,
 } from "@/lib/validations/filesystem-schema";
@@ -114,6 +116,7 @@ export interface HostClient {
 
   // ---- Filesystem ------------------------------------------------------
   browseFolder(input: BrowseFolderQuery): Promise<BrowseFolderDTO>;
+  createFolder(input: CreateFolderInput): Promise<CreateFolderDTO>;
   searchProjectFiles(
     projectId: string,
     query: SearchProjectFilesQuery,

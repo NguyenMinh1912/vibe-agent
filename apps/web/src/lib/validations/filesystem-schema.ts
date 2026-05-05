@@ -18,6 +18,16 @@ export type BrowseFolderDTO = {
   entries: FolderEntryDTO[];
 };
 
+export const CreateFolderInputSchema = z.object({
+  parent: z.string().trim().min(1).max(4096),
+  name: z.string().trim().min(1).max(255),
+});
+export type CreateFolderInput = z.infer<typeof CreateFolderInputSchema>;
+
+export type CreateFolderDTO = {
+  path: string;
+};
+
 export const SearchProjectFilesQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().positive().max(50).default(20),

@@ -6,6 +6,7 @@ import {
   AgentLaunchResponseSchema,
   AgentOutputChunkSchema,
   BrowseFolderResponseSchema,
+  CreateFolderResponseSchema,
   CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
   GetDiffResponseSchema,
@@ -15,6 +16,7 @@ import {
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
   type AgentOutputChunk,
+  type CreateFolderRequest,
   type CreatePullRequestRequest,
   type EnsureIssueWorktreeRequest,
   type GetDiffRequest,
@@ -251,6 +253,13 @@ export function createHttpHostClient(opts: {
       const qs = input.path ? `?path=${encodeURIComponent(input.path)}` : "";
       return get(`/v1/filesystem/browse${qs}`, (raw) =>
         BrowseFolderResponseSchema.parse(raw),
+      );
+    },
+
+    createFolder: (input) => {
+      const body: CreateFolderRequest = input;
+      return post("/v1/filesystem/create-folder", body, (raw) =>
+        CreateFolderResponseSchema.parse(raw),
       );
     },
 

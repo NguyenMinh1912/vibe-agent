@@ -1,5 +1,7 @@
 import type {
   BrowseFolderDTO,
+  CreateFolderDTO,
+  CreateFolderInput,
   ProjectFileEntryDTO,
 } from "@/lib/validations/filesystem-schema";
 
@@ -13,6 +15,15 @@ export function browseFolderRequest(path?: string): Promise<BrowseFolderDTO> {
     ? `/api/v1/filesystem/browse?${qs}`
     : `/api/v1/filesystem/browse`;
   return apiFetch<BrowseFolderDTO>(url, { method: "GET" });
+}
+
+export function createFolderRequest(
+  input: CreateFolderInput,
+): Promise<CreateFolderDTO> {
+  return apiFetch<CreateFolderDTO>(`/api/v1/filesystem/create-folder`, {
+    method: "POST",
+    json: input,
+  });
 }
 
 export function searchProjectFilesRequest(

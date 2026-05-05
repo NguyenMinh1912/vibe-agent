@@ -22,6 +22,21 @@ export const BrowseFolderResponseSchema = z.object({
 });
 export type BrowseFolderResponse = z.infer<typeof BrowseFolderResponseSchema>;
 
+// ---- createFolder ----------------------------------------------------
+
+// `name` is a single path segment created inside `parent`. The host
+// validates that it doesn't escape the parent (no slashes, no `..`).
+export const CreateFolderRequestSchema = z.object({
+  parent: z.string().min(1).max(4096),
+  name: z.string().trim().min(1).max(255),
+});
+export type CreateFolderRequest = z.infer<typeof CreateFolderRequestSchema>;
+
+export const CreateFolderResponseSchema = z.object({
+  path: z.string(),
+});
+export type CreateFolderResponse = z.infer<typeof CreateFolderResponseSchema>;
+
 // ---- searchProjectFiles ----------------------------------------------
 
 // Web resolves `projectId` -> `repoPath` before crossing the boundary so

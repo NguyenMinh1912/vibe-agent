@@ -74,6 +74,7 @@ export {
 } from "./global-terminal";
 export {
   browseFolderRequest,
+  createFolderRequest,
   searchProjectFilesRequest,
 } from "./filesystem";
 export {
