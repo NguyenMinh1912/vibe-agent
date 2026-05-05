@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 
 import { DocsWorkspace } from "@/components/features/docs/docs-workspace";
-import { MOCK_DOC_PAGES } from "@/components/features/docs/mock-docs";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { ProjectKeyField } from "@/lib/validations/project-schema";
+import { readProjectDocs } from "@/server/docs";
 import { getProjectByKey } from "@/server/projects";
 
 export default async function ProjectDocsPage({
@@ -23,5 +23,7 @@ export default async function ProjectDocsPage({
     throw err;
   }
 
-  return <DocsWorkspace project={project} pages={MOCK_DOC_PAGES} />;
+  const pages = await readProjectDocs(project.repoPath);
+
+  return <DocsWorkspace project={project} pages={pages} />;
 }
