@@ -135,6 +135,8 @@ export async function startSession(
         title: issue.title,
         description: issue.description ?? "",
         user_message: "",
+        project_id: project.id,
+        project_name: project.name,
       });
       await sendAgentMessage(created.id, {
         prompt,

@@ -432,7 +432,8 @@ export function AgentFormDialog({
             <p className="text-xs text-muted-foreground">
               Variables: <code>{"{{title}}"}</code>, <code>{"{{description}}"}</code>,{" "}
               <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>,{" "}
-              <code>{"{{user_message}}"}</code>.
+              <code>{"{{user_message}}"}</code>, <code>{"{{project_id}}"}</code>,{" "}
+              <code>{"{{project_name}}"}</code>.
             </p>
           </div>
 

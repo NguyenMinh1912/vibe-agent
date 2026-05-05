@@ -99,6 +99,8 @@ export function StartBuildingDialog({
         title: issue.title,
         description: issue.description ?? "",
         user_message: "",
+        project_id: "",
+        project_name: "",
       })
     : "";
   const hasAgents = (agents?.length ?? 0) > 0;
@@ -111,8 +113,9 @@ export function StartBuildingDialog({
           <DialogDescription>
             Pick an agent to run on this issue. Templates support{" "}
             <code>{"{{title}}"}</code>, <code>{"{{description}}"}</code>,{" "}
-            <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>, and{" "}
-            <code>{"{{user_message}}"}</code>.
+            <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>,{" "}
+            <code>{"{{user_message}}"}</code>, <code>{"{{project_id}}"}</code>,
+            and <code>{"{{project_name}}"}</code>.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
