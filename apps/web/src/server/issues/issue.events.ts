@@ -9,7 +9,14 @@ export type IssueEvent =
 
 type Listener = (event: IssueEvent) => void;
 
-const listeners = new Map<string, Set<Listener>>();
+// Pin to globalThis so the custom server (tsx) and Next.js module contexts
+// share one map — otherwise publishIssueEvent (API route context) and
+// subscribeProjectIssues (WS server context) talk to different instances.
+const g = globalThis as typeof globalThis & {
+  __vibeIssueListeners?: Map<string, Set<Listener>>;
+};
+if (!g.__vibeIssueListeners) g.__vibeIssueListeners = new Map();
+const listeners = g.__vibeIssueListeners;
 
 export function subscribeProjectIssues(
   projectId: string,
