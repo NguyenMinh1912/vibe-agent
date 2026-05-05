@@ -6,6 +6,7 @@ import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
 import { findTemplateByAgentAndName } from "@/server/agents/agent-template.repository";
 import { findIssueById } from "@/server/issues/issue.repository";
+import { findProjectById } from "@/server/projects/project.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
@@ -168,12 +169,17 @@ async function dispatchToAgent(args: {
     // Named template matched — resolve variables using the issue context and
     // send the rendered prompt to the existing session.
     const issue = await findIssueById(issueId);
+    const project = issue?.projectId
+      ? await findProjectById(issue.projectId)
+      : null;
     const prompt = buildAgentPrompt(templateMatch.template.promptTemplate, {
       issue_id: issue?.id ?? "",
       issue_key: issue?.key ?? "",
       title: issue?.title ?? "",
       description: issue?.description ?? "",
       user_message: templateMatch.rest,
+      project_id: project?.id ?? "",
+      project_name: project?.name ?? "",
     });
     await sendAgentMessage(existing.id, { prompt });
     await postAgentProcessingAck(
