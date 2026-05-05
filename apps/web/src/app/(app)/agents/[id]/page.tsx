@@ -28,7 +28,7 @@ export default async function AgentDetailRoute({
   const providers = await listAllAiProviders();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-6">
+    <div className="w-full space-y-4 p-4">
       <Link
         href="/agents"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
