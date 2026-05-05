@@ -8,6 +8,7 @@ export {
 export {
   createProjectRequest,
   deleteProjectRequest,
+  disconnectProjectGithubRequest,
   getProjectRequest,
   listProjectsRequest,
   updateProjectRequest,

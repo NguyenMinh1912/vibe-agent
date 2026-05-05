@@ -225,6 +225,13 @@
       "when": 1778428800005,
       "tag": "0031_many_dracula",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1778428800006,
+      "tag": "0032_melodic_dreaming_celestial",
+      "breakpoints": true
     }
   ]
 }
