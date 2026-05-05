@@ -200,6 +200,11 @@ export async function getIssueDiff(issueId: string): Promise<IssueDiff> {
   const base = await resolveBaseSha(wt);
   const refArgs = base ? [base] : [];
 
+  // Stage untracked files so they appear in the diff output.
+  await execFileP("git", ["-C", wt, "add", "."], {
+    encoding: "utf8",
+  }).catch(() => {});
+
   let nameStatus = "";
   let numstat = "";
   let patch = "";
