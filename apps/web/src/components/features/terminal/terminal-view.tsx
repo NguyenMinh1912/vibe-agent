@@ -4,6 +4,8 @@ import "@xterm/xterm/css/xterm.css";
 
 import { useEffect, useRef } from "react";
 
+import { useTheme } from "@/components/layout/theme-provider";
+import { getXtermTheme } from "@/lib/xterm-theme";
 import { request, subscribe } from "@/lib/ws/client";
 
 type Props = {
@@ -12,6 +14,8 @@ type Props = {
 
 export function TerminalView({ sessionId }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const termRef = useRef<import("@xterm/xterm").Terminal | null>(null);
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -31,8 +35,9 @@ export function TerminalView({ sessionId }: Props) {
         fontFamily:
           'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
         fontSize: 13,
-        theme: { background: "#0b0b0c" },
+        theme: getXtermTheme(resolvedTheme),
       });
+      termRef.current = term;
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(container);
@@ -101,6 +106,9 @@ export function TerminalView({ sessionId }: Props) {
         () => flushInput(),
         () => resizeObs.disconnect(),
         () => unsubscribe(),
+        () => {
+          termRef.current = null;
+        },
         () => term.dispose(),
       );
     })();
@@ -116,12 +124,22 @@ export function TerminalView({ sessionId }: Props) {
         }
       }
     };
+    // resolvedTheme is captured at terminal-creation time; live updates are
+    // applied by the separate effect below so a theme switch doesn't rebuild
+    // the PTY connection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.theme = getXtermTheme(resolvedTheme);
+  }, [resolvedTheme]);
 
   return (
     <div
       ref={containerRef}
-      className="h-full w-full overflow-hidden bg-[#0b0b0c] p-2"
+      className="h-full w-full overflow-hidden bg-editor-terminal-background p-2"
       data-terminal-host
     />
   );

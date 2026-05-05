@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
 
+import { useTheme } from "@/components/layout/theme-provider";
+
 const MonacoEditor = dynamic(
   () => import("@monaco-editor/react").then((m) => m.default),
   { ssr: false, loading: () => <EditorLoading /> },
@@ -17,7 +19,7 @@ type Props = {
 
 function EditorLoading() {
   return (
-    <div className="flex h-full items-center justify-center bg-[#1e1e1e] text-xs text-[#969696]">
+    <div className="flex h-full items-center justify-center bg-background text-xs text-muted-foreground">
       Loading editor…
     </div>
   );
@@ -25,6 +27,11 @@ function EditorLoading() {
 
 export function MonacoFileEditor({ path, value, onChange, readOnly }: Props) {
   const language = useMemo(() => detectLanguage(path), [path]);
+  const { resolvedTheme } = useTheme();
+  // Until ThemeProvider hydrates, resolvedTheme is undefined — fall back to
+  // dark to match the editor shell's default appearance and avoid a brief
+  // flash of the light Monaco theme.
+  const monacoTheme = resolvedTheme === "light" ? "vs" : "vs-dark";
 
   return (
     <MonacoEditor
@@ -32,7 +39,7 @@ export function MonacoFileEditor({ path, value, onChange, readOnly }: Props) {
       path={path}
       language={language}
       value={value}
-      theme="vs-dark"
+      theme={monacoTheme}
       onChange={(next) => onChange(next ?? "")}
       options={{
         readOnly,

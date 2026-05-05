@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { Toaster } from "sonner";
 
 import { AuthProvider } from "@/components/features/auth";
+import { ThemedToaster } from "@/components/layout/themed-toaster";
 import { getCurrentUser } from "@/server/auth";
 
 export default async function EditorLayout({
@@ -14,10 +14,10 @@ export default async function EditorLayout({
 
   return (
     <AuthProvider initialUser={user}>
-      <div className="dark vscode-shell flex h-screen w-screen flex-col overflow-hidden bg-[#1e1e1e] text-[#cccccc]">
+      <div className="vscode-shell flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
         {children}
       </div>
-      <Toaster theme="dark" richColors position="bottom-right" />
+      <ThemedToaster />
     </AuthProvider>
   );
 }

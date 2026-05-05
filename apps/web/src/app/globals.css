@@ -60,6 +60,20 @@
   --priority-medium: oklch(0.75 0.16 85);
   --priority-low: oklch(0.62 0.05 250);
   --priority-none: oklch(0.7 0.01 270);
+
+  /*
+   * Editor (VSCode-style workbench) palette. The structural surfaces reuse
+   * --background/--surface/--muted so the editor follows the active app
+   * theme. The dedicated tokens below cover spots where VSCode uses very
+   * specific hues that don't map onto generic UI tokens.
+   */
+  --editor-statusbar: var(--primary);
+  --editor-statusbar-foreground: var(--primary-foreground);
+  --editor-diff-added: oklch(0.94 0.06 145);
+  --editor-diff-removed: oklch(0.93 0.06 25);
+  --editor-terminal-background: oklch(0.985 0.003 270);
+  --editor-terminal-foreground: var(--foreground);
+  --editor-folder-icon: oklch(0.7 0.13 75);
 }
 
 .dark {
@@ -110,6 +124,11 @@
   --priority-medium: oklch(0.8 0.16 85);
   --priority-low: oklch(0.7 0.05 250);
   --priority-none: oklch(0.6 0.01 270);
+
+  --editor-diff-added: oklch(0.32 0.05 145);
+  --editor-diff-removed: oklch(0.32 0.07 25);
+  --editor-terminal-background: oklch(0.13 0.005 270);
+  --editor-folder-icon: oklch(0.78 0.12 75);
 }
 
 /*
@@ -565,6 +584,14 @@
   --color-priority-medium: var(--priority-medium);
   --color-priority-low: var(--priority-low);
   --color-priority-none: var(--priority-none);
+
+  --color-editor-statusbar: var(--editor-statusbar);
+  --color-editor-statusbar-foreground: var(--editor-statusbar-foreground);
+  --color-editor-diff-added: var(--editor-diff-added);
+  --color-editor-diff-removed: var(--editor-diff-removed);
+  --color-editor-terminal-background: var(--editor-terminal-background);
+  --color-editor-terminal-foreground: var(--editor-terminal-foreground);
+  --color-editor-folder-icon: var(--editor-folder-icon);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
