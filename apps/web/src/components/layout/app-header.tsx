@@ -16,6 +16,7 @@ import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { MobileNav } from "./mobile-nav";
 import { useSidebar } from "./sidebar-provider";
+import { ThemeToggle } from "./theme-toggle";
 
 const titles: Record<string, string> = {
   "/home": "Home",
@@ -76,6 +77,7 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
         >
           <Terminal />
         </Button>
+        <ThemeToggle />
       </div>
     </header>
   );
