@@ -39,7 +39,10 @@ import {
 } from "./issue-display";
 import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
 
-export function useInlineIssue(initial: IssueDTO) {
+export function useInlineIssue(
+  initial: IssueDTO,
+  onUpdate?: (updated: IssueDTO) => void,
+) {
   const router = useRouter();
   // Reset local state when the parent provides a different issue
   // (e.g. drawer switches between issues).
@@ -65,6 +68,7 @@ export function useInlineIssue(initial: IssueDTO) {
       try {
         const updated = await updateIssueRequest(issue.id, patch);
         setIssue(updated);
+        onUpdate?.(updated);
         router.refresh();
         if (
           updated.status !== previousStatus &&
@@ -80,7 +84,7 @@ export function useInlineIssue(initial: IssueDTO) {
         return false;
       }
     },
-    [issue.id, issue.status, router],
+    [issue.id, issue.status, router, onUpdate],
   );
 
   const cleanupDialog = (
