@@ -1,8 +1,9 @@
 "use client";
 
 import { FolderOpen } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import {
 
 import { DeleteProjectDialog } from "./delete-project-dialog";
 import { FolderPickerDialog } from "./folder-picker-dialog";
+import { GithubConnectSection } from "./github-connect-section";
 
 type Props = {
   project: ProjectDTO;
@@ -22,6 +24,7 @@ type Props = {
 
 export function ProjectSettingsForm({ project }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [name, setName] = useState(project.name);
   const [repoPath, setRepoPath] = useState(project.repoPath);
   const [previewScript, setPreviewScript] = useState(
@@ -35,6 +38,18 @@ export function ProjectSettingsForm({ project }: Props) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("github") !== "connected") return;
+    if (project.github.connected && project.github.accountLogin) {
+      toast.success(`Connected to GitHub as @${project.github.accountLogin}`);
+    } else {
+      toast.success("Connected to GitHub");
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("github");
+    router.replace(url.pathname + (url.search ? url.search : ""));
+  }, [searchParams, project.github, router]);
 
   const trimmedName = name.trim();
   const trimmedRepo = repoPath.trim();
@@ -269,6 +284,8 @@ export function ProjectSettingsForm({ project }: Props) {
         </Button>
       </div>
     </form>
+
+    <GithubConnectSection project={project} />
 
     <div className="rounded-lg border border-destructive/40 p-4 space-y-3">
       <div>

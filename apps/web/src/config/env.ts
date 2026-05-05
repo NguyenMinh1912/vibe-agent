@@ -25,6 +25,14 @@ const EnvSchema = z.object({
   // when a provider is added with a custom baseUrl / apiKey.
   // Defaults to ~/.vibe-agent/providers.
   PROVIDER_CONFIGS_DIR: z.string().optional(),
+
+  // GitHub App credentials used by the per-project "Connect GitHub" flow.
+  // All optional so the rest of the app boots without them; the Connect
+  // endpoints return 422 GITHUB_NOT_CONFIGURED when client_id/secret are
+  // missing.
+  GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
+  GITHUB_APP_NAME: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

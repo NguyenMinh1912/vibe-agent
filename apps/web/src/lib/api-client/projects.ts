@@ -44,3 +44,9 @@ export function updateProjectRequest(
 export function deleteProjectRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/projects/${id}`, { method: "DELETE" });
 }
+
+export function disconnectProjectGithubRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/projects/${id}/github/disconnect`, {
+    method: "POST",
+  });
+}
