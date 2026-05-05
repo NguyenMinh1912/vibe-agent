@@ -33,6 +33,10 @@ import type {
 } from "@/lib/validations/filesystem-schema";
 import type { CreatePrInput } from "@/lib/validations/issue-schema";
 import type {
+  ListProjectPullRequestsQuery,
+  PullRequestDTO,
+} from "@/lib/validations/pull-request-schema";
+import type {
   AgentEventDTO,
   CreateSessionInput,
   SendAgentMessageInput,
@@ -210,6 +214,10 @@ export interface HostClient {
     issueId: string,
     input: CreatePrInput,
   ): Promise<CreatePullRequestResult>;
+  listProjectPullRequests(
+    projectId: string,
+    query: ListProjectPullRequestsQuery,
+  ): Promise<{ items: PullRequestDTO[]; total: number }>;
 
   // ---- SCM (in-editor source control) ---------------------------------
   getScmStatus(issueId: string): Promise<ScmStatus>;

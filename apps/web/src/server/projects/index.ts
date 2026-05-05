@@ -10,6 +10,7 @@ export {
   connectProjectFromCallback,
   disconnectProject,
 } from "./github/github.service";
+export { listProjectPullRequests } from "./github/pull-requests";
 export {
   buildAuthorizeUrl,
   buildCallbackRedirectUri,

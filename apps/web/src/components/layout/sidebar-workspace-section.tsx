@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleDot,
   FolderKanban,
+  GitPullRequest,
   Layers,
   Plus,
   Settings,
@@ -114,6 +115,11 @@ function ProjectNavItem({
 
   const subItems: SidebarNavItem[] = [
     { href: basePath, label: "Issues", icon: CircleDot },
+    {
+      href: `${basePath}/pull-requests`,
+      label: "Pull requests",
+      icon: GitPullRequest,
+    },
     { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];

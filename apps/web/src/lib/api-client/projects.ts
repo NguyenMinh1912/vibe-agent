@@ -4,8 +4,12 @@ import type {
   ProjectDTO,
   UpdateProjectInput,
 } from "@/lib/validations/project-schema";
+import type {
+  ListProjectPullRequestsQuery,
+  PullRequestDTO,
+} from "@/lib/validations/pull-request-schema";
 
-import { apiFetch } from "./fetch";
+import { apiFetch, apiFetchWithMeta } from "./fetch";
 
 export function listProjectsRequest(
   query?: Partial<ListProjectsQuery>,
@@ -49,4 +53,22 @@ export function disconnectProjectGithubRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/projects/${id}/github/disconnect`, {
     method: "POST",
   });
+}
+
+export async function listProjectPullRequestsRequest(
+  id: string,
+  query?: Partial<ListProjectPullRequestsQuery>,
+): Promise<{ items: PullRequestDTO[]; total: number }> {
+  const params = new URLSearchParams();
+  if (query?.page) params.set("page", String(query.page));
+  if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+  if (query?.state) params.set("state", query.state);
+  const qs = params.toString();
+  const path = qs
+    ? `/api/v1/projects/${id}/pull-requests?${qs}`
+    : `/api/v1/projects/${id}/pull-requests`;
+  const { data, meta } = await apiFetchWithMeta<PullRequestDTO[]>(path, {
+    method: "GET",
+  });
+  return { items: data, total: meta?.total ?? data.length };
 }
