@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Palette } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +16,12 @@ import { THEMES, getThemeDef } from "@/config/themes";
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const [showAll, setShowAll] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   const current = getThemeDef(theme);
-  const TriggerIcon = current?.icon ?? Palette;
+  const TriggerIcon = mounted && current?.icon ? current.icon : Palette;
 
   const visible = showAll ? THEMES : THEMES.filter((t) => t.primary);
   const hasMore = THEMES.some((t) => !t.primary);

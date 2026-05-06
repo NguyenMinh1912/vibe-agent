@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, .claude-dark *, .nord *, .catppuccin *, .rose-pine *, .forest *, .ocean *));
 
 /*
  * Design tokens — inspired by Linear.
@@ -133,9 +133,10 @@
 
 /*
  * Custom themes.
- * Each theme is applied as a class on <html> by ThemeProvider. Dark-style
- * themes also include the `dark` class so Tailwind `dark:` utilities keep
- * working — these blocks come after `.dark` so they win the cascade.
+ * Each theme is applied as a single class on <html> by ThemeProvider.
+ * The `dark` Tailwind variant (defined at the top of this file) matches
+ * every dark theme class, and these blocks come after `.dark` so they
+ * win the cascade.
  */
 
 /* Claude — warm cream paper with Anthropic-style coral accent */
@@ -610,7 +611,13 @@
   html {
     color-scheme: light;
   }
-  html.dark {
+  html.dark,
+  html.claude-dark,
+  html.nord,
+  html.catppuccin,
+  html.rose-pine,
+  html.forest,
+  html.ocean {
     color-scheme: dark;
   }
 

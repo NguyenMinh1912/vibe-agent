@@ -26,6 +26,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       themes={THEME_IDS}
       value={THEME_VALUE_MAP}
       storageKey="theme"
+      scriptProps={{ type: "application/json" }}
     >
       {children}
     </NextThemesProvider>
