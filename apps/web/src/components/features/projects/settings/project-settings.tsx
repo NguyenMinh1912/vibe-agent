@@ -14,7 +14,7 @@ type Props = {
 export function ProjectSettings({ project }: Props) {
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="lg:w-56 lg:shrink-0">
+      <aside className="lg:w-56 lg:shrink-0 lg:sticky lg:top-6 lg:self-start">
         <SettingsSidebar />
       </aside>
       <div className="min-w-0 flex-1 space-y-6">

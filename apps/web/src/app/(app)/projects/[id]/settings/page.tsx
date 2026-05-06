@@ -25,7 +25,7 @@ export default async function ProjectSettingsPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+    <div className="w-full space-y-6 p-6">
       <Link
         href={`/projects/${project.id}`}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
