@@ -12,6 +12,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { TiptapMarkdown } from "./tiptap-markdown";
 import { TiptapMarkdownEditor } from "./tiptap-markdown-editor";
 import type { DocPage, EditContext } from "./types";
-import { WorktreePicker } from "./worktree-picker";
 
 type Props = {
   project: ProjectDTO;
@@ -36,6 +36,7 @@ type Props = {
   onSave: () => void;
   onDiscard: () => void;
   onMenuClick: () => void;
+  onTitleSave?: (title: string) => void;
 };
 
 export function DocsPageView({
@@ -51,6 +52,7 @@ export function DocsPageView({
   onSave,
   onDiscard,
   onMenuClick,
+  onTitleSave,
 }: Props) {
   const router = useRouter();
   // Worktree mode only allows editing pages that map to a real markdown
@@ -59,6 +61,35 @@ export function DocsPageView({
   const editing = edit !== null ? page.mdPath !== null : true;
   const renderedContent = editing && draft !== null ? draft : page.content;
   const hasContent = renderedContent.trim().length > 0;
+
+  const [titleInput, setTitleInput] = useState(page.title);
+  const titleRef = useRef(page.title);
+  useEffect(() => {
+    setTitleInput(page.title);
+    titleRef.current = page.title;
+  }, [page.title]);
+
+  function handleTitleBlur() {
+    const trimmed = titleInput.trim();
+    if (!trimmed) {
+      setTitleInput(titleRef.current);
+      return;
+    }
+    if (trimmed !== titleRef.current) {
+      onTitleSave?.(trimmed);
+    }
+  }
+
+  function handleTitleKeyDown(e: { key: string; preventDefault(): void; currentTarget: HTMLInputElement }) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+    if (e.key === "Escape") {
+      setTitleInput(titleRef.current);
+      e.currentTarget.blur();
+    }
+  }
 
   function exitEditMode() {
     if (
@@ -127,8 +158,6 @@ export function DocsPageView({
             />
           ) : (
             <DbEditActions
-              projectId={project.id}
-              projectKey={project.key}
               dirty={dirty}
               saving={saving}
               onSave={onSave}
@@ -164,9 +193,21 @@ export function DocsPageView({
               <div className="mb-3 text-5xl leading-none">{page.emoji}</div>
             ) : null}
 
-            <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-4xl">
-              {page.title}
-            </h1>
+            {!edit ? (
+              <input
+                type="text"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                onBlur={handleTitleBlur}
+                onKeyDown={handleTitleKeyDown}
+                placeholder="Untitled"
+                className="-mx-1 mb-6 w-full rounded bg-transparent px-1 text-2xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/40 hover:bg-accent/40 focus:bg-accent/40 sm:text-4xl"
+              />
+            ) : (
+              <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-4xl">
+                {page.title}
+              </h1>
+            )}
           </div>
 
           {editing ? (
@@ -190,15 +231,11 @@ export function DocsPageView({
 }
 
 function DbEditActions({
-  projectId,
-  projectKey,
   dirty,
   saving,
   onSave,
   onDiscard,
 }: {
-  projectId: string;
-  projectKey: string;
   dirty: boolean;
   saving: boolean;
   onSave: () => void;
@@ -206,7 +243,6 @@ function DbEditActions({
 }) {
   return (
     <>
-      <WorktreePicker projectId={projectId} projectKey={projectKey} />
       <Button
         variant="ghost"
         size="sm"
