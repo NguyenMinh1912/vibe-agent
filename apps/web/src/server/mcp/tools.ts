@@ -26,7 +26,6 @@ import {
 } from "@/lib/validations/project-schema";
 import {
   createAgent,
-  deleteAgent,
   getAgentById,
   listAgents,
   updateAgent,
@@ -522,33 +521,6 @@ const updateAgentTool: ToolDefinition = {
   },
 };
 
-const DeleteAgentArgs = z.object({
-  agentId: z.string().uuid({ message: "agentId must be a UUID" }),
-});
-
-const deleteAgentTool: ToolDefinition = {
-  name: "delete_agent",
-  description:
-    "Delete an agent by id. Fails if the agent is referenced by running sessions.",
-  inputSchema: {
-    type: "object",
-    additionalProperties: false,
-    required: ["agentId"],
-    properties: {
-      agentId: {
-        type: "string",
-        format: "uuid",
-        description: "ID of the agent to delete.",
-      },
-    },
-  },
-  async handler(_actor, rawArgs) {
-    const { agentId } = parseArgs("delete_agent", DeleteAgentArgs, rawArgs);
-    await deleteAgent(agentId);
-    return textResult(`Deleted agent ${agentId}`);
-  },
-};
-
 export const TOOLS: ReadonlyArray<ToolDefinition> = [
   listProjectsTool,
   getProjectByKeyTool,
@@ -559,7 +531,6 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   getAgentTool,
   createAgentTool,
   updateAgentTool,
-  deleteAgentTool,
 ];
 
 const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
