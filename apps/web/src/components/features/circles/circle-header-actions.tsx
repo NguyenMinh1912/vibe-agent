@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Settings, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -9,17 +9,21 @@ import {
   ApiClientError,
   deleteIssueCircleRequest,
 } from "@/lib/api-client";
+import type { IssueCircleDTO } from "@/lib/validations/issue-circle-schema";
+
+import { EditCircleDialog } from "./edit-circle-dialog";
 
 export function CircleHeaderActions({
   projectId,
-  circleId,
+  circle,
 }: {
   projectId: string;
-  circleId: string;
+  circle: Pick<IssueCircleDTO, "id" | "name" | "description">;
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   async function handleDelete() {
     if (
@@ -31,7 +35,7 @@ export function CircleHeaderActions({
     setSubmitting(true);
     setError(null);
     try {
-      await deleteIssueCircleRequest(projectId, circleId);
+      await deleteIssueCircleRequest(projectId, circle.id);
       router.push(`/projects/${projectId}/circles`);
       router.refresh();
     } catch (err) {
@@ -53,6 +57,16 @@ export function CircleHeaderActions({
         type="button"
         variant="outline"
         size="sm"
+        onClick={() => setEditOpen(true)}
+        disabled={submitting}
+      >
+        <Settings className="size-3.5" />
+        Settings
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
         onClick={handleDelete}
         disabled={submitting}
         className="text-destructive hover:text-destructive"
@@ -60,6 +74,12 @@ export function CircleHeaderActions({
         <Trash2 className="size-3.5" />
         Delete circle
       </Button>
+      <EditCircleDialog
+        open={editOpen}
+        projectId={projectId}
+        circle={circle}
+        onOpenChange={setEditOpen}
+      />
     </div>
   );
 }

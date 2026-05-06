@@ -73,7 +73,7 @@ export default async function CircleDetailPage({
               Created {formatDateTime(circle.createdAt)}
             </p>
           </div>
-          <CircleHeaderActions projectId={project.id} circleId={circle.id} />
+          <CircleHeaderActions projectId={project.id} circle={circle} />
         </div>
       </header>
 
