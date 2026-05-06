@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { ApiError } from "@/lib/api";
 import type {
   ListProjectPullRequestsQuery,
+  MergePullRequestInput,
   PullRequestDTO,
   PullRequestStateDTO,
 } from "@/lib/validations/pull-request-schema";
@@ -169,6 +170,58 @@ async function resolveGithubRepoFromRemote(
     );
   }
   return parsed;
+}
+
+export async function mergePullRequest(
+  projectId: string,
+  prNumber: number,
+  input: MergePullRequestInput,
+): Promise<void> {
+  const project = await findProjectById(projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  if (!project.githubAccessToken || !project.githubConnectedAt) {
+    throw ApiError.unprocessable("Project is not connected to GitHub");
+  }
+
+  const { owner, repo } = await resolveGithubRepoFromRemote(project.repoPath);
+  const accessToken = decryptString(project.githubAccessToken);
+
+  const res = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}/merge`,
+    {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ merge_method: input.mergeMethod }),
+    },
+  );
+
+  if (res.status === 404) {
+    throw ApiError.notFound("Pull request not found");
+  }
+  if (res.status === 405) {
+    throw ApiError.unprocessable("Pull request is not mergeable");
+  }
+  if (res.status === 409) {
+    throw ApiError.unprocessable(
+      "Head branch was modified. Review and try the merge again.",
+    );
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw ApiError.unprocessable(
+      "GitHub rejected the connected token. Reconnect the project to refresh access.",
+    );
+  }
+  if (!res.ok) {
+    throw ApiError.unprocessable(
+      `Failed to merge pull request (${res.status})`,
+    );
+  }
 }
 
 function parseGithubRemoteUrl(

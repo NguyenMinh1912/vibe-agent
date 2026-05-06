@@ -34,6 +34,7 @@ import type {
 import type { CreatePrInput } from "@/lib/validations/issue-schema";
 import type {
   ListProjectPullRequestsQuery,
+  MergePullRequestInput,
   PullRequestDTO,
 } from "@/lib/validations/pull-request-schema";
 import type {
@@ -218,6 +219,11 @@ export interface HostClient {
     projectId: string,
     query: ListProjectPullRequestsQuery,
   ): Promise<{ items: PullRequestDTO[]; total: number }>;
+  mergePullRequest(
+    projectId: string,
+    prNumber: number,
+    input: MergePullRequestInput,
+  ): Promise<void>;
 
   // ---- SCM (in-editor source control) ---------------------------------
   getScmStatus(issueId: string): Promise<ScmStatus>;

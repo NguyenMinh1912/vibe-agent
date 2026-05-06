@@ -158,7 +158,18 @@ export function ProjectPullRequestsPanel({
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           {items.map((pr) => (
-            <PullRequestRow key={pr.id} pr={pr} />
+            <PullRequestRow
+              key={pr.id}
+              pr={pr}
+              projectId={project.id}
+              onMerged={(prId) =>
+                setItems((prev) =>
+                  prev.map((p) =>
+                    p.id === prId ? { ...p, state: "merged", mergedAt: new Date().toISOString() } : p,
+                  ),
+                )
+              }
+            />
           ))}
         </div>
       )}
