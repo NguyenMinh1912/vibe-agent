@@ -24,9 +24,61 @@ const NEEDS_MESSAGE_NOTICE = (name: string) =>
 const NOT_FOUND_NOTICE = (handle: string) =>
   `No agent named "${handle}" was found.`;
 
-export type MentionTriggerOptions = {
+// Pluggable callbacks so the same dispatch logic can drive both issue
+// comments and project chat conversations. The comment trigger writes
+// notices/acks as agent comments; the chat trigger writes them as
+// assistant chat messages.
+export type MentionDispatchHandlers = {
+  postNotice: (
+    body: string,
+    link?: { agentId?: string; sessionId?: string },
+  ) => Promise<void>;
+  postAck: (agentId: string | null, sessionId: string) => Promise<void>;
   // Sessions already handled upstream (e.g. parent-reply forwarding) — we
   // skip mentions that resolve to the same session so we don't double-send.
+  skipSessionIds?: Set<string>;
+};
+
+export async function dispatchAgentMentions(
+  issueId: string,
+  content: string,
+  handlers: MentionDispatchHandlers,
+): Promise<void> {
+  const { handles } = parseMentions(content);
+  if (handles.length === 0) return;
+
+  const matched = await findAgentsByNames(handles);
+  const byName = new Map<string, Agent>();
+  for (const a of matched) byName.set(a.name.toLowerCase(), a);
+
+  const skipSessions = handlers.skipSessionIds ?? new Set<string>();
+
+  for (const handle of handles) {
+    const agent = byName.get(handle);
+    if (!agent) {
+      await handlers.postNotice(NOT_FOUND_NOTICE(handle));
+      continue;
+    }
+
+    try {
+      await dispatchToAgent({
+        issueId,
+        content,
+        agent,
+        skipSessions,
+        handlers,
+      });
+    } catch (err) {
+      // Don't fail the upstream call if a single mention dispatch fails.
+      console.error(
+        `Failed to dispatch @${agent.name} mention on issue ${issueId}`,
+        err,
+      );
+    }
+  }
+}
+
+export type MentionTriggerOptions = {
   skipSessionIds?: Set<string>;
 };
 
@@ -36,38 +88,30 @@ export async function triggerCommentMentions(
   content: string,
   opts: MentionTriggerOptions = {},
 ): Promise<void> {
-  const { handles } = parseMentions(content);
-  if (handles.length === 0) return;
-
-  const matched = await findAgentsByNames(handles);
-  const byName = new Map<string, Agent>();
-  for (const a of matched) byName.set(a.name.toLowerCase(), a);
-
-  const skipSessions = opts.skipSessionIds ?? new Set<string>();
-
-  for (const handle of handles) {
-    const agent = byName.get(handle);
-    if (!agent) {
-      await postNotice(issueId, parentCommentId, NOT_FOUND_NOTICE(handle));
-      continue;
-    }
-
-    try {
-      await dispatchToAgent({
+  await dispatchAgentMentions(issueId, content, {
+    postNotice: async (body, link) => {
+      try {
+        await createAgentIssueComment(
+          issueId,
+          link?.agentId ?? null,
+          link?.sessionId ?? null,
+          body,
+          parentCommentId,
+        );
+      } catch (err) {
+        console.error("Failed to post mention-trigger notice", err);
+      }
+    },
+    postAck: async (agentId, sessionId) => {
+      await postAgentProcessingAck(
         issueId,
         parentCommentId,
-        content,
-        agent,
-        skipSessions,
-      });
-    } catch (err) {
-      // Don't fail the comment if a single mention dispatch fails.
-      console.error(
-        `Failed to dispatch @${agent.name} mention on issue ${issueId}`,
-        err,
+        agentId,
+        sessionId,
       );
-    }
-  }
+    },
+    skipSessionIds: opts.skipSessionIds,
+  });
 }
 
 // Extract the first word of message and check if it matches a named template.
@@ -90,12 +134,12 @@ async function resolveTemplateKeyword(
 
 async function dispatchToAgent(args: {
   issueId: string;
-  parentCommentId: string;
   content: string;
   agent: Agent;
   skipSessions: Set<string>;
+  handlers: MentionDispatchHandlers;
 }): Promise<void> {
-  const { issueId, parentCommentId, content, agent, skipSessions } = args;
+  const { issueId, content, agent, skipSessions, handlers } = args;
 
   const { contentWithoutMentions } = parseMentions(content);
 
@@ -110,47 +154,28 @@ async function dispatchToAgent(args: {
   if (!existing) {
     // No session yet — start a new one.
     if (templateMatch) {
-      // Use the named template instead of the agent's default template.
       const started = await startSession({
         issueId,
         kind: "agent",
         agentId: agent.id,
         promptTemplateOverride: templateMatch.template.promptTemplate,
       });
-      await postAgentProcessingAck(
-        issueId,
-        parentCommentId,
-        agent.id,
-        started.id,
-      );
+      await handlers.postAck(agent.id, started.id);
     } else if (contentWithoutMentions) {
-      // Direct message with no session — start a session using the direct
-      // message as the initial prompt (bypasses default template).
       const started = await startSession({
         issueId,
         kind: "agent",
         agentId: agent.id,
         promptTemplateOverride: contentWithoutMentions,
       });
-      await postAgentProcessingAck(
-        issueId,
-        parentCommentId,
-        agent.id,
-        started.id,
-      );
+      await handlers.postAck(agent.id, started.id);
     } else {
-      // No message — start with the default template (existing behaviour).
       const started = await startSession({
         issueId,
         kind: "agent",
         agentId: agent.id,
       });
-      await postAgentProcessingAck(
-        issueId,
-        parentCommentId,
-        agent.id,
-        started.id,
-      );
+      await handlers.postAck(agent.id, started.id);
     }
     return;
   }
@@ -158,7 +183,7 @@ async function dispatchToAgent(args: {
   if (skipSessions.has(existing.id)) return;
 
   if (existing.agentRunStatus === "running" || isAgentRunning(existing.id)) {
-    await postNotice(issueId, parentCommentId, RUNNING_NOTICE(agent.name), {
+    await handlers.postNotice(RUNNING_NOTICE(agent.name), {
       agentId: agent.id,
       sessionId: existing.id,
     });
@@ -166,8 +191,6 @@ async function dispatchToAgent(args: {
   }
 
   if (templateMatch) {
-    // Named template matched — resolve variables using the issue context and
-    // send the rendered prompt to the existing session.
     const issue = await findIssueById(issueId);
     const project = issue?.projectId
       ? await findProjectById(issue.projectId)
@@ -182,50 +205,18 @@ async function dispatchToAgent(args: {
       project_name: project?.name ?? "",
     });
     await sendAgentMessage(existing.id, { prompt });
-    await postAgentProcessingAck(
-      issueId,
-      parentCommentId,
-      agent.id,
-      existing.id,
-    );
+    await handlers.postAck(agent.id, existing.id);
     return;
   }
 
-  // No template match — existing session: forward the user message directly.
   if (!contentWithoutMentions) {
-    await postNotice(
-      issueId,
-      parentCommentId,
-      NEEDS_MESSAGE_NOTICE(agent.name),
-      { agentId: agent.id, sessionId: existing.id },
-    );
+    await handlers.postNotice(NEEDS_MESSAGE_NOTICE(agent.name), {
+      agentId: agent.id,
+      sessionId: existing.id,
+    });
     return;
   }
 
   await sendAgentMessage(existing.id, { prompt: contentWithoutMentions });
-  await postAgentProcessingAck(
-    issueId,
-    parentCommentId,
-    agent.id,
-    existing.id,
-  );
-}
-
-async function postNotice(
-  issueId: string,
-  parentCommentId: string,
-  body: string,
-  link: { agentId?: string; sessionId?: string } = {},
-): Promise<void> {
-  try {
-    await createAgentIssueComment(
-      issueId,
-      link.agentId ?? null,
-      link.sessionId ?? null,
-      body,
-      parentCommentId,
-    );
-  } catch (err) {
-    console.error("Failed to post mention-trigger notice", err);
-  }
+  await handlers.postAck(agent.id, existing.id);
 }

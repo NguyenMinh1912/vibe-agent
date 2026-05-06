@@ -79,6 +79,11 @@ export function ChatConversationList({
                     tabIndex={0}
                   >
                     <div className="flex items-center gap-1.5">
+                      {conv.issueKey ? (
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                          {conv.issueKey}
+                        </span>
+                      ) : null}
                       <p className="line-clamp-1 flex-1 text-sm font-medium">
                         {conv.title}
                       </p>

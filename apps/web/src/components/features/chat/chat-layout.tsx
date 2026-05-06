@@ -87,6 +87,10 @@ export function ChatLayout({ agents, initialConversations, storeOptions }: Props
             conversation={detail}
             loading={loadingDetail}
             sending={sending}
+            // Mention picker is only useful when the conversation is
+            // anchored to a project issue — that's how we know which
+            // agents the dispatch can target. Free-form chats stay simple.
+            mentionAgents={detail.issueId ? agents : undefined}
             onSendMessage={(text) => void send(text)}
           />
         ) : activeId && loadingDetail ? (
