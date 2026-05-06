@@ -11,6 +11,11 @@ import type {
 import { env } from "@/config/env";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
+import {
+  findConversationByIssueId,
+  insertMessage as insertChatMessage,
+  touchConversation,
+} from "@/server/chat/chat.repository";
 import { createAgentIssueComment } from "@/server/comments";
 import { getHostClient } from "@/server/host";
 import {
@@ -362,6 +367,24 @@ export class AgentRunner {
         // Don't fail the run if commenting fails.
         console.error("Failed to post agent-finish comment", err);
       }
+
+      // Mirror the same body into the linked chat conversation so a
+      // project-scoped chat shows the agent's reply inline instead of
+      // forcing the user to open the issue's comment thread.
+      try {
+        await mirrorFinishToChat(issueId, commentBody);
+      } catch (err) {
+        console.error("Failed to mirror agent-finish to chat conversation", err);
+      }
+    }
+
+    if (status === "succeeded") {
+      try {
+        await autoCommitIssueChanges(issueId);
+      } catch (err) {
+        // Auto-commit is best-effort — never fail the run because of it.
+        console.error("Auto-commit after agent run failed", err);
+      }
     }
 
     // Best-effort cleanup of the launcher's temp files. Routed through
@@ -372,6 +395,49 @@ export class AgentRunner {
       .cleanupAgent({ paths: cleanupPaths })
       .catch(() => {});
   }
+}
+
+async function mirrorFinishToChat(
+  issueId: string,
+  body: string,
+): Promise<void> {
+  const conversation = await findConversationByIssueId(issueId);
+  if (!conversation) return;
+  await insertChatMessage({
+    conversationId: conversation.id,
+    role: "assistant",
+    content: body,
+  });
+  // Bump the conversation's updatedAt so the sidebar resorts and the
+  // preview line picks up the new message.
+  await touchConversation(conversation.id);
+}
+
+// On successful runs, stage and commit any leftover changes in the
+// issue's worktree so the work doesn't sit dirty waiting on a manual
+// commit. No-op when the worktree is clean or doesn't exist yet.
+async function autoCommitIssueChanges(issueId: string): Promise<void> {
+  const host = getHostClient();
+  const status = await host.getScmStatus(issueId).catch((err) => {
+    console.error("Auto-commit: failed to read scm status", err);
+    return null;
+  });
+  if (!status) return;
+
+  const paths = new Set<string>();
+  for (const c of status.staged) paths.add(c.path);
+  for (const c of status.unstaged) paths.add(c.path);
+  for (const c of status.untracked) paths.add(c.path);
+  if (paths.size === 0) return;
+
+  await host.scmStageFiles(issueId, [...paths]);
+
+  const issue = await findIssueById(issueId);
+  const subject = issue?.title?.trim() || "agent changes";
+  const message = issue?.key
+    ? `${issue.key}: ${subject}`
+    : subject;
+  await host.scmCommit(issueId, message.slice(0, 200));
 }
 
 // Re-exported helpers for the reconciler so it can reconstruct paths
