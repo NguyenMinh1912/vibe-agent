@@ -16,12 +16,16 @@ export async function listIssuesPage({
   pageSize,
   status,
   priority,
+  extra,
 }: {
   projectId: string;
   page: number;
   pageSize: number;
   status?: IssueStatus | IssueStatus[];
   priority?: IssuePriority;
+  // Optional extra where clause (e.g. compiled from a JQL search string)
+  // AND-ed onto the standard filters.
+  extra?: SQL;
 }): Promise<{ items: Issue[]; total: number }> {
   const offset = (page - 1) * pageSize;
   const filters: SQL[] = [eq(issues.projectId, projectId)];
@@ -34,6 +38,7 @@ export async function listIssuesPage({
     }
   }
   if (priority) filters.push(eq(issues.priority, priority));
+  if (extra) filters.push(extra);
   const where = filters.length === 1 ? filters[0] : and(...filters);
 
   const [items, totalRows] = await Promise.all([

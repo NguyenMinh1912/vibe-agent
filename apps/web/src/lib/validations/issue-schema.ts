@@ -51,12 +51,17 @@ export type UpdateIssueInput = z.infer<typeof UpdateIssueSchema>;
 
 // `status` accepts either a single value or repeated `?status=…&status=…`
 // query params, which Next's URLSearchParams surfaces as an array.
+//
+// `q` is a JQL-style search string (see `@/lib/issue-search`). The server
+// trims and ignores empty values, so callers can pass through whatever
+// the user typed.
 export const ListIssuesQuerySchema = PaginationSchema.extend({
   projectId: z.string().uuid(),
   status: z
     .union([IssueStatusSchema, z.array(IssueStatusSchema).min(1)])
     .optional(),
   priority: IssuePrioritySchema.optional(),
+  q: z.string().max(2000).optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 

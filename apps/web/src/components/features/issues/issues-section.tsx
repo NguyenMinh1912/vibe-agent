@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { IssueKanban } from "./issue-kanban";
 import { IssueList } from "./issue-list";
+import { IssueSearchInput } from "./issue-search-input";
 import { NewIssueButton } from "./new-issue-button";
 import { StatusFilter } from "./status-filter";
 
@@ -29,6 +30,9 @@ export function IssuesSection({
   loadMoreError = null,
   statusFilter,
   onStatusFilterChange,
+  searchQuery,
+  onSearchQueryChange,
+  searchError = null,
   refreshing = false,
   onLoadMore,
   onIssueCreated,
@@ -41,6 +45,9 @@ export function IssuesSection({
   loadMoreError?: string | null;
   statusFilter: IssueStatus[];
   onStatusFilterChange: (next: IssueStatus[]) => void;
+  searchQuery: string;
+  onSearchQueryChange: (next: string) => void;
+  searchError?: string | null;
   refreshing?: boolean;
   onLoadMore?: () => void;
   onIssueCreated?: (issue: IssueDTO) => void;
@@ -69,19 +76,27 @@ export function IssuesSection({
   }
 
   const filterActive = statusFilter.length > 0;
+  const searchActive = searchQuery.length > 0;
   const countLabel = `${total} ${total === 1 ? "issue" : "issues"}`;
   const filterSelection = new Set(statusFilter);
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-muted-foreground">
           {countLabel}
           {refreshing ? (
             <Loader2 className="ml-2 inline size-3 animate-spin align-[-2px]" />
           ) : null}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-1 items-start justify-end gap-2">
+          <div className="min-w-[14rem] max-w-md flex-1">
+            <IssueSearchInput
+              value={searchQuery}
+              onChange={onSearchQueryChange}
+              serverError={searchError}
+            />
+          </div>
           <StatusFilter
             selected={filterSelection}
             onChange={(next) => onStatusFilterChange(Array.from(next))}
@@ -114,9 +129,9 @@ export function IssuesSection({
 
       {view === "kanban" ? (
         <IssueKanban issues={issues} />
-      ) : filterActive && issues.length === 0 && !refreshing ? (
+      ) : (filterActive || searchActive) && issues.length === 0 && !refreshing ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-          No issues match the selected status filter.
+          No issues match the current filters.
         </div>
       ) : (
         <>
