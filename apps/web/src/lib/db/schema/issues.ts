@@ -20,6 +20,12 @@ export const issuePriorityEnum = pgEnum("issue_priority", [
   "low",
 ]);
 
+// Discriminator between regular work-item issues and chat-style
+// conversations that live in the project's chat tab. Distinct from
+// `typeId` (which categorises issues against the per-project
+// `issue_types` taxonomy).
+export const issueKindEnum = pgEnum("issue_kind", ["issue", "conversation"]);
+
 export const issues = pgTable("issues", {
   id: uuid("id").primaryKey().defaultRandom(),
   projectId: uuid("project_id")
@@ -31,6 +37,7 @@ export const issues = pgTable("issues", {
   key: text("key").notNull().unique(),
   title: text("title").notNull(),
   description: text("description"),
+  kind: issueKindEnum("kind").notNull().default("issue"),
   status: issueStatusEnum("status").notNull().default("backlog"),
   priority: issuePriorityEnum("priority").notNull().default("no_priority"),
   typeId: uuid("type_id").references(() => issueTypes.id, {

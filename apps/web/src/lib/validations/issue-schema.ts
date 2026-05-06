@@ -22,6 +22,11 @@ export const IssuePrioritySchema = z.enum([
 ]);
 export type IssuePriority = z.infer<typeof IssuePrioritySchema>;
 
+// Discriminator between regular work-item issues and chat-style
+// conversations that show up in the project's chat tab.
+export const IssueKindSchema = z.enum(["issue", "conversation"]);
+export type IssueKind = z.infer<typeof IssueKindSchema>;
+
 // Description is stored as HTML produced by the rich-text editor.
 // Cap is generous to leave room for markup overhead.
 const DESCRIPTION_MAX = 50_000;
@@ -30,6 +35,7 @@ export const CreateIssueSchema = z.object({
   projectId: z.string().uuid(),
   title: z.string().trim().min(1, { message: "Title is required" }).max(200),
   description: z.string().trim().max(DESCRIPTION_MAX).optional(),
+  kind: IssueKindSchema.optional(),
   status: IssueStatusSchema.optional(),
   priority: IssuePrioritySchema.optional(),
   typeId: z.string().uuid().nullable().optional(),
@@ -55,12 +61,17 @@ export type UpdateIssueInput = z.infer<typeof UpdateIssueSchema>;
 // `q` is a JQL-style search string (see `@/lib/issue-search`). The server
 // trims and ignores empty values, so callers can pass through whatever
 // the user typed.
+//
+// `kind` filters to a single bucket (regular issues vs chat
+// conversations). Defaults to "issue" on the server so existing list
+// callers keep their pre-conversation behaviour.
 export const ListIssuesQuerySchema = PaginationSchema.extend({
   projectId: z.string().uuid(),
   status: z
     .union([IssueStatusSchema, z.array(IssueStatusSchema).min(1)])
     .optional(),
   priority: IssuePrioritySchema.optional(),
+  kind: IssueKindSchema.optional(),
   q: z.string().max(2000).optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
@@ -81,6 +92,7 @@ export type IssueDTO = {
   key: string;
   title: string;
   description: string | null;
+  kind: IssueKind;
   status: IssueStatus;
   priority: IssuePriority;
   typeId: string | null;

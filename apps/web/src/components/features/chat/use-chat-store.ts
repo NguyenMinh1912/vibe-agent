@@ -15,6 +15,14 @@ import type {
   ChatConversationDTO,
 } from "@/lib/validations/chat-schema";
 
+// Lets the project chat tab swap in a project-scoped create call (which
+// also spins up the kind='conversation' issue) without forking the
+// store. Default behaviour is unchanged for the global /chat page.
+export type ChatStoreOptions = {
+  createConversation?: (agentId: string) => Promise<ChatConversationDTO>;
+  listConversations?: () => Promise<ChatConversationDTO[]>;
+};
+
 type State = {
   conversations: ChatConversationDTO[];
   activeId: string | null;
@@ -47,7 +55,10 @@ function messageOf(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export function useChatStore(initial: ChatConversationDTO[]) {
+export function useChatStore(
+  initial: ChatConversationDTO[],
+  options?: ChatStoreOptions,
+) {
   const [state, setState] = useState<State>({
     conversations: sortByUpdatedDesc(initial),
     activeId: null,
@@ -58,10 +69,15 @@ export function useChatStore(initial: ChatConversationDTO[]) {
   });
 
   const detailAbortRef = useRef<AbortController | null>(null);
+  // Stash the option callbacks in a ref so they don't have to be
+  // memoised at the call site to keep refetch/create stable.
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const refetchList = useCallback(async () => {
     try {
-      const items = await listChatConversationsRequest();
+      const list = optionsRef.current?.listConversations ?? listChatConversationsRequest;
+      const items = await list();
       setState((s) => ({ ...s, conversations: sortByUpdatedDesc(items) }));
     } catch (err) {
       setState((s) => ({
@@ -110,7 +126,10 @@ export function useChatStore(initial: ChatConversationDTO[]) {
     async (agentId: string) => {
       setState((s) => ({ ...s, error: null }));
       try {
-        const conv = await createChatConversationRequest({ agentId });
+        const factory =
+          optionsRef.current?.createConversation ??
+          ((id: string) => createChatConversationRequest({ agentId: id }));
+        const conv = await factory(agentId);
         setState((s) => ({
           ...s,
           conversations: applyConversationUpdate(s.conversations, conv),

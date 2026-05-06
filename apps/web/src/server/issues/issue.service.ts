@@ -50,6 +50,7 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
     key: row.key,
     title: row.title,
     description: row.description,
+    kind: row.kind,
     status: row.status,
     priority: row.priority,
     typeId: row.typeId ?? null,
@@ -67,7 +68,11 @@ export async function listIssues(q: ListIssuesQuery): Promise<{
   pageSize: number;
 }> {
   const extra = compileIssueQuery(q.q);
-  const { items, total } = await listIssuesPage({ ...q, extra });
+  // Default the regular issues list to kind='issue' so chat-style
+  // conversation rows don't bleed into views built before they
+  // existed. Callers that want conversations pass kind explicitly.
+  const kind = q.kind ?? "issue";
+  const { items, total } = await listIssuesPage({ ...q, kind, extra });
   const sessionsByIssue = await findLatestAgentSessionsForIssues(
     items.map((i) => i.id),
   );
@@ -92,6 +97,7 @@ export async function getIssueById(id: string): Promise<IssueDTO> {
 export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
   const row = await findIssueById(id);
   if (!row) return;
+  if (row.kind !== "issue") return;
   const agent = await findLatestAgentSessionByIssue(id);
   publishIssueEvent(row.projectId, {
     type: "issue.updated",
@@ -114,12 +120,18 @@ export async function createIssue(
     key: issueKey,
     title: input.title,
     description: input.description ?? null,
+    ...(input.kind ? { kind: input.kind } : {}),
     ...(input.status ? { status: input.status } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.typeId != null ? { typeId: input.typeId } : {}),
   });
   const dto = toIssueDTO(row);
-  publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
+  // Conversation rows don't belong on the project issue stream — they
+  // surface in the chat tab and have no meaning for the kanban/list
+  // consumers that subscribe here.
+  if (dto.kind === "issue") {
+    publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
+  }
   return dto;
 }
 
@@ -131,7 +143,9 @@ export async function updateIssue(
   if (!row) throw ApiError.notFound("Issue not found");
   const agent = await findLatestAgentSessionByIssue(id);
   const dto = toIssueDTO(row, agent);
-  publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
+  if (dto.kind === "issue") {
+    publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
+  }
   return dto;
 }
 
@@ -187,5 +201,7 @@ export async function deleteIssue(id: string): Promise<void> {
 
   const ok = await deleteIssueRow(id);
   if (!ok) throw ApiError.notFound("Issue not found");
-  publishIssueEvent(issue.projectId, { type: "issue.deleted", issueId: id });
+  if (issue.kind === "issue") {
+    publishIssueEvent(issue.projectId, { type: "issue.deleted", issueId: id });
+  }
 }

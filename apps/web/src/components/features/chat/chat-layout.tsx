@@ -11,14 +11,17 @@ import type { ChatConversationDTO } from "@/lib/validations/chat-schema";
 import { ChatConversationList } from "./chat-conversation-list";
 import { ChatWindow } from "./chat-window";
 import { NewConversationDialog } from "./new-conversation-dialog";
-import { useChatStore } from "./use-chat-store";
+import { useChatStore, type ChatStoreOptions } from "./use-chat-store";
 
 type Props = {
   agents: AgentDTO[];
   initialConversations: ChatConversationDTO[];
+  // Optional hooks the project chat tab uses to swap in project-scoped
+  // create/list calls without forking the layout.
+  storeOptions?: ChatStoreOptions;
 };
 
-export function ChatLayout({ agents, initialConversations }: Props) {
+export function ChatLayout({ agents, initialConversations, storeOptions }: Props) {
   const {
     conversations,
     activeId,
@@ -31,7 +34,7 @@ export function ChatLayout({ agents, initialConversations }: Props) {
     remove,
     send,
     clearError,
-  } = useChatStore(initialConversations);
+  } = useChatStore(initialConversations, storeOptions);
 
   const [dialogOpen, setDialogOpen] = useState(false);
 

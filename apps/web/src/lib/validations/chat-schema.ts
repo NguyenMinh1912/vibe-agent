@@ -10,6 +10,17 @@ export type CreateChatConversationInput = z.infer<
   typeof CreateChatConversationSchema
 >;
 
+// Kicks off a project-scoped chat: creates a kind='conversation' issue
+// (so it shows up alongside other project conversations) and a chat
+// row pointing at that issue, in one atomic step.
+export const CreateProjectConversationSchema = z.object({
+  agentId: z.string().uuid({ message: "agentId must be a UUID" }),
+  title: z.string().trim().min(1).max(120).optional(),
+});
+export type CreateProjectConversationInput = z.infer<
+  typeof CreateProjectConversationSchema
+>;
+
 export const UpdateChatConversationSchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
@@ -34,6 +45,9 @@ export type ChatConversationDTO = {
   id: string;
   agentId: string | null;
   agentName: string;
+  // Set when the conversation is anchored to a kind='conversation'
+  // issue inside a project; null for free-form user-level chats.
+  issueId: string | null;
   title: string;
   lastMessagePreview: string | null;
   messageCount: number;

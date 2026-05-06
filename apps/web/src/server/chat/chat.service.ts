@@ -12,10 +12,17 @@ import type {
   ChatMessageRole,
   CreateChatConversationInput,
   CreateChatMessageInput,
+  CreateProjectConversationInput,
   SendChatMessageResultDTO,
   UpdateChatConversationInput,
 } from "@/lib/validations/chat-schema";
 import { findAgentById } from "@/server/agents/agent.repository";
+import {
+  deleteIssue as deleteIssueRow,
+  insertIssue,
+  updateIssue as updateIssueRow,
+} from "@/server/issues/issue.repository";
+import { allocateNextIssueNumber } from "@/server/projects/project.repository";
 
 import {
   countMessagesForConversation,
@@ -23,6 +30,7 @@ import {
   findConversationByIdForUser,
   insertConversation,
   insertMessage,
+  listConversationsForProject,
   listConversationsForUser,
   listMessagesForConversation,
   touchConversation,
@@ -69,6 +77,7 @@ function toConversationDTO(
     id: row.id,
     agentId: row.agentId,
     agentName: row.agentName,
+    issueId: row.issueId ?? null,
     title: row.title,
     lastMessagePreview: trimPreview(row.lastMessagePreview ?? null),
     messageCount: row.messageCount ?? 0,
@@ -106,6 +115,14 @@ export async function listConversations(
   userId: string,
 ): Promise<ChatConversationDTO[]> {
   const rows = await listConversationsForUser(userId);
+  return rows.map(toConversationDTO);
+}
+
+export async function listProjectConversations(
+  projectId: string,
+  userId: string,
+): Promise<ChatConversationDTO[]> {
+  const rows = await listConversationsForProject(projectId, userId);
   return rows.map(toConversationDTO);
 }
 
@@ -147,6 +164,47 @@ export async function createConversation(
   });
 }
 
+// Creates a project-scoped conversation: a kind='conversation' issue
+// (so the project's issue stream knows about it) plus a chat row
+// pointing at that issue. Title is shared between both rows; the
+// chat row is the source of truth that the chat UI reads.
+export async function createProjectConversation(
+  projectId: string,
+  userId: string,
+  input: CreateProjectConversationInput,
+): Promise<ChatConversationDTO> {
+  const agent = await findAgentById(input.agentId);
+  if (!agent) throw ApiError.unprocessable("Agent not found");
+
+  const allocation = await allocateNextIssueNumber(projectId);
+  if (!allocation) throw ApiError.notFound("Project not found");
+  const issueKey = `${allocation.key}-${allocation.nextNumber}`;
+
+  const title = input.title?.trim() || DEFAULT_TITLE;
+
+  const issue = await insertIssue({
+    projectId,
+    key: issueKey,
+    title,
+    description: null,
+    kind: "conversation",
+  });
+
+  const row = await insertConversation({
+    userId,
+    agentId: agent.id,
+    agentName: agent.name,
+    issueId: issue.id,
+    title,
+  });
+
+  return toConversationDTO({
+    ...row,
+    lastMessagePreview: null,
+    messageCount: 0,
+  });
+}
+
 export async function renameConversation(
   id: string,
   userId: string,
@@ -154,6 +212,13 @@ export async function renameConversation(
 ): Promise<ChatConversationDTO> {
   const row = await updateConversationRow(id, userId, { title: input.title });
   if (!row) throw ApiError.notFound("Conversation not found");
+  // Keep the linked issue's title in sync so the issues list reads the
+  // same label as the chat sidebar.
+  if (row.issueId) {
+    await updateIssueRow(row.issueId, { title: input.title }).catch(
+      () => undefined,
+    );
+  }
   const total = await countMessagesForConversation(row.id);
   return toConversationDTO({
     ...row,
@@ -166,6 +231,15 @@ export async function deleteConversation(
   id: string,
   userId: string,
 ): Promise<void> {
+  const conv = await findConversationByIdForUser(id, userId);
+  if (!conv) throw ApiError.notFound("Conversation not found");
+  // For project-scoped conversations the issue row is the canonical
+  // owner — deleting it cascades the chat row away. Free-form chats
+  // delete the chat row directly.
+  if (conv.issueId) {
+    await deleteIssueRow(conv.issueId);
+    return;
+  }
   const ok = await deleteConversationRow(id, userId);
   if (!ok) throw ApiError.notFound("Conversation not found");
 }
@@ -201,6 +275,14 @@ export async function sendMessage(
         title: deriveTitle(input.content),
       })
     : await touchConversation(conversation.id);
+
+  // First-message rename mirrors over to the linked issue so the
+  // sidebar and the issues list agree.
+  if (isFirstUserMessage && updatedConversation?.issueId) {
+    await updateIssueRow(updatedConversation.issueId, {
+      title: updatedConversation.title,
+    }).catch(() => undefined);
+  }
 
   const finalConversation = updatedConversation ?? conversation;
   const total = previousCount + 2;
