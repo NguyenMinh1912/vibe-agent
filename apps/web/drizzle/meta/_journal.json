@@ -260,6 +260,13 @@
       "when": 1778428800010,
       "tag": "0036_uneven_black_bolt",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1778428800011,
+      "tag": "0037_mixed_freak",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,9 @@ export function IssuesSection({
   onIssueCreated,
   selectedViewId = ALL_VIEW_ID,
   onViewSelect,
+  countLabelOverride,
+  rowSecondaryAction,
+  headerExtras,
 }: {
   projectId: string;
   issues: IssueDTO[];
@@ -60,6 +63,19 @@ export function IssuesSection({
   onIssueCreated?: (issue: IssueDTO) => void;
   selectedViewId?: string;
   onViewSelect?: (view: SelectedView) => void;
+  // Replaces the default "N issues" label (e.g. circle pages prefer
+  // "N issues in circle"). When provided, the original count text is
+  // dropped entirely.
+  countLabelOverride?: string;
+  // Forwarded to IssueList → IssueRow so circle pages can offer
+  // "Remove from circle" without forking the row component.
+  rowSecondaryAction?: {
+    label: string;
+    onSelect: (issue: IssueDTO) => void;
+  };
+  // Extra controls rendered next to the New issue button (e.g. an
+  // "Add issues" button on the circle page).
+  headerExtras?: React.ReactNode;
 }) {
   const [view, setViewState] = useState<ViewMode>("list");
 
@@ -86,7 +102,8 @@ export function IssuesSection({
 
   const filterActive = statusFilter.length > 0;
   const searchActive = searchQuery.length > 0;
-  const countLabel = `${total} ${total === 1 ? "issue" : "issues"}`;
+  const countLabel =
+    countLabelOverride ?? `${total} ${total === 1 ? "issue" : "issues"}`;
   const filterSelection = new Set(statusFilter);
 
   return (
@@ -136,6 +153,7 @@ export function IssuesSection({
               icon={<LayoutGrid className="size-3.5" />}
             />
           </div>
+          {headerExtras}
           <NewIssueButton
             projectId={projectId}
             size="sm"
@@ -152,7 +170,10 @@ export function IssuesSection({
         </div>
       ) : (
         <>
-          <IssueList issues={issues} />
+          <IssueList
+            issues={issues}
+            rowSecondaryAction={rowSecondaryAction}
+          />
           {hasMore && onLoadMore ? (
             <div className="flex flex-col items-center gap-2 pt-2">
               <Button

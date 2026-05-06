@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   BookText,
   ChevronRight,
+  CircleDashed,
   CircleDot,
   FolderKanban,
   GitPullRequest,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { ProjectCirclesNav } from "@/components/features/circles/project-circles-nav";
 import { CreateProjectDialog } from "@/components/features/projects/create-project-dialog";
 import {
   Tooltip,
@@ -114,6 +116,8 @@ function ProjectNavItem({
   const isWithin = isSidebarLinkActive(pathname, basePath);
   const [expanded, setExpanded] = useState(isWithin);
 
+  const circlesPath = `${basePath}/circles`;
+  const circlesActive = isSidebarLinkActive(pathname, circlesPath);
   const subItems: SidebarNavItem[] = [
     { href: basePath, label: "Issues", icon: CircleDot },
     {
@@ -122,6 +126,7 @@ function ProjectNavItem({
       icon: GitPullRequest,
     },
     { href: `${basePath}/chat`, label: "Chat", icon: MessageSquare },
+    { href: circlesPath, label: "Circles", icon: CircleDashed },
     { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];
@@ -215,18 +220,27 @@ function ProjectNavItem({
       </button>
       {isExpanded && (
         <div className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-border/60 pl-2">
-          {subItems.map((item) => (
-            <SidebarLink
-              key={item.href}
-              item={item}
-              active={
-                item.href === basePath
-                  ? pathname === basePath ||
-                    pathname.startsWith(`${basePath}/issues`)
-                  : isSidebarLinkActive(pathname, item.href)
-              }
-            />
-          ))}
+          {subItems.map((item) =>
+            item.href === circlesPath ? (
+              <ProjectCirclesNav
+                key={item.href}
+                projectId={project.id}
+                pathname={pathname}
+                active={circlesActive}
+              />
+            ) : (
+              <SidebarLink
+                key={item.href}
+                item={item}
+                active={
+                  item.href === basePath
+                    ? pathname === basePath ||
+                      pathname.startsWith(`${basePath}/issues`)
+                    : isSidebarLinkActive(pathname, item.href)
+                }
+              />
+            ),
+          )}
         </div>
       )}
     </div>

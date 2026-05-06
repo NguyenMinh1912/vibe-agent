@@ -61,7 +61,11 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
   };
 }
 
-export async function listIssues(q: ListIssuesQuery): Promise<{
+export async function listIssues(
+  // Internal callers (e.g. circles) can narrow the result to a specific
+  // set of issue ids without going through the API surface.
+  q: ListIssuesQuery & { ids?: string[] },
+): Promise<{
   items: IssueDTO[];
   total: number;
   page: number;
@@ -72,7 +76,12 @@ export async function listIssues(q: ListIssuesQuery): Promise<{
   // conversation rows don't bleed into views built before they
   // existed. Callers that want conversations pass kind explicitly.
   const kind = q.kind ?? "issue";
-  const { items, total } = await listIssuesPage({ ...q, kind, extra });
+  const { items, total } = await listIssuesPage({
+    ...q,
+    kind,
+    ids: q.ids,
+    extra,
+  });
   const sessionsByIssue = await findLatestAgentSessionsForIssues(
     items.map((i) => i.id),
   );

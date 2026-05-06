@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { CircleMinus, MoreHorizontal, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { KeyboardEvent, MouseEvent } from "react";
 
@@ -24,6 +24,13 @@ type Props = {
   selected: boolean;
   onToggleSelect: (id: string) => void;
   onRequestDelete: (issue: IssueDTO) => void;
+  // Optional secondary action — surfaced via the dropdown above "Delete".
+  // Used by circle pages so the user can detach an issue from a circle
+  // without deleting it outright.
+  secondaryAction?: {
+    label: string;
+    onSelect: (issue: IssueDTO) => void;
+  };
 };
 
 export function IssueRow({
@@ -31,6 +38,7 @@ export function IssueRow({
   selected,
   onToggleSelect,
   onRequestDelete,
+  secondaryAction,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -116,6 +124,14 @@ export function IssueRow({
             <MoreHorizontal className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {secondaryAction ? (
+              <DropdownMenuItem
+                onSelect={() => secondaryAction.onSelect(issue)}
+              >
+                <CircleMinus className="size-3.5" />
+                <span>{secondaryAction.label}</span>
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               onSelect={() => onRequestDelete(issue)}
               className="text-destructive focus:text-destructive [&_svg]:text-destructive"
