@@ -118,9 +118,11 @@ export {
 } from "./issue-views";
 export {
   createChatConversationRequest,
+  createProjectConversationRequest,
   deleteChatConversationRequest,
   getChatConversationRequest,
   listChatConversationsRequest,
+  listProjectConversationsRequest,
   sendChatMessageRequest,
   updateChatConversationRequest,
 } from "./chat";

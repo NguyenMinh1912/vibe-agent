@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { agents } from "./agents";
+import { issues } from "./issues";
 import { users } from "./users";
 
 export const chatMessageRoleEnum = pgEnum("chat_message_role", [
@@ -27,6 +28,13 @@ export const chatConversations = pgTable(
     agentId: uuid("agent_id").references(() => agents.id, {
       onDelete: "set null",
     }),
+    // Optional link to a kind='conversation' issue. Set when the
+    // conversation lives in a project's chat tab; null for free-form
+    // user-level chats started from the global /chat page. Cascade
+    // delete keeps the issue and the chat row in lockstep.
+    issueId: uuid("issue_id").references(() => issues.id, {
+      onDelete: "cascade",
+    }),
     // Snapshot of the agent name at conversation creation so the list
     // still reads sensibly after the agent row is renamed or deleted.
     agentName: text("agent_name").notNull(),
@@ -36,6 +44,7 @@ export const chatConversations = pgTable(
   },
   (t) => ({
     userIdx: index("chat_conversations_user_id_idx").on(t.userId),
+    issueIdx: index("chat_conversations_issue_id_idx").on(t.issueId),
   }),
 );
 

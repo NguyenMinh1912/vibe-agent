@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -11,6 +11,7 @@ import {
   type NewChatConversation,
   type NewChatMessage,
 } from "@/lib/db/schema/chat-conversations";
+import { issues } from "@/lib/db/schema/issues";
 
 export type ConversationListRow = ChatConversation & {
   lastMessagePreview: string | null;
@@ -62,7 +63,75 @@ export async function listConversationsForUser(
       counts,
       eq(counts.conversationId, chatConversations.id),
     )
-    .where(eq(chatConversations.userId, userId))
+    .where(
+      and(
+        eq(chatConversations.userId, userId),
+        // Only free-form conversations show up in the global /chat
+        // page. Project-scoped chats live in the project's chat tab
+        // and are listed by listConversationsForProject.
+        isNull(chatConversations.issueId),
+      ),
+    )
+    .orderBy(desc(chatConversations.updatedAt));
+
+  return rows.map((r) => ({
+    ...r.conversation,
+    lastMessagePreview: r.preview,
+    messageCount: Number(r.total ?? 0),
+  }));
+}
+
+// Project-scoped equivalent of listConversationsForUser. Joins through
+// the kind='conversation' issue rows so the project's chat tab can
+// surface the same preview + counts shape.
+export async function listConversationsForProject(
+  projectId: string,
+  userId: string,
+): Promise<ConversationListRow[]> {
+  const lastMessage = db
+    .select({
+      conversationId: chatMessages.conversationId,
+      content: chatMessages.content,
+      createdAt: chatMessages.createdAt,
+      rn: sql<number>`row_number() over (partition by ${chatMessages.conversationId} order by ${chatMessages.createdAt} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(chatMessages)
+    .as("last_msg");
+
+  const counts = db
+    .select({
+      conversationId: chatMessages.conversationId,
+      total: count().as("total"),
+    })
+    .from(chatMessages)
+    .groupBy(chatMessages.conversationId)
+    .as("msg_counts");
+
+  const rows = await db
+    .select({
+      conversation: chatConversations,
+      preview: lastMessage.content,
+      total: counts.total,
+    })
+    .from(chatConversations)
+    .innerJoin(issues, eq(chatConversations.issueId, issues.id))
+    .leftJoin(
+      lastMessage,
+      and(
+        eq(lastMessage.conversationId, chatConversations.id),
+        eq(lastMessage.rn, 1),
+      ),
+    )
+    .leftJoin(counts, eq(counts.conversationId, chatConversations.id))
+    .where(
+      and(
+        eq(issues.projectId, projectId),
+        eq(issues.kind, "conversation"),
+        eq(chatConversations.userId, userId),
+      ),
+    )
     .orderBy(desc(chatConversations.updatedAt));
 
   return rows.map((r) => ({

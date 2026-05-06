@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { notFound } from "next/navigation";
 
-import { ChatLayout } from "@/components/features/chat/chat-layout";
+import { ProjectChatLayout } from "@/components/features/chat/project-chat-layout";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { listAgents } from "@/server/agents";
 import { getCurrentUser } from "@/server/auth";
-import { listConversations } from "@/server/chat";
+import { listProjectConversations } from "@/server/chat";
 import { getProjectById } from "@/server/projects";
 
 export default async function ProjectChatPage({
@@ -21,8 +21,9 @@ export default async function ProjectChatPage({
   const parsed = IdSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  let project;
   try {
-    await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id);
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;
@@ -30,8 +31,14 @@ export default async function ProjectChatPage({
 
   const [{ items: agents }, conversations] = await Promise.all([
     listAgents({ page: 1, pageSize: 100 }),
-    listConversations(user.id),
+    listProjectConversations(project.id, user.id),
   ]);
 
-  return <ChatLayout agents={agents} initialConversations={conversations} />;
+  return (
+    <ProjectChatLayout
+      projectId={project.id}
+      agents={agents}
+      initialConversations={conversations}
+    />
+  );
 }

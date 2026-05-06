@@ -115,6 +115,7 @@ export async function finalizePullRequest(
       key: updated.key,
       title: updated.title,
       description: updated.description,
+      kind: updated.kind,
       status: updated.status,
       priority: updated.priority,
       typeId: updated.typeId ?? null,

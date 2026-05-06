@@ -253,6 +253,13 @@
       "when": 1778428800009,
       "tag": "0035_typical_celestials",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1778428800010,
+      "tag": "0036_uneven_black_bolt",
+      "breakpoints": true
     }
   ]
 }

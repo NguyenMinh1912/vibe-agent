@@ -3,6 +3,7 @@ import type {
   ChatConversationDTO,
   CreateChatConversationInput,
   CreateChatMessageInput,
+  CreateProjectConversationInput,
   SendChatMessageResultDTO,
   UpdateChatConversationInput,
 } from "@/lib/validations/chat-schema";
@@ -61,5 +62,24 @@ export function sendChatMessageRequest(
       method: "POST",
       json: input,
     },
+  );
+}
+
+export function listProjectConversationsRequest(
+  projectId: string,
+): Promise<ChatConversationDTO[]> {
+  return apiFetch<ChatConversationDTO[]>(
+    `/api/v1/projects/${projectId}/conversations`,
+    { method: "GET" },
+  );
+}
+
+export function createProjectConversationRequest(
+  projectId: string,
+  input: CreateProjectConversationInput,
+): Promise<ChatConversationDTO> {
+  return apiFetch<ChatConversationDTO>(
+    `/api/v1/projects/${projectId}/conversations`,
+    { method: "POST", json: input },
   );
 }
