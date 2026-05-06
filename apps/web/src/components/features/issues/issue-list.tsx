@@ -11,7 +11,18 @@ import { cn } from "@/lib/utils";
 import { DeleteIssueDialog } from "./delete-issue-dialog";
 import { IssueRow } from "./issue-row";
 
-export function IssueList({ issues }: { issues: IssueDTO[] }) {
+export function IssueList({
+  issues,
+  rowSecondaryAction,
+}: {
+  issues: IssueDTO[];
+  // Forwarded to each IssueRow's dropdown — circle pages use this to
+  // surface a "Remove from circle" action above the destructive Delete.
+  rowSecondaryAction?: {
+    label: string;
+    onSelect: (issue: IssueDTO) => void;
+  };
+}) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pendingDelete, setPendingDelete] = useState<{
@@ -128,6 +139,7 @@ export function IssueList({ issues }: { issues: IssueDTO[] }) {
             selected={selected.has(issue.id)}
             onToggleSelect={toggleOne}
             onRequestDelete={requestDeleteOne}
+            secondaryAction={rowSecondaryAction}
           />
         ))}
       </div>

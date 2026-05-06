@@ -18,6 +18,7 @@ export async function listIssuesPage({
   status,
   priority,
   kind,
+  ids,
   extra,
 }: {
   projectId: string;
@@ -26,10 +27,14 @@ export async function listIssuesPage({
   status?: IssueStatus | IssueStatus[];
   priority?: IssuePriority;
   kind?: IssueKind;
+  // When set, restrict the listing to these issue ids. An empty array
+  // forces a zero-result page without round-tripping to Postgres.
+  ids?: string[];
   // Optional extra where clause (e.g. compiled from a JQL search string)
   // AND-ed onto the standard filters.
   extra?: SQL;
 }): Promise<{ items: Issue[]; total: number }> {
+  if (ids && ids.length === 0) return { items: [], total: 0 };
   const offset = (page - 1) * pageSize;
   const filters: SQL[] = [eq(issues.projectId, projectId)];
   if (status) {
@@ -42,6 +47,7 @@ export async function listIssuesPage({
   }
   if (priority) filters.push(eq(issues.priority, priority));
   if (kind) filters.push(eq(issues.kind, kind));
+  if (ids && ids.length > 0) filters.push(inArray(issues.id, ids));
   if (extra) filters.push(extra);
   const where = filters.length === 1 ? filters[0] : and(...filters);
 

@@ -117,6 +117,16 @@ export {
   updateIssueViewRequest,
 } from "./issue-views";
 export {
+  addIssuesToCircleRequest,
+  createIssueCircleRequest,
+  deleteIssueCircleRequest,
+  getIssueCircleRequest,
+  listCircleIssuesRequest,
+  listIssueCirclesRequest,
+  removeIssueFromCircleRequest,
+  updateIssueCircleRequest,
+} from "./issue-circles";
+export {
   createChatConversationRequest,
   createProjectConversationRequest,
   deleteChatConversationRequest,
