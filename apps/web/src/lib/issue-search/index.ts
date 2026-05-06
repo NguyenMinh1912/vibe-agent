@@ -8,3 +8,11 @@ export {
   type Token,
   type TokenKind,
 } from "./types";
+export {
+  type BuilderField,
+  type BuilderOperator,
+  type BuilderRow,
+  deserializeJql,
+  newRowId,
+  serializeRows,
+} from "./builder";
