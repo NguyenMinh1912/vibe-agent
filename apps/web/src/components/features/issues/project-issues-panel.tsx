@@ -66,7 +66,14 @@ export function ProjectIssuesPanel({
   const [selectedViewId, setSelectedViewId] = useState<string>(ALL_VIEW_ID);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped to force a refetch of the first page — used when an issue
+  // create/update fires while a JQL query is active and we can't tell
+  // client-side whether the new shape matches the server filter.
+  const [refreshTick, setRefreshTick] = useState(0);
   const fetchSeqRef = useRef(0);
+  const triggerRefresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   const hasMore = issues.length < total;
   const filterSet = useMemo(() => new Set(statusFilter), [statusFilter]);
@@ -179,7 +186,7 @@ export function ProjectIssuesPanel({
         if (seq !== fetchSeqRef.current) return;
         setRefreshing(false);
       });
-  }, [project.id, statusFilter, searchQuery]);
+  }, [project.id, statusFilter, searchQuery, refreshTick]);
 
   async function handleLoadMore() {
     if (loadingMore || !hasMore) return;
@@ -217,16 +224,18 @@ export function ProjectIssuesPanel({
       // Respect the SQL filter — a freshly created issue may not match.
       if (filterSet.size > 0 && !filterSet.has(issue.status)) return;
       // With an active JQL query we can't tell client-side whether the
-      // new issue matches; skip the optimistic insert and let the user's
-      // next refetch (or filter change) reconcile.
-      if (searchActive) return;
+      // new issue matches; refetch so the server applies the filter.
+      if (searchActive) {
+        triggerRefresh();
+        return;
+      }
       setIssues((prev) => {
         if (prev.some((i) => i.id === issue.id)) return prev;
         setTotal((t) => t + 1);
         return [issue, ...prev];
       });
     },
-    [filterSet, searchActive],
+    [filterSet, searchActive, triggerRefresh],
   );
 
   const handleIssueUpdate = useCallback((updated: IssueDTO) => {
@@ -256,9 +265,12 @@ export function ProjectIssuesPanel({
         if (parsed.type === "issue.created") {
           if (filterSet.size > 0 && !filterSet.has(parsed.issue.status))
             return;
-          // With an active JQL query, we can't evaluate it client-side.
-          // Skip auto-inserts; the user's next refetch reconciles the list.
-          if (searchActive) return;
+          // With an active JQL query, we can't evaluate it client-side —
+          // refetch the first page so the server applies the filter.
+          if (searchActive) {
+            triggerRefresh();
+            return;
+          }
           setIssues((prev) => {
             if (prev.some((i) => i.id === parsed.issue.id)) return prev;
             setTotal((t) => t + 1);
@@ -282,9 +294,12 @@ export function ProjectIssuesPanel({
           const exists = prev.some((i) => i.id === parsed.issue.id);
           if (!exists) {
             // Issue moved into the filtered set after a status change.
-            // Same caveat as creates: with JQL active we can't tell whether
-            // the new shape matches, so leave reconciliation to a refetch.
-            if (searchActive) return prev;
+            // With JQL active we can't tell whether the new shape matches,
+            // so refetch and let the server reconcile.
+            if (searchActive) {
+              triggerRefresh();
+              return prev;
+            }
             setTotal((t) => t + 1);
             return [parsed.issue, ...prev];
           }
@@ -294,7 +309,7 @@ export function ProjectIssuesPanel({
         });
       },
     );
-  }, [project.id, filterSet, searchActive]);
+  }, [project.id, filterSet, searchActive, triggerRefresh]);
 
   return (
     <>
