@@ -45,6 +45,7 @@ export function useInlineIssue(initial: IssueDTO) {
   // (e.g. drawer switches between issues).
   const [issue, setIssue] = useState<IssueDTO>(initial);
   const [lastId, setLastId] = useState(initial.id);
+  const [lastPrUrl, setLastPrUrl] = useState(initial.prUrl);
   const [error, setError] = useState<string | null>(null);
   // When status moves to an end state (done/cancelled) we prompt the user
   // to clean up the agent sessions + worktree to reclaim disk space.
@@ -53,9 +54,13 @@ export function useInlineIssue(initial: IssueDTO) {
   );
   if (lastId !== initial.id) {
     setLastId(initial.id);
+    setLastPrUrl(initial.prUrl);
     setIssue(initial);
     setError(null);
     setCleanupForStatus(null);
+  } else if (lastPrUrl !== initial.prUrl) {
+    setLastPrUrl(initial.prUrl);
+    setIssue((prev) => ({ ...prev, prUrl: initial.prUrl }));
   }
 
   const save = useCallback(
