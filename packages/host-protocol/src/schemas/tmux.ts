@@ -13,6 +13,12 @@ export const TmuxBootstrapRequestSchema = z.object({
   initialPrompt: z.string().default(""),
   /** Absolute path tmux pipes pane output to (used by the streaming handler). */
   outputPath: z.string().min(1),
+  /**
+   * Milliseconds to wait after session creation before enabling pipe-pane.
+   * Shell sessions should pass ~800 so that bash/readline initialization
+   * noise is not written to the log; claude sessions leave this at 0.
+   */
+  pipeDelayMs: z.number().int().min(0).max(5000).default(0),
 });
 export type TmuxBootstrapRequest = z.infer<typeof TmuxBootstrapRequestSchema>;
 

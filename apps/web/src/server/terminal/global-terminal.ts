@@ -80,6 +80,7 @@ async function ensureTmux(term: CachedTerminal): Promise<void> {
     command: SHELL_COMMAND,
     initialPrompt: "",
     outputPath: logPathFor(term.id),
+    pipeDelayMs: 800,
   });
 }
 
@@ -152,6 +153,7 @@ export async function createGlobalTerminal(
     command: SHELL_COMMAND,
     initialPrompt: "",
     outputPath: logPathFor(row.id),
+    pipeDelayMs: 800,
   });
 
   terminals.set(row.id, { id: row.id, userId, tmuxName, cwd });
