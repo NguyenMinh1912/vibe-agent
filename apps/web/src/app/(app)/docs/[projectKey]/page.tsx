@@ -5,6 +5,7 @@ import type { EditContext } from "@/components/features/docs/types";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { ProjectKeyField } from "@/lib/validations/project-schema";
 import { readProjectDocs } from "@/server/docs";
+import { listProjectDocPages } from "@/server/documents";
 import { getHostClient } from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectByKey } from "@/server/projects";
@@ -38,17 +39,16 @@ export default async function ProjectDocsPage({
       : null;
 
   let edit: EditContext | null = null;
-  let docsRoot = project.repoPath;
+  let worktreePath: string | null = null;
 
   if (editIssueId) {
     try {
       const issue = await getIssueById(editIssueId);
       if (issue.projectId !== project.id) notFound();
-      const worktreePath = await getHostClient().ensureIssueWorktree({
+      worktreePath = await getHostClient().ensureIssueWorktree({
         repoPath: project.repoPath,
         issueKey: issue.key,
       });
-      docsRoot = worktreePath;
       edit = {
         issueId: issue.id,
         issueKey: issue.key,
@@ -62,7 +62,12 @@ export default async function ProjectDocsPage({
     }
   }
 
-  const pages = await readProjectDocs(docsRoot);
+  // Worktree-edit mode still reads markdown from the issue's checkout so
+  // agents and the editor see the same files. Otherwise the page renders
+  // the project's database-backed documents.
+  const pages = worktreePath
+    ? await readProjectDocs(worktreePath)
+    : await listProjectDocPages(project.id);
 
   return <DocsWorkspace project={project} pages={pages} edit={edit} />;
 }

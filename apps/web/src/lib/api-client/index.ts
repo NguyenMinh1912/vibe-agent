@@ -90,6 +90,13 @@ export {
   saveIssueDocRequest,
 } from "./docs";
 export {
+  createDocumentRequest,
+  deleteDocumentRequest,
+  getDocumentRequest,
+  listDocumentsRequest,
+  updateDocumentRequest,
+} from "./documents";
+export {
   getScmFileDiffRequest,
   getScmStatusRequest,
   scmCommitRequest,
