@@ -4,6 +4,7 @@ import type {
   CreatePrInput,
   IssueDiffDTO,
   IssueDTO,
+  IssueKind,
   IssuePriority,
   IssueStatus,
   PullRequestDTO,
@@ -20,6 +21,7 @@ export type ListIssuesRequestInput = {
   pageSize?: number;
   status?: IssueStatus | IssueStatus[];
   priority?: IssuePriority;
+  kind?: IssueKind;
   q?: string;
 };
 
@@ -42,6 +44,7 @@ export async function listIssuesRequest(
     for (const s of statuses) params.append("status", s);
   }
   if (query.priority) params.set("priority", query.priority);
+  if (query.kind) params.set("kind", query.kind);
   if (query.q && query.q.trim().length > 0) params.set("q", query.q);
   const { data, meta } = await apiFetchWithMeta<IssueDTO[]>(
     `/api/v1/issues?${params.toString()}`,

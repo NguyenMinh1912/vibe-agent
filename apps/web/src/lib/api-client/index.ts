@@ -127,16 +127,6 @@ export {
   updateIssueCircleRequest,
 } from "./issue-circles";
 export {
-  createChatConversationRequest,
-  createProjectConversationRequest,
-  deleteChatConversationRequest,
-  getChatConversationRequest,
-  listChatConversationsRequest,
-  listProjectConversationsRequest,
-  sendChatMessageRequest,
-  updateChatConversationRequest,
-} from "./chat";
-export {
   createAgentConfigTemplateRequest,
   deleteAgentConfigTemplateRequest,
   getAgentConfigTemplateRequest,

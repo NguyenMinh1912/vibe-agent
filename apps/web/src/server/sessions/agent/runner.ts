@@ -11,12 +11,6 @@ import type {
 import { env } from "@/config/env";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
-import {
-  findConversationByIssueId,
-  insertMessage as insertChatMessage,
-  touchConversation,
-} from "@/server/chat/chat.repository";
-import { publishChatConversationEvent } from "@/server/chat/chat.events";
 import { createAgentIssueComment } from "@/server/comments";
 import { getHostClient } from "@/server/host";
 import {
@@ -369,15 +363,6 @@ export class AgentRunner {
         // Don't fail the run if commenting fails.
         console.error("Failed to post agent-finish comment", err);
       }
-
-      // Mirror the same body into the linked chat conversation so a
-      // project-scoped chat shows the agent's reply inline instead of
-      // forcing the user to open the issue's comment thread.
-      try {
-        await mirrorFinishToChat(issueId, commentBody);
-      } catch (err) {
-        console.error("Failed to mirror agent-finish to chat conversation", err);
-      }
     }
 
     if (status === "succeeded") {
@@ -415,34 +400,6 @@ export class AgentRunner {
       .cleanupAgent({ paths: cleanupPaths })
       .catch(() => {});
   }
-}
-
-async function mirrorFinishToChat(
-  issueId: string,
-  body: string,
-): Promise<void> {
-  const conversation = await findConversationByIssueId(issueId);
-  if (!conversation) return;
-  const inserted = await insertChatMessage({
-    conversationId: conversation.id,
-    role: "assistant",
-    content: body,
-  });
-  // Bump the conversation's updatedAt so the sidebar resorts and the
-  // preview line picks up the new message.
-  await touchConversation(conversation.id);
-  // Push the new assistant message to anyone watching this conversation
-  // over WS so the mirrored finish comment appears without a refresh.
-  publishChatConversationEvent(conversation.id, {
-    type: "message.created",
-    message: {
-      id: inserted.id,
-      conversationId: inserted.conversationId,
-      role: inserted.role as "user" | "assistant",
-      content: inserted.content,
-      createdAt: inserted.createdAt.toISOString(),
-    },
-  });
 }
 
 // On successful runs, stage and commit any leftover changes in the

@@ -15,11 +15,6 @@ import {
   type CommentEvent,
 } from "@/server/comments/comment.events";
 import {
-  subscribeChatConversation,
-  type ChatConversationEvent,
-} from "@/server/chat/chat.events";
-import { findConversationByIdForUser } from "@/server/chat/chat.repository";
-import {
   getUnreadCount,
   subscribeUserNotifications,
 } from "@/server/notifications";
@@ -63,23 +58,6 @@ const handlers: {
     const unsubscribe = subscribeIssueComments(
       issueId,
       (event: CommentEvent) => e.emit(event),
-    );
-    e.signal.addEventListener("abort", unsubscribe);
-  },
-
-  "chat-conversation": async ({ conversationId }, e) => {
-    // Scope the subscription to the requester so a user can't receive
-    // mirrored finish messages for someone else's conversation.
-    const conversation = await findConversationByIdForUser(
-      conversationId,
-      e.session.user.id,
-    );
-    if (!conversation) {
-      return e.error("not_found", "Conversation not found");
-    }
-    const unsubscribe = subscribeChatConversation(
-      conversationId,
-      (event: ChatConversationEvent) => e.emit(event),
     );
     e.signal.addEventListener("abort", unsubscribe);
   },
