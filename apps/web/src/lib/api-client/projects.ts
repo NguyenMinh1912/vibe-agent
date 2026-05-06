@@ -6,6 +6,7 @@ import type {
 } from "@/lib/validations/project-schema";
 import type {
   ListProjectPullRequestsQuery,
+  MergePullRequestInput,
   PullRequestDTO,
 } from "@/lib/validations/pull-request-schema";
 
@@ -53,6 +54,17 @@ export function disconnectProjectGithubRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/projects/${id}/github/disconnect`, {
     method: "POST",
   });
+}
+
+export function mergePullRequestRequest(
+  projectId: string,
+  prNumber: number,
+  input: MergePullRequestInput,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/v1/projects/${projectId}/pull-requests/${prNumber}/merge`,
+    { method: "POST", json: input },
+  );
 }
 
 export async function listProjectPullRequestsRequest(

@@ -1,6 +1,16 @@
 import { z } from "zod";
 
-import { PaginationSchema } from "./common";
+import { IdSchema, PaginationSchema } from "./common";
+
+export const MergePullRequestInputSchema = z.object({
+  mergeMethod: z.enum(["merge", "squash", "rebase"]).default("merge"),
+});
+export type MergePullRequestInput = z.infer<typeof MergePullRequestInputSchema>;
+
+export const PullRequestParamsSchema = IdSchema.extend({
+  number: z.coerce.number().int().positive(),
+});
+export type PullRequestParams = z.infer<typeof PullRequestParamsSchema>;
 
 export const PullRequestStateFilterSchema = z.enum(["open", "closed", "all"]);
 export type PullRequestStateFilter = z.infer<typeof PullRequestStateFilterSchema>;

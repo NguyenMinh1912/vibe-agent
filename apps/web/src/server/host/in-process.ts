@@ -24,7 +24,7 @@ import {
   stageFiles,
   unstageFiles,
 } from "@/server/issues";
-import { listProjectPullRequests } from "@/server/projects";
+import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import * as agent from "@/server/sessions/agent";
 import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import * as sessionService from "@/server/sessions/session.service";
@@ -149,6 +149,7 @@ export const inProcessHostClient: HostClient = {
   cleanupIssueResources,
   createPullRequest,
   listProjectPullRequests,
+  mergePullRequest,
 
   // ---- SCM ------------------------------------------------------------
   getScmStatus,
