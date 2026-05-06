@@ -10,6 +10,7 @@ export {
   deleteProjectRequest,
   disconnectProjectGithubRequest,
   getProjectRequest,
+  listProjectPullRequestsRequest,
   listProjectsRequest,
   updateProjectRequest,
 } from "./projects";
