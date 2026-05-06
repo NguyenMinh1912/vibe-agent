@@ -20,6 +20,7 @@ export type ListIssuesRequestInput = {
   pageSize?: number;
   status?: IssueStatus | IssueStatus[];
   priority?: IssuePriority;
+  q?: string;
 };
 
 export type ListIssuesPage = {
@@ -41,6 +42,7 @@ export async function listIssuesRequest(
     for (const s of statuses) params.append("status", s);
   }
   if (query.priority) params.set("priority", query.priority);
+  if (query.q && query.q.trim().length > 0) params.set("q", query.q);
   const { data, meta } = await apiFetchWithMeta<IssueDTO[]>(
     `/api/v1/issues?${params.toString()}`,
     { method: "GET" },

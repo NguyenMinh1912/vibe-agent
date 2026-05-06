@@ -33,6 +33,7 @@ import {
   listIssuesPage,
   updateIssue as updateIssueRow,
 } from "./issue.repository";
+import { compileIssueQuery } from "./jql";
 
 function sessionToAgentSnapshot(s: Session): IssueAgentSnapshot {
   return {
@@ -65,7 +66,8 @@ export async function listIssues(q: ListIssuesQuery): Promise<{
   page: number;
   pageSize: number;
 }> {
-  const { items, total } = await listIssuesPage(q);
+  const extra = compileIssueQuery(q.q);
+  const { items, total } = await listIssuesPage({ ...q, extra });
   const sessionsByIssue = await findLatestAgentSessionsForIssues(
     items.map((i) => i.id),
   );

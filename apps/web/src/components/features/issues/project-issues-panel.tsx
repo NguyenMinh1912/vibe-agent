@@ -60,6 +60,8 @@ export function ProjectIssuesPanel({
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [statusFilter, setStatusFilterState] =
     useState<IssueStatus[]>(EMPTY_FILTER);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const fetchSeqRef = useRef(0);
 
@@ -92,14 +94,16 @@ export function ProjectIssuesPanel({
     }
   }, []);
 
-  // Refetch the first page from the server whenever the SQL filter changes.
-  // Skips the very first render so we don't discard the SSR-supplied list.
+  // Refetch the first page from the server whenever the SQL filter or
+  // search query changes. Skips the very first render so we don't discard
+  // the SSR-supplied list.
   const initialFetchDoneRef = useRef(false);
   useEffect(() => {
     if (!initialFetchDoneRef.current) {
       initialFetchDoneRef.current = true;
-      // If the hydrated filter is non-empty, fall through to refetch with it.
-      if (statusFilter.length === 0) return;
+      // If the hydrated filter is non-empty or there's an active search,
+      // fall through to refetch with it.
+      if (statusFilter.length === 0 && searchQuery.length === 0) return;
     }
     const seq = ++fetchSeqRef.current;
     setRefreshing(true);
@@ -109,12 +113,14 @@ export function ProjectIssuesPanel({
       page: 1,
       pageSize: PAGE_SIZE,
       status: statusFilter.length > 0 ? statusFilter : undefined,
+      q: searchQuery.length > 0 ? searchQuery : undefined,
     })
       .then((result) => {
         if (seq !== fetchSeqRef.current) return;
         setIssues(result.items);
         setTotal(result.total);
         setPage(1);
+        setSearchError(null);
       })
       .catch((err) => {
         if (seq !== fetchSeqRef.current) return;
@@ -122,13 +128,20 @@ export function ProjectIssuesPanel({
           err instanceof ApiClientError || err instanceof Error
             ? err.message
             : "Failed to load issues";
-        setLoadMoreError(message);
+        // Bad-request from the server most likely came from an invalid
+        // search query — surface it next to the search input rather than
+        // the load-more button.
+        if (err instanceof ApiClientError && err.code === "BAD_REQUEST") {
+          setSearchError(message);
+        } else {
+          setLoadMoreError(message);
+        }
       })
       .finally(() => {
         if (seq !== fetchSeqRef.current) return;
         setRefreshing(false);
       });
-  }, [project.id, statusFilter]);
+  }, [project.id, statusFilter, searchQuery]);
 
   async function handleLoadMore() {
     if (loadingMore || !hasMore) return;
@@ -140,6 +153,7 @@ export function ProjectIssuesPanel({
         page: page + 1,
         pageSize: PAGE_SIZE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
+        q: searchQuery.length > 0 ? searchQuery : undefined,
       });
       setIssues((prev) => {
         const seen = new Set(prev.map((i) => i.id));
@@ -158,17 +172,23 @@ export function ProjectIssuesPanel({
     }
   }
 
+  const searchActive = searchQuery.length > 0;
+
   const handleIssueCreated = useCallback(
     (issue: IssueDTO) => {
       // Respect the SQL filter — a freshly created issue may not match.
       if (filterSet.size > 0 && !filterSet.has(issue.status)) return;
+      // With an active JQL query we can't tell client-side whether the
+      // new issue matches; skip the optimistic insert and let the user's
+      // next refetch (or filter change) reconcile.
+      if (searchActive) return;
       setIssues((prev) => {
         if (prev.some((i) => i.id === issue.id)) return prev;
         setTotal((t) => t + 1);
         return [issue, ...prev];
       });
     },
-    [filterSet],
+    [filterSet, searchActive],
   );
 
   const handleIssueUpdate = useCallback((updated: IssueDTO) => {
@@ -198,6 +218,9 @@ export function ProjectIssuesPanel({
         if (parsed.type === "issue.created") {
           if (filterSet.size > 0 && !filterSet.has(parsed.issue.status))
             return;
+          // With an active JQL query, we can't evaluate it client-side.
+          // Skip auto-inserts; the user's next refetch reconciles the list.
+          if (searchActive) return;
           setIssues((prev) => {
             if (prev.some((i) => i.id === parsed.issue.id)) return prev;
             setTotal((t) => t + 1);
@@ -221,6 +244,9 @@ export function ProjectIssuesPanel({
           const exists = prev.some((i) => i.id === parsed.issue.id);
           if (!exists) {
             // Issue moved into the filtered set after a status change.
+            // Same caveat as creates: with JQL active we can't tell whether
+            // the new shape matches, so leave reconciliation to a refetch.
+            if (searchActive) return prev;
             setTotal((t) => t + 1);
             return [parsed.issue, ...prev];
           }
@@ -230,7 +256,7 @@ export function ProjectIssuesPanel({
         });
       },
     );
-  }, [project.id, filterSet]);
+  }, [project.id, filterSet, searchActive]);
 
   return (
     <>
@@ -243,6 +269,9 @@ export function ProjectIssuesPanel({
         loadMoreError={loadMoreError}
         statusFilter={statusFilter}
         onStatusFilterChange={handleStatusFilterChange}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchError={searchError}
         refreshing={refreshing}
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
