@@ -15,7 +15,7 @@ import type { AgentRunStatus } from "@/lib/validations/session-schema";
 
 export type CommentWithAuthor = Comment & {
   user: Pick<User, "id" | "name" | "email"> | null;
-  agent: Pick<Agent, "id" | "name"> | null;
+  agent: Pick<Agent, "id" | "name" | "icon"> | null;
   // Live status of the linked agent session, if any. Null when the
   // comment isn't tied to a session, or the session row was deleted.
   sessionStatus: AgentRunStatus | null;
@@ -35,6 +35,7 @@ const SELECT_FIELDS = {
   userName: users.name,
   userEmail: users.email,
   agentName: agents.name,
+  agentIcon: agents.icon,
   sessionStatus: sessions.agentRunStatus,
 } as const;
 
@@ -52,6 +53,7 @@ type Row = {
   userName: string | null;
   userEmail: string | null;
   agentName: string | null;
+  agentIcon: string | null;
   sessionStatus: AgentRunStatus | null;
 };
 
@@ -73,7 +75,7 @@ function toCommentWithAuthor(row: Row): CommentWithAuthor {
         : null,
     agent:
       row.agentId && row.agentName !== null
-        ? { id: row.agentId, name: row.agentName }
+        ? { id: row.agentId, name: row.agentName, icon: row.agentIcon }
         : null,
     sessionStatus: row.sessionStatus,
   };

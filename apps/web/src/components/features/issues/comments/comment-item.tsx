@@ -121,7 +121,13 @@ export function CommentItem({
             className={isAgent ? "bg-primary/10 text-primary" : undefined}
           >
             {isAgent ? (
-              <Bot className="size-4" />
+              comment.author.icon ? (
+                <span className="text-base leading-none">
+                  {comment.author.icon}
+                </span>
+              ) : (
+                <Bot className="size-4" />
+              )
             ) : (
               initialsOf(comment.author.name)
             )}

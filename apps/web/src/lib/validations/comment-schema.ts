@@ -28,6 +28,7 @@ export type CommentAuthorDTO = {
   id: string;
   name: string;
   email: string | null;
+  icon: string | null;
 };
 
 export type CommentDTO = {
