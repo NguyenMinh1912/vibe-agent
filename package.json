@@ -8,6 +8,7 @@
     "start": "pnpm --filter @vibe/web start",
     "start:prod": "pnpm --filter @vibe/web start:prod",
     "lint": "pnpm -r lint",
+    "lint:staged": "pnpm --filter @vibe/web lint:staged",
     "typecheck": "pnpm -r typecheck",
     "db:generate": "pnpm --filter @vibe/web db:generate",
     "db:migrate": "pnpm --filter @vibe/web db:migrate",
