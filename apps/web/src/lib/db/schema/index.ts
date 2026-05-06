@@ -12,4 +12,5 @@ export * from "./chat-conversations";
 export * from "./api-keys";
 export * from "./global-terminals";
 export * from "./documents";
+export * from "./notifications";
 export * from "./seeds";

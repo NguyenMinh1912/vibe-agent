@@ -18,12 +18,14 @@ import {
 } from "@/server/chat/chat.repository";
 import { publishChatConversationEvent } from "@/server/chat/chat.events";
 import { createAgentIssueComment } from "@/server/comments";
+import { listIssueParticipantUserIds } from "@/server/comments/comment.repository";
 import { getHostClient } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
 import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
+import { createNotification } from "@/server/notifications";
 
 import { findSessionById, updateSession } from "../session.repository";
 
@@ -388,6 +390,23 @@ export class AgentRunner {
       }
     }
 
+    // Surface the run-level status as a notification too. The agent-
+    // finish comment (if any) already drives a `comment_created`
+    // notification, so for runs that ended without a body (silent
+    // success, cancellation) this is the only ping users get. We always
+    // emit on succeeded/failed so users see explicit status separate
+    // from any chat noise.
+    if (status === "succeeded" || status === "failed") {
+      void notifyOnSessionFinish({
+        issueId,
+        sessionId,
+        status,
+        commentBody,
+      }).catch((err) =>
+        console.error("Failed to dispatch session-finish notification", err),
+      );
+    }
+
     // Best-effort cleanup of the launcher's temp files. Routed through
     // HostClient because the files live on the host side once the
     // launcher port is in place; the host endpoint tolerates missing
@@ -396,6 +415,33 @@ export class AgentRunner {
       .cleanupAgent({ paths: cleanupPaths })
       .catch(() => {});
   }
+}
+
+async function notifyOnSessionFinish(args: {
+  issueId: string;
+  sessionId: string;
+  status: "succeeded" | "failed";
+  commentBody: string | null;
+}): Promise<void> {
+  const { issueId, sessionId, status, commentBody } = args;
+  const recipients = await listIssueParticipantUserIds(issueId);
+  if (recipients.length === 0) return;
+  const issue = await findIssueById(issueId);
+  await createNotification({
+    type: status === "succeeded" ? "session_succeeded" : "session_failed",
+    actorType: "system",
+    subjectType: "session",
+    subjectId: sessionId,
+    projectId: issue?.projectId ?? null,
+    payload: {
+      issueId,
+      issueKey: issue?.key,
+      issueTitle: issue?.title,
+      sessionId,
+      snippet: commentBody ? commentBody.trim().slice(0, 200) : undefined,
+    },
+    recipientUserIds: recipients,
+  });
 }
 
 async function mirrorFinishToChat(

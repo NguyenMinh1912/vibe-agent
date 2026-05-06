@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agents, type Agent } from "@/lib/db/schema/agents";
@@ -144,4 +144,25 @@ export async function deleteCommentRow(id: string): Promise<boolean> {
     .where(eq(comments.id, id))
     .returning({ id: comments.id });
   return rows.length > 0;
+}
+
+// Distinct user IDs that have authored a comment on this issue. Used by
+// the notification fan-out so people in the conversation get pinged
+// without needing an explicit "watchers" relation.
+export async function listIssueParticipantUserIds(
+  issueId: string,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ authorId: comments.authorId })
+    .from(comments)
+    .where(
+      and(
+        eq(comments.issueId, issueId),
+        eq(comments.actorType, "user"),
+        isNotNull(comments.authorId),
+      ),
+    );
+  return rows
+    .map((r) => r.authorId)
+    .filter((v): v is string => typeof v === "string");
 }
