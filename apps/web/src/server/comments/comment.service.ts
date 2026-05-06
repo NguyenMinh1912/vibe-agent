@@ -8,6 +8,7 @@ import type {
   UpdateCommentInput,
 } from "@/lib/validations/comment-schema";
 import { findIssueById } from "@/server/issues/issue.repository";
+import { createNotification } from "@/server/notifications";
 
 import {
   type CommentWithAuthor,
@@ -16,9 +17,12 @@ import {
   findCommentWithAuthorById,
   insertComment,
   listCommentsByIssue,
+  listIssueParticipantUserIds,
   updateCommentRow,
 } from "./comment.repository";
 import { publishCommentEvent } from "./comment.events";
+
+const PROCESSING_ACK = "Got it — processing your message…";
 
 function toCommentDTO(row: CommentWithAuthor): CommentDTO {
   const author: CommentDTO["author"] =
@@ -95,6 +99,9 @@ export async function createIssueComment(
   if (!withAuthor) throw ApiError.internal("Comment vanished after insert");
   const dto = toCommentDTO(withAuthor);
   publishCommentEvent(issueId, { type: "comment.created", comment: dto });
+  void notifyOnComment(dto, issue.projectId, "user", authorId).catch((err) =>
+    console.error("Failed to dispatch comment notification", err),
+  );
   return dto;
 }
 
@@ -118,10 +125,59 @@ export async function createAgentIssueComment(
   if (!withAuthor) throw new Error("Agent comment vanished after insert");
   const dto = toCommentDTO(withAuthor);
   publishCommentEvent(issueId, { type: "comment.created", comment: dto });
+  // Skip the per-comment notification for the lightweight processing
+  // ack so users aren't pinged for every "Got it…" placeholder. The
+  // agent's actual reply still triggers a notification once the run
+  // produces real output.
+  if (!isProcessingAck(content)) {
+    const issue = await findIssueById(issueId);
+    if (issue) {
+      void notifyOnComment(dto, issue.projectId, "agent", null).catch((err) =>
+        console.error("Failed to dispatch agent comment notification", err),
+      );
+    }
+  }
   return dto;
 }
 
-const PROCESSING_ACK = "Got it — processing your message…";
+function isProcessingAck(content: string): boolean {
+  return content === PROCESSING_ACK;
+}
+
+function buildSnippet(content: string): string {
+  const trimmed = content.trim().replace(/\s+/g, " ");
+  return trimmed.length > 200 ? `${trimmed.slice(0, 197)}…` : trimmed;
+}
+
+async function notifyOnComment(
+  comment: CommentDTO,
+  projectId: string,
+  actorType: "user" | "agent",
+  actorId: string | null,
+): Promise<void> {
+  const recipients = await listIssueParticipantUserIds(comment.issueId);
+  if (recipients.length === 0) return;
+  const issue = await findIssueById(comment.issueId);
+  await createNotification({
+    type: "comment_created",
+    actorType,
+    actorId,
+    subjectType: "comment",
+    subjectId: comment.id,
+    projectId,
+    payload: {
+      issueId: comment.issueId,
+      issueKey: issue?.key,
+      issueTitle: issue?.title,
+      commentId: comment.id,
+      snippet: buildSnippet(comment.content),
+      agentName: actorType === "agent" ? comment.author.name : undefined,
+      agentIcon:
+        actorType === "agent" ? comment.author.icon ?? null : undefined,
+    },
+    recipientUserIds: recipients,
+  });
+}
 
 // Posts a quick agent acknowledgment so the user sees immediate feedback
 // that their reply/mention was received before the agent run produces

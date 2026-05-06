@@ -19,6 +19,10 @@ import {
   type ChatConversationEvent,
 } from "@/server/chat/chat.events";
 import { findConversationByIdForUser } from "@/server/chat/chat.repository";
+import {
+  getUnreadCount,
+  subscribeUserNotifications,
+} from "@/server/notifications";
 import { getSessionById } from "@/server/sessions/session.service";
 import { getHostClient } from "@/server/host";
 
@@ -119,6 +123,23 @@ const handlers: {
       e.signal,
     );
     await pumpSseStream(stream, e);
+  },
+
+  "user-notifications": async (_params, e) => {
+    const userId = e.session.user.id;
+    // Send an initial unread snapshot so the bell badge is correct as
+    // soon as the subscription is open, without waiting for the next
+    // notification.
+    try {
+      const { count } = await getUnreadCount(userId);
+      e.emit({ type: "notification.unread_count", count });
+    } catch {
+      // Ignore — the client can fetch /unread-count separately if needed.
+    }
+    const unsubscribe = subscribeUserNotifications(userId, (event) =>
+      e.emit(event),
+    );
+    e.signal.addEventListener("abort", unsubscribe);
   },
 };
 

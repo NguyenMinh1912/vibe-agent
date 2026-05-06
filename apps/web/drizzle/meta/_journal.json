@@ -267,6 +267,13 @@
       "when": 1778428800011,
       "tag": "0037_mixed_freak",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1778428800012,
+      "tag": "0038_living_iron_patriot",
+      "breakpoints": true
     }
   ]
 }

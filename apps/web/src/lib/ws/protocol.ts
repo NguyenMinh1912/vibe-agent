@@ -37,6 +37,7 @@ export const STREAM_KINDS = [
   "session-agent-events",
   "session-terminal-output",
   "global-terminal-output",
+  "user-notifications",
 ] as const;
 export const StreamKindSchema = z.enum(STREAM_KINDS);
 export type StreamKind = z.infer<typeof StreamKindSchema>;
@@ -51,6 +52,9 @@ export const StreamParamsSchema = {
   "session-agent-events": z.object({ sessionId: z.string().min(1) }),
   "session-terminal-output": z.object({ sessionId: z.string().min(1) }),
   "global-terminal-output": z.object({ terminalId: z.string().min(1) }),
+  // No params — the userId comes from the authenticated session so a
+  // client can't subscribe to someone else's notifications.
+  "user-notifications": z.object({}),
 } as const;
 
 export type StreamParams = {

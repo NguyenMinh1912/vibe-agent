@@ -9,6 +9,7 @@ import {
   Terminal,
 } from "lucide-react";
 
+import { NotificationBell } from "@/components/features/notifications/notification-bell";
 import { useGlobalTerminal } from "@/components/features/terminal/global-terminal-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,7 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
         >
           <Terminal />
         </Button>
+        <NotificationBell />
         <ThemeToggle />
       </div>
     </header>
