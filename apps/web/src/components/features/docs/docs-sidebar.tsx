@@ -1,6 +1,13 @@
 "use client";
 
-import { FolderKanban, LayoutGrid, Plus, Search, X } from "lucide-react";
+import {
+  FolderKanban,
+  LayoutGrid,
+  Loader2,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 
 import { Kbd } from "@/components/ui/kbd";
@@ -17,6 +24,9 @@ type Props = {
   onSelect: (id: string) => void;
   open: boolean;
   onClose: () => void;
+  canCreate: boolean;
+  creating: boolean;
+  onCreatePage: () => void;
 };
 
 export function DocsSidebar({
@@ -26,6 +36,9 @@ export function DocsSidebar({
   onSelect,
   open,
   onClose,
+  canCreate,
+  creating,
+  onCreatePage,
 }: Props) {
   return (
     <aside
@@ -86,17 +99,39 @@ export function DocsSidebar({
         <button
           type="button"
           aria-label="New page"
-          className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          onClick={onCreatePage}
+          disabled={!canCreate || creating}
+          className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Plus className="size-3.5" />
+          {creating ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Plus className="size-3.5" />
+          )}
         </button>
       </div>
 
       <nav className="mt-1 flex-1 overflow-y-auto px-2 pb-3">
         {pages.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            No pages yet. Click + to create one.
-          </p>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={onCreatePage}
+              disabled={creating}
+              className="mx-2 mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border/60 px-2 py-3 text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {creating ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+              Create your first page
+            </button>
+          ) : (
+            <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+              No pages yet.
+            </p>
+          )
         ) : (
           <DocsPageTree
             pages={pages}

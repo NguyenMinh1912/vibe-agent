@@ -7,19 +7,16 @@ import {
   Menu,
   MessageSquare,
   MoreHorizontal,
-  Pencil,
   Save,
   Share2,
   Star,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
-import { EditDocsDialog } from "./edit-docs-dialog";
 import { TiptapMarkdown } from "./tiptap-markdown";
 import { TiptapMarkdownEditor } from "./tiptap-markdown-editor";
 import type { DocPage, EditContext } from "./types";
@@ -56,8 +53,10 @@ export function DocsPageView({
   onMenuClick,
 }: Props) {
   const router = useRouter();
-  const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const editing = edit !== null && page.mdPath !== null;
+  // Worktree mode only allows editing pages that map to a real markdown
+  // file. Database mode (no `edit` context) treats every page as a
+  // first-class editable document.
+  const editing = edit !== null ? page.mdPath !== null : true;
   const renderedContent = editing && draft !== null ? draft : page.content;
   const hasContent = renderedContent.trim().length > 0;
 
@@ -117,7 +116,7 @@ export function DocsPageView({
 
         <div className="flex shrink-0 items-center gap-1">
           {edit ? (
-            <EditModeActions
+            <WorktreeEditActions
               issueKey={edit.issueKey}
               dirty={dirty}
               saving={saving}
@@ -127,10 +126,13 @@ export function DocsPageView({
               onExit={exitEditMode}
             />
           ) : (
-            <ReadModeActions
+            <DbEditActions
               projectId={project.id}
               projectKey={project.key}
-              onEditClick={() => setEditDialogOpen(true)}
+              dirty={dirty}
+              saving={saving}
+              onSave={onSave}
+              onDiscard={onDiscard}
             />
           )}
         </div>
@@ -183,39 +185,48 @@ export function DocsPageView({
         </article>
       </div>
 
-      {!edit ? (
-        <EditDocsDialog
-          projectId={project.id}
-          projectKey={project.key}
-          pageTitle={page.title}
-          open={editDialogOpen}
-          onOpenChange={setEditDialogOpen}
-        />
-      ) : null}
     </div>
   );
 }
 
-function ReadModeActions({
+function DbEditActions({
   projectId,
   projectKey,
-  onEditClick,
+  dirty,
+  saving,
+  onSave,
+  onDiscard,
 }: {
   projectId: string;
   projectKey: string;
-  onEditClick: () => void;
+  dirty: boolean;
+  saving: boolean;
+  onSave: () => void;
+  onDiscard: () => void;
 }) {
   return (
     <>
       <WorktreePicker projectId={projectId} projectKey={projectKey} />
       <Button
-        variant="default"
+        variant="ghost"
         size="sm"
-        className="gap-1.5"
-        onClick={onEditClick}
+        onClick={onDiscard}
+        disabled={!dirty || saving}
       >
-        <Pencil className="size-3.5" />
-        <span className="hidden sm:inline">Edit docs</span>
+        Discard
+      </Button>
+      <Button
+        size="sm"
+        onClick={onSave}
+        disabled={!dirty || saving}
+        className="gap-1.5"
+      >
+        {saving ? (
+          <Loader2 className="size-3.5 animate-spin" />
+        ) : (
+          <Save className="size-3.5" />
+        )}
+        Save
       </Button>
       <Button variant="ghost" size="sm" className="hidden gap-1.5 sm:flex">
         <Share2 className="size-3.5" />
@@ -249,7 +260,7 @@ function ReadModeActions({
   );
 }
 
-function EditModeActions({
+function WorktreeEditActions({
   issueKey,
   dirty,
   saving,

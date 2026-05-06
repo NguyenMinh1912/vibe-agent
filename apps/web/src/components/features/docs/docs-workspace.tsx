@@ -1,10 +1,16 @@
 "use client";
 
 import { FileText, Menu } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { ApiClientError, saveIssueDocRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  createDocumentRequest,
+  saveIssueDocRequest,
+  updateDocumentRequest,
+} from "@/lib/api-client";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { DocsPageView } from "./docs-page-view";
@@ -19,13 +25,16 @@ type Props = {
 };
 
 export function DocsWorkspace({ project, pages, edit }: Props) {
+  const router = useRouter();
   const initialId = useMemo(() => firstPageId(pages), [pages]);
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  // Per-file drafts keyed by mdPath. Survives switching between pages so
-  // a user can edit several files before saving them one at a time.
+  // Per-page drafts keyed by page id (document UUID in DB mode, file path
+  // in worktree mode — both are stable per page). Survives switching so a
+  // user can edit several pages before saving them one at a time.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [savingPath, setSavingPath] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   // Bumped on Discard to force the editor to remount with the saved
   // content. Saving doesn't bump this — the editor's current state
   // already matches what's now on disk.
@@ -37,9 +46,8 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
   );
 
   const currentPage = selection ? selection[selection.length - 1] : null;
-  const currentMdPath = currentPage?.mdPath ?? null;
   const currentDraft =
-    currentMdPath !== null ? drafts[currentMdPath] ?? null : null;
+    currentPage !== null ? drafts[currentPage.id] ?? null : null;
 
   const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
@@ -48,41 +56,51 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
 
   const handleDraftChange = useCallback(
     (markdown: string) => {
-      if (!currentMdPath) return;
-      setDrafts((prev) => ({ ...prev, [currentMdPath]: markdown }));
+      if (!currentPage) return;
+      setDrafts((prev) => ({ ...prev, [currentPage.id]: markdown }));
     },
-    [currentMdPath],
+    [currentPage],
   );
 
   const handleDiscard = useCallback(() => {
-    if (!currentMdPath) return;
+    if (!currentPage) return;
     setDrafts((prev) => {
-      if (!(currentMdPath in prev)) return prev;
+      if (!(currentPage.id in prev)) return prev;
       const next = { ...prev };
-      delete next[currentMdPath];
+      delete next[currentPage.id];
       return next;
     });
     setEditorVersion((v) => v + 1);
-  }, [currentMdPath]);
+  }, [currentPage]);
 
   const handleSave = useCallback(async () => {
-    if (!edit || !currentMdPath || currentDraft === null) return;
-    setSavingPath(currentMdPath);
+    if (!currentPage || currentDraft === null) return;
+    setSavingId(currentPage.id);
     try {
-      await saveIssueDocRequest(edit.issueId, {
-        mdPath: currentMdPath,
-        content: currentDraft,
-      });
-      toast.success("Saved to worktree", {
-        description: `${edit.issueKey} · ${currentMdPath}`,
-      });
-      // Drop the draft now that it matches what's on disk. The page list
-      // shown in the sidebar still reflects the version that was loaded
-      // when the page rendered — a soft refresh would re-fetch but we
-      // avoid triggering it here so the user keeps their place.
+      if (edit && currentPage.mdPath !== null) {
+        // Worktree-edit mode: write back to the issue's checkout so
+        // agents and the editor see the same files on disk.
+        await saveIssueDocRequest(edit.issueId, {
+          mdPath: currentPage.mdPath,
+          content: currentDraft,
+        });
+        toast.success("Saved to worktree", {
+          description: `${edit.issueKey} · ${currentPage.mdPath}`,
+        });
+      } else if (!edit) {
+        await updateDocumentRequest(currentPage.id, {
+          content: currentDraft,
+        });
+        toast.success("Saved");
+        // Pull the freshly-saved content back into the SSR-rendered
+        // page tree so a subsequent navigation doesn't show stale text.
+        router.refresh();
+      } else {
+        return;
+      }
       setDrafts((prev) => {
         const next = { ...prev };
-        delete next[currentMdPath];
+        delete next[currentPage.id];
         return next;
       });
     } catch (err) {
@@ -90,9 +108,32 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
         err instanceof ApiClientError ? err.message : "Failed to save",
       );
     } finally {
-      setSavingPath(null);
+      setSavingId(null);
     }
-  }, [edit, currentMdPath, currentDraft]);
+  }, [edit, currentPage, currentDraft, router]);
+
+  const handleCreatePage = useCallback(async () => {
+    // Worktree mode still goes through the file-based save flow — there's
+    // no DB row to attach a new page to.
+    if (edit) return;
+    setCreating(true);
+    try {
+      const created = await createDocumentRequest({
+        linkEntity: "project",
+        linkId: project.id,
+        title: "Untitled",
+      });
+      toast.success("Page created");
+      router.refresh();
+      setSelectedId(created.id);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiClientError ? err.message : "Failed to create page",
+      );
+    } finally {
+      setCreating(false);
+    }
+  }, [edit, project.id, router]);
 
   return (
     <div className="relative flex h-screen min-h-0 w-full overflow-hidden md:h-[calc(100vh-3rem)]">
@@ -111,6 +152,9 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
         onSelect={handleSelect}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        canCreate={!edit}
+        creating={creating}
+        onCreatePage={handleCreatePage}
       />
 
       {selection && currentPage ? (
@@ -121,7 +165,7 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
           edit={edit}
           draft={currentDraft}
           dirty={currentDraft !== null}
-          saving={savingPath === currentMdPath}
+          saving={savingId === currentPage.id}
           editorVersion={editorVersion}
           onDraftChange={handleDraftChange}
           onSave={handleSave}

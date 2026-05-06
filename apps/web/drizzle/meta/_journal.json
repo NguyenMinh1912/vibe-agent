@@ -239,6 +239,13 @@
       "when": 1778428800007,
       "tag": "0033_aspiring_toad",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1778428800008,
+      "tag": "0034_flawless_cobalt_man",
+      "breakpoints": true
     }
   ]
 }
