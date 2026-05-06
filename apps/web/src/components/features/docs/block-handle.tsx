@@ -123,29 +123,35 @@ export function BlockHandle({ editor, containerRef }: Props) {
 
   const handleDragStart = (e: React.DragEvent<HTMLButtonElement>) => {
     const view = editor.view;
-    const tr = view.state.tr.setSelection(
-      NodeSelection.create(view.state.doc, hover.pos),
-    );
-    view.dispatch(tr);
+    const nodeSelection = NodeSelection.create(view.state.doc, hover.pos);
+    view.dispatch(view.state.tr.setSelection(nodeSelection));
 
     const slice = view.state.selection.content();
-    const internal = view as unknown as {
-      serializeForClipboard?: (s: typeof slice) => {
-        dom: HTMLElement;
-        text: string;
-      };
-    };
-    if (internal.serializeForClipboard) {
-      const { dom, text } = internal.serializeForClipboard(slice);
-      e.dataTransfer.clearData();
-      e.dataTransfer.setData("text/html", dom.innerHTML);
-      e.dataTransfer.setData("text/plain", text);
-    }
+    const { dom, text } = view.serializeForClipboard(slice);
+    e.dataTransfer.clearData();
+    e.dataTransfer.setData("text/html", dom.innerHTML);
+    e.dataTransfer.setData("text/plain", text);
     e.dataTransfer.effectAllowed = "move";
-    // Hand ProseMirror the slice so it knows this is an internal move,
-    // not a foreign HTML drop. Without this, dropping inside the editor
-    // would re-parse the HTML and could lose attributes.
-    Object.assign(view, { dragging: { slice, move: true } });
+
+    // Use the resolved block DOM as the drag image so the user sees the
+    // node they're moving instead of the gutter button.
+    const blockDom = view.nodeDOM(hover.pos);
+    if (blockDom instanceof HTMLElement) {
+      const rect = blockDom.getBoundingClientRect();
+      e.dataTransfer.setDragImage(
+        blockDom,
+        Math.max(0, e.clientX - rect.left),
+        Math.max(0, e.clientY - rect.top),
+      );
+    }
+
+    // Hand ProseMirror the slice + the source NodeSelection so the drop
+    // handler does a position-stable `node.replace(tr)` instead of
+    // `tr.deleteSelection()`, which would otherwise depend on the
+    // selection still pointing at the source at drop time.
+    Object.assign(view, {
+      dragging: { slice, move: true, node: nodeSelection },
+    });
   };
 
   const handleDragEnd = () => {
@@ -174,7 +180,6 @@ export function BlockHandle({ editor, containerRef }: Props) {
         draggable
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        onMouseDown={(e) => e.preventDefault()}
         className="rte-block-handle-btn rte-block-handle-grip"
         aria-label="Drag to reorder block"
         title="Drag to reorder"
