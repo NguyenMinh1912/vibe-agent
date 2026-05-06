@@ -1,52 +1,40 @@
 import "server-only";
 
+import { createEventBus } from "@/server/events/event-bus";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 export type SessionEvent =
   | { type: "session.created"; session: SessionDTO }
   | { type: "session.updated"; session: SessionDTO }
-  | { type: "session.deleted"; sessionId: string };
+  | { type: "session.deleted"; sessionId: string }
+  // Fired exactly once when an agent run terminates with a final status.
+  // Carries the trimmed finish-comment body so listeners (notifications,
+  // analytics, etc.) don't have to refetch it. Distinct from
+  // `session.updated` because the latter also fires on every status,
+  // current-task, and metadata tick during a run — listeners that only
+  // care about completion would otherwise need transition tracking.
+  | {
+      type: "session.run_finished";
+      sessionId: string;
+      issueId: string;
+      status: "succeeded" | "failed";
+      commentBody: string | null;
+    };
 
-type Listener = (event: SessionEvent) => void;
-
-// Pin to globalThis so the custom server (tsx) and Next.js module contexts
-// share one map — otherwise publishers (API route context) and
-// subscribers (WS server context) talk to different instances.
-const g = globalThis as typeof globalThis & {
-  __vibeSessionListeners?: Map<string, Set<Listener>>;
-};
-if (!g.__vibeSessionListeners) g.__vibeSessionListeners = new Map();
-const listeners = g.__vibeSessionListeners;
+export const sessionEventBus = createEventBus<SessionEvent>(
+  "__vibeSessionListeners",
+);
 
 export function subscribeIssueSessions(
   issueId: string,
-  listener: Listener,
+  listener: (event: SessionEvent) => void,
 ): () => void {
-  let set = listeners.get(issueId);
-  if (!set) {
-    set = new Set();
-    listeners.set(issueId, set);
-  }
-  set.add(listener);
-  return () => {
-    const s = listeners.get(issueId);
-    if (!s) return;
-    s.delete(listener);
-    if (s.size === 0) listeners.delete(issueId);
-  };
+  return sessionEventBus.subscribe(issueId, listener);
 }
 
 export function publishSessionEvent(
   issueId: string,
   event: SessionEvent,
 ): void {
-  const set = listeners.get(issueId);
-  if (!set) return;
-  for (const fn of set) {
-    try {
-      fn(event);
-    } catch {
-      // swallow listener errors
-    }
-  }
+  sessionEventBus.publish(issueId, event);
 }

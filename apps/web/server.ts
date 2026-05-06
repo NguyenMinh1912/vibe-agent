@@ -19,6 +19,11 @@ import { parse } from "node:url";
 import next from "next";
 
 import { attachBrowserStream } from "@/server/ws/server";
+// Eagerly wire the cross-cutting notification listener at boot. Without
+// this, the listener would only start after some other module first
+// imported `@/server/notifications`, leaving a window where comment /
+// session events fire with no notification consumer attached.
+import "@/server/notifications/listeners";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOST ?? "0.0.0.0";

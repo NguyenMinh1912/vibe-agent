@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createEventBus } from "@/server/events/event-bus";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 export type IssueEvent =
@@ -7,46 +8,18 @@ export type IssueEvent =
   | { type: "issue.updated"; issue: IssueDTO }
   | { type: "issue.deleted"; issueId: string };
 
-type Listener = (event: IssueEvent) => void;
-
-// Pin to globalThis so the custom server (tsx) and Next.js module contexts
-// share one map — otherwise publishIssueEvent (API route context) and
-// subscribeProjectIssues (WS server context) talk to different instances.
-const g = globalThis as typeof globalThis & {
-  __vibeIssueListeners?: Map<string, Set<Listener>>;
-};
-if (!g.__vibeIssueListeners) g.__vibeIssueListeners = new Map();
-const listeners = g.__vibeIssueListeners;
+const bus = createEventBus<IssueEvent>("__vibeIssueListeners");
 
 export function subscribeProjectIssues(
   projectId: string,
-  listener: Listener,
+  listener: (event: IssueEvent) => void,
 ): () => void {
-  let set = listeners.get(projectId);
-  if (!set) {
-    set = new Set();
-    listeners.set(projectId, set);
-  }
-  set.add(listener);
-  return () => {
-    const s = listeners.get(projectId);
-    if (!s) return;
-    s.delete(listener);
-    if (s.size === 0) listeners.delete(projectId);
-  };
+  return bus.subscribe(projectId, listener);
 }
 
 export function publishIssueEvent(
   projectId: string,
   event: IssueEvent,
 ): void {
-  const set = listeners.get(projectId);
-  if (!set) return;
-  for (const fn of set) {
-    try {
-      fn(event);
-    } catch {
-      // swallow listener errors
-    }
-  }
+  bus.publish(projectId, event);
 }

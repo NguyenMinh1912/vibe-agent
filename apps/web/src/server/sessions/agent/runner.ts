@@ -18,16 +18,15 @@ import {
 } from "@/server/chat/chat.repository";
 import { publishChatConversationEvent } from "@/server/chat/chat.events";
 import { createAgentIssueComment } from "@/server/comments";
-import { listIssueParticipantUserIds } from "@/server/comments/comment.repository";
 import { getHostClient } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
 import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
-import { createNotification } from "@/server/notifications";
 
 import { findSessionById, updateSession } from "../session.repository";
+import { publishSessionEvent } from "../session.events";
 
 import type {
   IAgentEventBus,
@@ -390,21 +389,22 @@ export class AgentRunner {
       }
     }
 
-    // Surface the run-level status as a notification too. The agent-
-    // finish comment (if any) already drives a `comment_created`
-    // notification, so for runs that ended without a body (silent
-    // success, cancellation) this is the only ping users get. We always
-    // emit on succeeded/failed so users see explicit status separate
-    // from any chat noise.
+    // Surface the run-level outcome on the session bus so cross-cutting
+    // listeners (notifications, analytics, etc.) can react. We only emit
+    // for terminal statuses — `cancelled` is a user action, not a result
+    // worth pinging anyone for. Subscribers decide whether/how to act.
     if (status === "succeeded" || status === "failed") {
-      void notifyOnSessionFinish({
-        issueId,
-        sessionId,
-        status,
-        commentBody,
-      }).catch((err) =>
-        console.error("Failed to dispatch session-finish notification", err),
-      );
+      try {
+        publishSessionEvent(issueId, {
+          type: "session.run_finished",
+          sessionId,
+          issueId,
+          status,
+          commentBody,
+        });
+      } catch (err) {
+        console.error("Failed to publish session.run_finished", err);
+      }
     }
 
     // Best-effort cleanup of the launcher's temp files. Routed through
@@ -415,33 +415,6 @@ export class AgentRunner {
       .cleanupAgent({ paths: cleanupPaths })
       .catch(() => {});
   }
-}
-
-async function notifyOnSessionFinish(args: {
-  issueId: string;
-  sessionId: string;
-  status: "succeeded" | "failed";
-  commentBody: string | null;
-}): Promise<void> {
-  const { issueId, sessionId, status, commentBody } = args;
-  const recipients = await listIssueParticipantUserIds(issueId);
-  if (recipients.length === 0) return;
-  const issue = await findIssueById(issueId);
-  await createNotification({
-    type: status === "succeeded" ? "session_succeeded" : "session_failed",
-    actorType: "system",
-    subjectType: "session",
-    subjectId: sessionId,
-    projectId: issue?.projectId ?? null,
-    payload: {
-      issueId,
-      issueKey: issue?.key,
-      issueTitle: issue?.title,
-      sessionId,
-      snippet: commentBody ? commentBody.trim().slice(0, 200) : undefined,
-    },
-    recipientUserIds: recipients,
-  });
 }
 
 async function mirrorFinishToChat(
