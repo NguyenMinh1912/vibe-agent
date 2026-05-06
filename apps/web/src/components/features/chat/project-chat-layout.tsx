@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquarePlus, MoreHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, MoreHorizontal, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { CommentsSection } from "@/components/features/issues/comments/comments-section";
@@ -43,6 +43,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [mobileView, setMobileView] = useState<"list" | "chat">("list");
 
   // Cross-tab sync via the shared project-issues stream. Conversations and
   // regular issues share the stream; we ignore non-conversation events here
@@ -109,6 +110,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
         prev.some((c) => c.id === issue.id) ? prev : [issue, ...prev],
       );
       setActiveId(issue.id);
+      setMobileView("chat");
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -119,6 +121,11 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
       setCreating(false);
     }
   }, [project.id]);
+
+  const handleSelect = useCallback((id: string) => {
+    setActiveId(id);
+    setMobileView("chat");
+  }, []);
 
   const handleDelete = useCallback(async (id: string) => {
     setError(null);
@@ -157,20 +164,40 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
         <ConversationList
           conversations={conversations}
           activeId={activeId}
-          onSelect={setActiveId}
+          onSelect={handleSelect}
           onNew={handleCreate}
           onDelete={handleDelete}
           creating={creating}
+          className={cn(mobileView === "chat" && "hidden sm:flex")}
         />
 
-        {active ? (
-          <ConversationView key={active.id} issue={active} />
-        ) : (
-          <EmptyState
-            onNew={handleCreate}
-            hasConversations={conversations.length > 0}
-          />
-        )}
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-col",
+            mobileView === "list" && "hidden sm:flex",
+          )}
+        >
+          <div className="flex items-center gap-1 border-b border-border/60 px-2 py-1.5 sm:hidden">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMobileView("list")}
+              className="gap-1.5 text-xs"
+            >
+              <ArrowLeft className="size-3.5" />
+              Conversations
+            </Button>
+          </div>
+          {active ? (
+            <ConversationView key={active.id} issue={active} />
+          ) : (
+            <EmptyState
+              onNew={handleCreate}
+              hasConversations={conversations.length > 0}
+            />
+          )}
+        </div>
       </div>
 
       <IssueDrawer
@@ -195,6 +222,7 @@ function ConversationList({
   onNew,
   onDelete,
   creating,
+  className,
 }: {
   conversations: IssueDTO[];
   activeId: string | null;
@@ -202,9 +230,10 @@ function ConversationList({
   onNew: () => void;
   onDelete: (id: string) => void;
   creating: boolean;
+  className?: string;
 }) {
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-border/60 bg-muted/20">
+    <aside className={cn("flex w-full shrink-0 flex-col border-r border-border/60 bg-muted/20 sm:w-72", className)}>
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5">
         <div>
           <h2 className="text-sm font-semibold tracking-tight">Conversations</h2>
