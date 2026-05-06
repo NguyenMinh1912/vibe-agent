@@ -62,6 +62,7 @@ export default async function IssueDetailPage({
           <GitDiffButton issueId={issue.id} />
           <CreatePrButton
             issueId={issue.id}
+            projectId={project.id}
             defaultTitle={issue.title}
             defaultBody={issue.description ?? ""}
             existingPrUrl={issue.prUrl}
