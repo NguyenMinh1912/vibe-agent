@@ -106,7 +106,6 @@ export async function getIssueById(id: string): Promise<IssueDTO> {
 export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
   const row = await findIssueById(id);
   if (!row) return;
-  if (row.kind !== "issue") return;
   const agent = await findLatestAgentSessionByIssue(id);
   publishIssueEvent(row.projectId, {
     type: "issue.updated",
@@ -135,12 +134,7 @@ export async function createIssue(
     ...(input.typeId != null ? { typeId: input.typeId } : {}),
   });
   const dto = toIssueDTO(row);
-  // Conversation rows don't belong on the project issue stream — they
-  // surface in the chat tab and have no meaning for the kanban/list
-  // consumers that subscribe here.
-  if (dto.kind === "issue") {
-    publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
-  }
+  publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
   return dto;
 }
 
@@ -152,9 +146,7 @@ export async function updateIssue(
   if (!row) throw ApiError.notFound("Issue not found");
   const agent = await findLatestAgentSessionByIssue(id);
   const dto = toIssueDTO(row, agent);
-  if (dto.kind === "issue") {
-    publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
-  }
+  publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
   return dto;
 }
 
@@ -210,7 +202,5 @@ export async function deleteIssue(id: string): Promise<void> {
 
   const ok = await deleteIssueRow(id);
   if (!ok) throw ApiError.notFound("Issue not found");
-  if (issue.kind === "issue") {
-    publishIssueEvent(issue.projectId, { type: "issue.deleted", issueId: id });
-  }
+  publishIssueEvent(issue.projectId, { type: "issue.deleted", issueId: id });
 }

@@ -252,6 +252,12 @@ export function ProjectIssuesPanel({
       { projectId: project.id },
       (payload) => {
         const parsed = payload as IssueStreamEvent;
+        // The project-issues stream carries every issue mutation, including
+        // kind="conversation" rows that belong to the chat tab. Drop those
+        // here so the kanban/list views stay focused on regular work items.
+        if (parsed.type !== "issue.deleted" && parsed.issue.kind !== "issue") {
+          return;
+        }
         if (parsed.type === "issue.deleted") {
           setIssues((prev) => {
             const next = prev.filter((i) => i.id !== parsed.issueId);
