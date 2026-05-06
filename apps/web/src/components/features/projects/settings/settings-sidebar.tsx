@@ -72,7 +72,7 @@ export function SettingsSidebar() {
   return (
     <nav
       aria-label="Project settings"
-      className="flex w-full flex-col gap-0.5 lg:sticky lg:top-6 lg:self-start"
+      className="flex w-full flex-col gap-0.5"
     >
       {SETTINGS_SECTIONS.map((section) => {
         const Icon = section.icon;
