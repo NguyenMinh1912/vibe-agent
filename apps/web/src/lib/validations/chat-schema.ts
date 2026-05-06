@@ -48,6 +48,9 @@ export type ChatConversationDTO = {
   // Set when the conversation is anchored to a kind='conversation'
   // issue inside a project; null for free-form user-level chats.
   issueId: string | null;
+  // Jira-style key (e.g. "VIBE-30") of the linked conversation issue.
+  // Null for free-form chats with no project context.
+  issueKey: string | null;
   title: string;
   lastMessagePreview: string | null;
   messageCount: number;

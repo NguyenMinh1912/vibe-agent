@@ -16,6 +16,7 @@ import { issues } from "@/lib/db/schema/issues";
 export type ConversationListRow = ChatConversation & {
   lastMessagePreview: string | null;
   messageCount: number;
+  issueKey: string | null;
 };
 
 export async function listConversationsForUser(
@@ -78,6 +79,7 @@ export async function listConversationsForUser(
     ...r.conversation,
     lastMessagePreview: r.preview,
     messageCount: Number(r.total ?? 0),
+    issueKey: null,
   }));
 }
 
@@ -114,6 +116,7 @@ export async function listConversationsForProject(
       conversation: chatConversations,
       preview: lastMessage.content,
       total: counts.total,
+      issueKey: issues.key,
     })
     .from(chatConversations)
     .innerJoin(issues, eq(chatConversations.issueId, issues.id))
@@ -138,21 +141,31 @@ export async function listConversationsForProject(
     ...r.conversation,
     lastMessagePreview: r.preview,
     messageCount: Number(r.total ?? 0),
+    issueKey: r.issueKey,
   }));
 }
+
+export type ConversationWithIssueKey = ChatConversation & {
+  issueKey: string | null;
+};
 
 export async function findConversationByIdForUser(
   id: string,
   userId: string,
-): Promise<ChatConversation | null> {
+): Promise<ConversationWithIssueKey | null> {
   const [row] = await db
-    .select()
+    .select({
+      conversation: chatConversations,
+      issueKey: issues.key,
+    })
     .from(chatConversations)
+    .leftJoin(issues, eq(chatConversations.issueId, issues.id))
     .where(
       and(eq(chatConversations.id, id), eq(chatConversations.userId, userId)),
     )
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return { ...row.conversation, issueKey: row.issueKey };
 }
 
 export async function listMessagesForConversation(

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ApiError } from "@/lib/api";
+import { parseMentions } from "@/lib/comments/mentions";
 import type {
   ChatConversation,
   ChatMessage,
@@ -17,6 +18,7 @@ import type {
   UpdateChatConversationInput,
 } from "@/lib/validations/chat-schema";
 import { findAgentById } from "@/server/agents/agent.repository";
+import { dispatchAgentMentions } from "@/server/comments";
 import {
   deleteIssue as deleteIssueRow,
   insertIssue,
@@ -41,6 +43,8 @@ import {
 const MAX_TITLE_LENGTH = 60;
 const MAX_PREVIEW_LENGTH = 120;
 const DEFAULT_TITLE = "New conversation";
+
+const PROCESSING_ACK = "Got it — processing your message…";
 
 function deriveTitle(content: string): string {
   const single = content.replace(/\s+/g, " ").trim();
@@ -71,6 +75,7 @@ function toConversationDTO(
   row: ConversationListRow | (ChatConversation & {
     lastMessagePreview?: string | null;
     messageCount?: number;
+    issueKey?: string | null;
   }),
 ): ChatConversationDTO {
   return {
@@ -78,6 +83,7 @@ function toConversationDTO(
     agentId: row.agentId,
     agentName: row.agentName,
     issueId: row.issueId ?? null,
+    issueKey: row.issueKey ?? null,
     title: row.title,
     lastMessagePreview: trimPreview(row.lastMessagePreview ?? null),
     messageCount: row.messageCount ?? 0,
@@ -161,6 +167,7 @@ export async function createConversation(
     ...row,
     lastMessagePreview: null,
     messageCount: 0,
+    issueKey: null,
   });
 }
 
@@ -202,6 +209,7 @@ export async function createProjectConversation(
     ...row,
     lastMessagePreview: null,
     messageCount: 0,
+    issueKey,
   });
 }
 
@@ -210,6 +218,8 @@ export async function renameConversation(
   userId: string,
   input: UpdateChatConversationInput,
 ): Promise<ChatConversationDTO> {
+  const existing = await findConversationByIdForUser(id, userId);
+  if (!existing) throw ApiError.notFound("Conversation not found");
   const row = await updateConversationRow(id, userId, { title: input.title });
   if (!row) throw ApiError.notFound("Conversation not found");
   // Keep the linked issue's title in sync so the issues list reads the
@@ -224,6 +234,7 @@ export async function renameConversation(
     ...row,
     lastMessagePreview: null,
     messageCount: total,
+    issueKey: existing.issueKey,
   });
 }
 
@@ -261,14 +272,50 @@ export async function sendMessage(
     content: input.content,
   });
 
-  // Stubbed assistant reply. Swap this for real model invocation when
-  // the chat backend is wired up; the rest of the persistence flow
-  // (touching updatedAt, returning the pair, etc.) stays the same.
-  const assistantMessage = await insertMessage({
-    conversationId: conversation.id,
-    role: "assistant",
-    content: simulateAssistantReply(conversation.agentName, input.content),
-  });
+  // Project-scoped conversations forward @mentions to the matching agents
+  // (start a session or send a message into the existing one) and persist
+  // the dispatch acks/notices as assistant chat messages so the user sees
+  // them inline. Free-form chats fall through to the simulated reply.
+  const issueId = conversation.issueId;
+  const { handles } = parseMentions(input.content);
+  const dispatched = issueId !== null && handles.length > 0;
+
+  let assistantMessage: ChatMessage;
+
+  if (dispatched) {
+    const noticePieces: string[] = [];
+    let ackCount = 0;
+    await dispatchAgentMentions(issueId, input.content, {
+      postNotice: async (body) => {
+        noticePieces.push(body);
+      },
+      postAck: async () => {
+        ackCount += 1;
+      },
+    });
+
+    const ackLine =
+      ackCount > 0
+        ? ackCount === 1
+          ? PROCESSING_ACK
+          : `${PROCESSING_ACK} (${ackCount} agents)`
+        : null;
+    const body = [ackLine, ...noticePieces].filter(Boolean).join("\n\n").trim();
+
+    assistantMessage = await insertMessage({
+      conversationId: conversation.id,
+      role: "assistant",
+      content: body || PROCESSING_ACK,
+    });
+  } else {
+    // Stubbed assistant reply for free-form chats. Swap this for real
+    // model invocation when the chat backend is wired up.
+    assistantMessage = await insertMessage({
+      conversationId: conversation.id,
+      role: "assistant",
+      content: simulateAssistantReply(conversation.agentName, input.content),
+    });
+  }
 
   const updatedConversation = isFirstUserMessage
     ? await updateConversationRow(conversation.id, userId, {
@@ -292,6 +339,7 @@ export async function sendMessage(
       ...finalConversation,
       lastMessagePreview: assistantMessage.content,
       messageCount: total,
+      issueKey: conversation.issueKey,
     }),
     userMessage: toMessageDTO(userMessage),
     assistantMessage: toMessageDTO(assistantMessage),

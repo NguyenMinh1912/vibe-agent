@@ -3,6 +3,7 @@
 import { Bot, Info } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { ChatConversationDetailDTO } from "@/lib/validations/chat-schema";
 
 import { ChatInput, type ChatInputHandle } from "./chat-input";
@@ -15,6 +16,9 @@ type Props = {
   conversation: ChatConversationDetailDTO;
   loading: boolean;
   sending: boolean;
+  // When provided, the input opens an @mention picker so the user can
+  // address other agents in the project. Omitted for free-form chats.
+  mentionAgents?: AgentDTO[];
   onSendMessage: (text: string) => Promise<void> | void;
 };
 
@@ -22,6 +26,7 @@ export function ChatWindow({
   conversation,
   loading,
   sending,
+  mentionAgents,
   onSendMessage,
 }: Props) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -42,9 +47,16 @@ export function ChatWindow({
           <Bot className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold tracking-tight">
-            {conversation.title}
-          </h2>
+          <div className="flex items-center gap-2">
+            {conversation.issueKey ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                {conversation.issueKey}
+              </span>
+            ) : null}
+            <h2 className="truncate text-sm font-semibold tracking-tight">
+              {conversation.title}
+            </h2>
+          </div>
           <p className="truncate text-xs text-muted-foreground">
             Chatting with {conversation.agentName}
           </p>
@@ -79,7 +91,10 @@ export function ChatWindow({
           {sending ? (
             <ChatTypingIndicator agentName={conversation.agentName} />
           ) : null}
-          {conversation.messages.length > 0 && !sending && !loading ? (
+          {conversation.messages.length > 0 &&
+          !sending &&
+          !loading &&
+          !conversation.issueId ? (
             <div className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-muted-foreground">
               <Info className="size-3" />
               Replies are simulated until backend chat is wired up.
@@ -92,7 +107,12 @@ export function ChatWindow({
       <ChatInput
         ref={inputRef}
         disabled={sending || loading}
-        placeholder={`Message ${conversation.agentName}…`}
+        placeholder={
+          mentionAgents
+            ? `Message ${conversation.agentName} or @mention another agent…`
+            : `Message ${conversation.agentName}…`
+        }
+        agents={mentionAgents}
         onSend={(text) => {
           void onSendMessage(text);
         }}

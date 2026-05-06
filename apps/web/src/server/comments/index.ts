@@ -10,4 +10,8 @@ export {
   type CommentEvent,
   subscribeIssueComments,
 } from "./comment.events";
-export { triggerCommentMentions } from "./mention-trigger";
+export {
+  dispatchAgentMentions,
+  triggerCommentMentions,
+  type MentionDispatchHandlers,
+} from "./mention-trigger";
