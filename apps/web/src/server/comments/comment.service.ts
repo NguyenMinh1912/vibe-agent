@@ -28,12 +28,14 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
           id: row.agent?.id ?? row.agentId ?? "unknown",
           name: row.agent?.name ?? "Agent",
           email: null,
+          icon: row.agent?.icon ?? null,
         }
       : {
           type: "user",
           id: row.user?.id ?? row.authorId ?? "unknown",
           name: row.user?.name ?? "Unknown user",
           email: row.user?.email ?? null,
+          icon: null,
         };
 
   return {
