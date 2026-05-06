@@ -3,9 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/bootstrap-env.mjs && tsx scripts/generate-theme-init.ts",
+    "predev": "node scripts/bootstrap-env.mjs",
     "dev": "tsx watch --import ./scripts/server-only-register.mjs server.ts",
-    "prebuild": "tsx scripts/generate-theme-init.ts",
     "build": "next build",
     "start": "tsx --import ./scripts/server-only-register.mjs server.ts",
     "start:prod": "node scripts/start-prod.mjs",
