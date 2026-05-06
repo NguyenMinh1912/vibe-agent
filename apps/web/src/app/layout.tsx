@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { ThemeProvider } from "@/components/layout/theme-provider";
-import { ThemeScript } from "@/components/layout/theme-script";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const geistSans = Geist({
@@ -32,9 +31,12 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <head />
+      <head>
+        {/* Sync to avoid FOUC — runs before body paint to set theme classes. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <ThemeScript />
         <ThemeProvider>
           <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
         </ThemeProvider>
