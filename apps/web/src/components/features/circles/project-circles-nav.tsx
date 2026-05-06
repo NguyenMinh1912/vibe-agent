@@ -38,6 +38,20 @@ export function ProjectCirclesNav({
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
+  // Keep sidebar in sync when a circle is renamed from anywhere on the page.
+  useEffect(() => {
+    function onCircleUpdated(e: Event) {
+      const updated = (e as CustomEvent).detail as IssueCircleDTO;
+      setCircles((prev) =>
+        prev
+          ? prev.map((c) => (c.id === updated.id ? updated : c))
+          : prev,
+      );
+    }
+    window.addEventListener("circle-updated", onCircleUpdated);
+    return () => window.removeEventListener("circle-updated", onCircleUpdated);
+  }, []);
+
   // Refetch the most recent circles whenever the menu opens. Limit to one
   // extra row over the visible cap so we know whether to render the
   // "See more" button without a separate count call.

@@ -113,6 +113,9 @@ function EditCircleForm({
         circle.id,
         parsed.data,
       );
+      window.dispatchEvent(
+        new CustomEvent("circle-updated", { detail: updated }),
+      );
       router.refresh();
       onSaved(updated);
     } catch (err) {
