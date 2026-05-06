@@ -8,6 +8,7 @@ import {
   FolderKanban,
   GitPullRequest,
   Layers,
+  MessageSquare,
   Plus,
   Settings,
 } from "lucide-react";
@@ -120,6 +121,7 @@ function ProjectNavItem({
       label: "Pull requests",
       icon: GitPullRequest,
     },
+    { href: `${basePath}/chat`, label: "Chat", icon: MessageSquare },
     { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];
