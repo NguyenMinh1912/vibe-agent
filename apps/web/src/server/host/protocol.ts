@@ -214,6 +214,7 @@ export interface HostClient {
     issueId: string,
     input: CreatePrInput,
   ): Promise<CreatePullRequestResult>;
+  getIssuePullRequest(issueId: string): Promise<PullRequestDTO | null>;
   listProjectPullRequests(
     projectId: string,
     query: ListProjectPullRequestsQuery,

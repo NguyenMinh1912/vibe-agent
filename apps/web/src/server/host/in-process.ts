@@ -19,6 +19,7 @@ import {
   createPullRequest,
   discardChanges,
   getIssueDiff,
+  getIssuePullRequest,
   getScmFileDiff,
   getScmStatus,
   stageFiles,
@@ -148,6 +149,7 @@ export const inProcessHostClient: HostClient = {
   getIssueDiff,
   cleanupIssueResources,
   createPullRequest,
+  getIssuePullRequest,
   listProjectPullRequests,
 
   // ---- SCM ------------------------------------------------------------

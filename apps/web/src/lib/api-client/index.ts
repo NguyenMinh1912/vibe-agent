@@ -21,6 +21,7 @@ export {
   deleteIssueRequest,
   getActivePreviewRequest,
   getIssueDiffRequest,
+  getIssuePullRequestRequest,
   getIssueRequest,
   listIssuesRequest,
   openIssueTerminalRequest,

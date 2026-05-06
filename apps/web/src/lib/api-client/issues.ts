@@ -9,6 +9,7 @@ import type {
   PullRequestDTO,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
+import type { PullRequestDTO as GithubPullRequestDTO } from "@/lib/validations/pull-request-schema";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { apiFetch, apiFetchWithMeta } from "./fetch";
@@ -155,5 +156,13 @@ export function createPullRequestRequest(
   return apiFetch<PullRequestDTO>(`/api/v1/issues/${issueId}/pr`, {
     method: "POST",
     json: input,
+  });
+}
+
+export function getIssuePullRequestRequest(
+  issueId: string,
+): Promise<GithubPullRequestDTO | null> {
+  return apiFetch<GithubPullRequestDTO | null>(`/api/v1/issues/${issueId}/pr`, {
+    method: "GET",
   });
 }

@@ -33,6 +33,7 @@ import {
   InlineTitle,
   useInlineIssue,
 } from "./inline-issue-fields";
+import { IssuePrSection } from "./issue-pr-section";
 import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { OpenOnlineEditorButton } from "./open-online-editor-button";
@@ -241,6 +242,7 @@ function DrawerBody({
           onSave={(description) => save({ description })}
         />
       </div>
+      <IssuePrSection issue={issue} />
       <SessionsSection
         issue={issue}
         selectedSessionId={selectedSessionId}

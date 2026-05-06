@@ -23,7 +23,7 @@ export type {
   ScmFileDiff,
   ScmStatus,
 } from "./scm";
-export { createPullRequest, finalizePullRequest } from "./pr";
+export { createPullRequest, finalizePullRequest, getIssuePullRequest } from "./pr";
 export type { CreatePullRequestResult } from "./pr";
 export {
   type IssueEvent,

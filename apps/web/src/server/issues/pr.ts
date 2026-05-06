@@ -5,7 +5,9 @@ import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
 import type { CreatePrInput } from "@/lib/validations/issue-schema";
+import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { findProjectById } from "@/server/projects/project.repository";
+import { decryptString } from "@/server/security/crypto";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -146,4 +148,73 @@ function extractStderr(err: unknown): string {
     if (s instanceof Buffer) return s.toString("utf8");
   }
   return err instanceof Error ? err.message : String(err);
+}
+
+export async function getIssuePullRequest(
+  issueId: string,
+): Promise<PullRequestDTO | null> {
+  const issue = await findIssueById(issueId);
+  if (!issue?.prUrl) return null;
+
+  const project = await findProjectById(issue.projectId);
+  if (!project?.githubAccessToken) return null;
+
+  const match = issue.prUrl.match(
+    /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/,
+  );
+  if (!match) return null;
+
+  const [, owner, repo, prNumber] = match;
+  const accessToken = decryptString(project.githubAccessToken);
+
+  const res = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    },
+  );
+
+  if (!res.ok) return null;
+
+  const pr = (await res.json()) as {
+    id: number;
+    number: number;
+    title: string;
+    state: "open" | "closed";
+    draft: boolean;
+    html_url: string;
+    user: { login: string; avatar_url: string } | null;
+    base: { ref: string };
+    head: { ref: string };
+    created_at: string;
+    updated_at: string;
+    closed_at: string | null;
+    merged_at: string | null;
+  };
+
+  return {
+    id: pr.id,
+    number: pr.number,
+    title: pr.title,
+    state: pr.merged_at
+      ? "merged"
+      : pr.state === "closed"
+        ? "closed"
+        : pr.draft
+          ? "draft"
+          : "open",
+    url: pr.html_url,
+    authorLogin: pr.user?.login ?? null,
+    authorAvatarUrl: pr.user?.avatar_url ?? null,
+    baseBranch: pr.base.ref,
+    headBranch: pr.head.ref,
+    createdAt: pr.created_at,
+    updatedAt: pr.updated_at,
+    closedAt: pr.closed_at,
+    mergedAt: pr.merged_at,
+  };
 }
