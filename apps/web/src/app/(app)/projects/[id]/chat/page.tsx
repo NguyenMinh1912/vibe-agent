@@ -36,7 +36,7 @@ export default async function ProjectChatPage({
 
   return (
     <ProjectChatLayout
-      projectId={project.id}
+      project={project}
       agents={agents}
       initialConversations={conversations}
     />

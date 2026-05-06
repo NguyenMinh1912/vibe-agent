@@ -19,9 +19,17 @@ type Props = {
   // Optional hooks the project chat tab uses to swap in project-scoped
   // create/list calls without forking the layout.
   storeOptions?: ChatStoreOptions;
+  // Wired by ProjectChatLayout to open the issue sessions drawer for
+  // the conversation's linked issue. Omitted for the global /chat page.
+  onOpenIssue?: (issueId: string) => void;
 };
 
-export function ChatLayout({ agents, initialConversations, storeOptions }: Props) {
+export function ChatLayout({
+  agents,
+  initialConversations,
+  storeOptions,
+  onOpenIssue,
+}: Props) {
   const {
     conversations,
     activeId,
@@ -92,6 +100,7 @@ export function ChatLayout({ agents, initialConversations, storeOptions }: Props
             // agents the dispatch can target. Free-form chats stay simple.
             mentionAgents={detail.issueId ? agents : undefined}
             onSendMessage={(text) => void send(text)}
+            onOpenIssue={onOpenIssue}
           />
         ) : activeId && loadingDetail ? (
           <section className="flex min-w-0 flex-1 items-center justify-center bg-background text-sm text-muted-foreground">

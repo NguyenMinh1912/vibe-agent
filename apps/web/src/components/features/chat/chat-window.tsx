@@ -1,8 +1,15 @@
 "use client";
 
-import { Bot, Info } from "lucide-react";
+import { Bot, Info, Terminal } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { ChatConversationDetailDTO } from "@/lib/validations/chat-schema";
 
@@ -20,6 +27,9 @@ type Props = {
   // address other agents in the project. Omitted for free-form chats.
   mentionAgents?: AgentDTO[];
   onSendMessage: (text: string) => Promise<void> | void;
+  // Project chats route this to open the IssueDrawer for the
+  // conversation's linked issue. Free-form chats leave it unset.
+  onOpenIssue?: (issueId: string) => void;
 };
 
 export function ChatWindow({
@@ -28,6 +38,7 @@ export function ChatWindow({
   sending,
   mentionAgents,
   onSendMessage,
+  onOpenIssue,
 }: Props) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<ChatInputHandle | null>(null);
@@ -61,6 +72,27 @@ export function ChatWindow({
             Chatting with {conversation.agentName}
           </p>
         </div>
+        {conversation.issueId && onOpenIssue ? (
+          <TooltipProvider delayDuration={200}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenIssue(conversation.issueId!)}
+                  aria-label="Open issue sessions"
+                >
+                  <Terminal />
+                  Sessions
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                View sessions for the linked issue
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        ) : null}
       </header>
 
       <div className="flex-1 overflow-y-auto px-5 py-6">
