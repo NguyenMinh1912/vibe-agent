@@ -149,6 +149,21 @@ export type ConversationWithIssueKey = ChatConversation & {
   issueKey: string | null;
 };
 
+// Used by the agent runner to mirror finish comments into the chat
+// conversation (if any) that owns this issue. Doesn't filter by user
+// because the agent run isn't running on behalf of a single requester
+// — the kind='conversation' issue's chat row is unique by construction.
+export async function findConversationByIssueId(
+  issueId: string,
+): Promise<ChatConversation | null> {
+  const [row] = await db
+    .select()
+    .from(chatConversations)
+    .where(eq(chatConversations.issueId, issueId))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function findConversationByIdForUser(
   id: string,
   userId: string,
