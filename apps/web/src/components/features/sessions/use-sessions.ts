@@ -32,14 +32,17 @@ function applyStreamEvent(
   }
   // created / updated — both upsert. The newest creation goes to the
   // front; an update preserves position.
-  const idx = sessions.findIndex((s) => s.id === event.session.id);
+  // Guard against malformed SSE payloads where session may be absent at runtime.
+  const session = (event as { session?: SessionDTO }).session;
+  if (!session) return sessions;
+  const idx = sessions.findIndex((s) => s.id === session.id);
   if (idx === -1) {
     return event.type === "session.created"
-      ? [event.session, ...sessions]
+      ? [session, ...sessions]
       : sessions;
   }
   const next = sessions.slice();
-  next[idx] = event.session;
+  next[idx] = session;
   return next;
 }
 
