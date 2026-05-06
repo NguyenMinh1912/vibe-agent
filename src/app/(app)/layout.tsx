@@ -15,7 +15,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/api/v1/auth/logout");
 
   const { items: projects } = await listProjects({ page: 1, pageSize: 50 });
 
