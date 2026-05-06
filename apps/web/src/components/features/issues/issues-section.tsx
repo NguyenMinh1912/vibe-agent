@@ -10,6 +10,11 @@ import { cn } from "@/lib/utils";
 import { IssueKanban } from "./issue-kanban";
 import { IssueList } from "./issue-list";
 import { IssueSearchInput } from "./issue-search-input";
+import {
+  ALL_VIEW_ID,
+  IssueViewTabs,
+  type SelectedView,
+} from "./issue-view-tabs";
 import { NewIssueButton } from "./new-issue-button";
 import { StatusFilter } from "./status-filter";
 
@@ -36,6 +41,8 @@ export function IssuesSection({
   refreshing = false,
   onLoadMore,
   onIssueCreated,
+  selectedViewId = ALL_VIEW_ID,
+  onViewSelect,
 }: {
   projectId: string;
   issues: IssueDTO[];
@@ -51,6 +58,8 @@ export function IssuesSection({
   refreshing?: boolean;
   onLoadMore?: () => void;
   onIssueCreated?: (issue: IssueDTO) => void;
+  selectedViewId?: string;
+  onViewSelect?: (view: SelectedView) => void;
 }) {
   const [view, setViewState] = useState<ViewMode>("list");
 
@@ -82,6 +91,14 @@ export function IssuesSection({
 
   return (
     <section className="space-y-3">
+      {onViewSelect ? (
+        <IssueViewTabs
+          projectId={projectId}
+          selectedId={selectedViewId}
+          onSelect={onViewSelect}
+          currentJql={searchQuery}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-muted-foreground">
           {countLabel}

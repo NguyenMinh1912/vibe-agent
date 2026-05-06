@@ -11,9 +11,11 @@ import { subscribe } from "@/lib/ws/client";
 import { STATUS_OPTIONS } from "./issue-display";
 import { IssueDrawer } from "./issue-drawer";
 import { IssuesSection } from "./issues-section";
+import { ALL_VIEW_ID, type SelectedView } from "./issue-view-tabs";
 
 const PAGE_SIZE = 10;
 const STATUS_FILTER_STORAGE_KEY = "vibe-agent:issues-status-filter";
+const VIEW_STORAGE_KEY = "vibe-agent:issues-selected-view";
 // Stable empty reference so a no-op hydration doesn't break referential
 // equality on `statusFilter` and trigger an extra refetch.
 const EMPTY_FILTER: IssueStatus[] = [];
@@ -61,6 +63,7 @@ export function ProjectIssuesPanel({
   const [statusFilter, setStatusFilterState] =
     useState<IssueStatus[]>(EMPTY_FILTER);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedViewId, setSelectedViewId] = useState<string>(ALL_VIEW_ID);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const fetchSeqRef = useRef(0);
@@ -80,6 +83,41 @@ export function ProjectIssuesPanel({
       // Ignore storage failures (private mode, quota, etc.).
     }
   }, []);
+
+  // Hydrate the persisted view selection (and its JQL) per project.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(
+        `${VIEW_STORAGE_KEY}:${project.id}`,
+      );
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<SelectedView> | null;
+      if (parsed && typeof parsed.id === "string") {
+        setSelectedViewId(parsed.id);
+        if (typeof parsed.jql === "string") setSearchQuery(parsed.jql);
+      }
+    } catch {
+      // Ignore storage / JSON failures.
+    }
+  }, [project.id]);
+
+  const handleViewSelect = useCallback(
+    (view: SelectedView) => {
+      setSelectedViewId(view.id);
+      setSearchQuery(view.jql);
+      if (typeof window === "undefined") return;
+      try {
+        window.localStorage.setItem(
+          `${VIEW_STORAGE_KEY}:${project.id}`,
+          JSON.stringify(view),
+        );
+      } catch {
+        // Ignore storage failures.
+      }
+    },
+    [project.id],
+  );
 
   const handleStatusFilterChange = useCallback((next: IssueStatus[]) => {
     setStatusFilterState(next);
@@ -275,6 +313,8 @@ export function ProjectIssuesPanel({
         refreshing={refreshing}
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
+        selectedViewId={selectedViewId}
+        onViewSelect={handleViewSelect}
       />
       <IssueDrawer
         project={project}

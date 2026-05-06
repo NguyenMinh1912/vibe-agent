@@ -111,6 +111,12 @@ export {
   updateIssueTypeRequest,
 } from "./issue-types";
 export {
+  createIssueViewRequest,
+  deleteIssueViewRequest,
+  listIssueViewsRequest,
+  updateIssueViewRequest,
+} from "./issue-views";
+export {
   createChatConversationRequest,
   deleteChatConversationRequest,
   getChatConversationRequest,

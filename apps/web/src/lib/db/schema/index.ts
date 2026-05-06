@@ -1,6 +1,7 @@
 export * from "./users";
 export * from "./projects";
 export * from "./issue-types";
+export * from "./issue-views";
 export * from "./issues";
 export * from "./sessions";
 export * from "./comments";
