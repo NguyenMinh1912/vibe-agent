@@ -154,13 +154,18 @@ export function DocsPageView({
 
       <div className="flex-1 overflow-y-auto">
         <article className="w-full px-4 pb-12 pt-8 sm:px-6">
-          {page.emoji ? (
-            <div className="mb-3 text-5xl leading-none">{page.emoji}</div>
-          ) : null}
+          {/* When editing, reserve a left gutter on the title too so it
+           * aligns with the editor body (which has its own gutter for
+           * the Notion-style block hover handle). */}
+          <div className={editing ? "pl-11" : undefined}>
+            {page.emoji ? (
+              <div className="mb-3 text-5xl leading-none">{page.emoji}</div>
+            ) : null}
 
-          <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-4xl">
-            {page.title}
-          </h1>
+            <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-4xl">
+              {page.title}
+            </h1>
+          </div>
 
           {editing ? (
             <TiptapMarkdownEditor

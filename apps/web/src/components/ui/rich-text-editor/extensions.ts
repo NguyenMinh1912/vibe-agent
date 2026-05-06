@@ -15,12 +15,19 @@ type Options = {
     SuggestionOptions<FileMentionItem>,
     "items" | "render"
   >;
+  /**
+   * When true, only the focused empty block shows its placeholder hint —
+   * Notion-style. Defaults to false (every empty block shows the hint),
+   * which matches the inline issue-description editor.
+   */
+  placeholderOnlyCurrent?: boolean;
 };
 
 export function buildExtensions({
   placeholder,
   slashSuggestion,
   fileMentionSuggestion,
+  placeholderOnlyCurrent = false,
 }: Options) {
   return [
     StarterKit.configure({
@@ -37,7 +44,7 @@ export function buildExtensions({
         if (node.type.name === "heading") return `Heading ${node.attrs.level}`;
         return placeholder ?? "Write something… (press / for commands)";
       },
-      showOnlyCurrent: false,
+      showOnlyCurrent: placeholderOnlyCurrent,
     }),
     TaskList.configure({ HTMLAttributes: { class: "rte-task-list" } }),
     TaskItem.configure({

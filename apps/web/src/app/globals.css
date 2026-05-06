@@ -876,3 +876,57 @@
 .rte-readonly .rte-content {
   cursor: default;
 }
+
+/* Notion-style block hover gutter.
+ * Lives inside `.rte-doc-editor`, which reserves a `padding-left` lane
+ * for the handle to sit in. Reveals on root hover. */
+.rte-doc-editor {
+  padding-left: 2.75rem;
+}
+.rte-block-handle {
+  position: absolute;
+  left: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 1.6em;
+  padding-top: 0.15em;
+  user-select: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+.rte-doc-editor:hover .rte-block-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rte-block-handle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.1s, color 0.1s;
+}
+.rte-block-handle-btn:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.rte-block-handle-grip {
+  cursor: grab;
+}
+.rte-block-handle-grip:active {
+  cursor: grabbing;
+}
+
+/* ProseMirror's drop cursor for native block drag-reorder. */
+.ProseMirror-dropcursor {
+  background: var(--primary);
+  height: 2px;
+  border-radius: 1px;
+}

@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import StarterKit from "@tiptap/starter-kit";
-import TaskItem from "@tiptap/extension-task-item";
-import TaskList from "@tiptap/extension-task-list";
 import { marked } from "marked";
 import TurndownService from "turndown";
 
 import { BubbleToolbar } from "@/components/ui/rich-text-editor/bubble-toolbar";
+import { buildExtensions } from "@/components/ui/rich-text-editor/extensions";
+import { buildSlashSuggestion } from "@/components/ui/rich-text-editor/suggestions";
 import { cn } from "@/lib/utils";
+
+import { BlockHandle } from "./block-handle";
 
 type Props = {
   /** Initial markdown source. Treated as the source of truth for the
@@ -74,24 +75,15 @@ export function TiptapMarkdownEditor({
   );
   // Lazy-init the turndown instance (it carries internal state for rules).
   const turndown = useMemo(() => buildTurndown(), []);
+  const slashSuggestion = useMemo(() => buildSlashSuggestion(), []);
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        codeBlock: { HTMLAttributes: { class: "rte-code-block" } },
-        link: {
-          openOnClick: false,
-          autolink: true,
-          HTMLAttributes: { class: "rte-link" },
-        },
-      }),
-      TaskList.configure({ HTMLAttributes: { class: "rte-task-list" } }),
-      TaskItem.configure({
-        nested: true,
-        HTMLAttributes: { class: "rte-task-item" },
-      }),
-    ],
+    extensions: buildExtensions({
+      placeholder: "Type '/' for commands, or just start writing…",
+      slashSuggestion,
+      placeholderOnlyCurrent: true,
+    }),
     content: initialHtml,
     editable: true,
     immediatelyRender: false,
@@ -105,11 +97,16 @@ export function TiptapMarkdownEditor({
   });
 
   if (!editor) {
-    return <div className={cn("rte-root", className)} aria-busy />;
+    return (
+      <div className={cn("rte-root rte-doc-editor", className)} aria-busy />
+    );
   }
 
   return (
-    <div className={cn("rte-root", className)}>
+    <div
+      ref={wrapperRef}
+      className={cn("rte-root rte-doc-editor", className)}
+    >
       <BubbleMenu
         editor={editor}
         options={{ placement: "top" }}
@@ -122,6 +119,7 @@ export function TiptapMarkdownEditor({
       >
         <BubbleToolbar editor={editor} />
       </BubbleMenu>
+      <BlockHandle editor={editor} containerRef={wrapperRef} />
       <EditorContent editor={editor} />
     </div>
   );
