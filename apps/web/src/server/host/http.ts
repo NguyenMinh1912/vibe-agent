@@ -371,6 +371,7 @@ export function createHttpHostClient(opts: {
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
+          pipeDelayMs: 800,
         });
       } catch (err) {
         // Roll back the row if tmux failed to boot — otherwise the
@@ -425,6 +426,7 @@ export function createHttpHostClient(opts: {
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
+          pipeDelayMs: 800,
         });
       }
       await tmuxSendKeys({ name: row.tmuxName, data, raw: false });
@@ -447,6 +449,7 @@ export function createHttpHostClient(opts: {
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
+          pipeDelayMs: 800,
         });
       }
 

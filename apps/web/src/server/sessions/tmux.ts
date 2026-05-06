@@ -160,17 +160,27 @@ export async function tmuxBootstrap({
   command,
   initialPrompt,
   outputPath,
+  pipeDelayMs = 0,
 }: {
   name: string;
   cwd: string;
   command: string;
   initialPrompt: string;
   outputPath: string;
+  pipeDelayMs?: number;
 }): Promise<void> {
   await tmuxNewSession({ name, cwd, command });
+  // Wait before enabling pipe-pane so that shell/tool initialization
+  // sequences are not captured in the log and replayed as garbage text.
+  if (pipeDelayMs > 0) {
+    await new Promise((r) => setTimeout(r, pipeDelayMs));
+  }
   await tmuxPipePane(name, outputPath);
   // Give the spawned CLI a moment to render its prompt before we type.
-  await new Promise((r) => setTimeout(r, 800));
+  const remainingWait = Math.max(0, 800 - pipeDelayMs);
+  if (remainingWait > 0) {
+    await new Promise((r) => setTimeout(r, remainingWait));
+  }
   if (initialPrompt.trim().length > 0) {
     await tmuxSendKeysLiteral(name, initialPrompt);
     await tmuxSendKeyRaw(name, "Enter");
