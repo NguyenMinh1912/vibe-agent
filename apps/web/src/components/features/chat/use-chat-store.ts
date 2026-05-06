@@ -13,7 +13,9 @@ import {
 import type {
   ChatConversationDetailDTO,
   ChatConversationDTO,
+  ChatMessageDTO,
 } from "@/lib/validations/chat-schema";
+import { subscribe } from "@/lib/ws/client";
 
 // Lets the project chat tab swap in a project-scoped create call (which
 // also spins up the kind='conversation' issue) without forking the
@@ -53,6 +55,26 @@ function messageOf(err: unknown, fallback: string): string {
   if (err instanceof ApiClientError) return err.message;
   if (err instanceof Error) return err.message;
   return fallback;
+}
+
+type ChatStreamEvent = { type: "message.created"; message: ChatMessageDTO };
+
+function bumpConversationForMessage(
+  list: ChatConversationDTO[],
+  message: ChatMessageDTO,
+): ChatConversationDTO[] {
+  const idx = list.findIndex((c) => c.id === message.conversationId);
+  if (idx === -1) return list;
+  const current = list[idx];
+  const updated: ChatConversationDTO = {
+    ...current,
+    lastMessagePreview: message.content,
+    messageCount: current.messageCount + 1,
+    updatedAt: message.createdAt,
+  };
+  const next = list.slice();
+  next[idx] = updated;
+  return sortByUpdatedDesc(next);
 }
 
 export function useChatStore(
@@ -121,6 +143,46 @@ export function useChatStore(
   }, []);
 
   useEffect(() => () => detailAbortRef.current?.abort(), []);
+
+  // Stream server-pushed messages for the active conversation so agent
+  // finish comments mirrored from a session show up without a refresh.
+  // Tied to activeId — opening a different conversation tears down the
+  // previous subscription.
+  useEffect(() => {
+    if (!state.activeId) return;
+    const conversationId = state.activeId;
+    return subscribe(
+      "chat-conversation",
+      { conversationId },
+      (payload) => {
+        const event = payload as ChatStreamEvent;
+        if (event.type !== "message.created") return;
+        setState((s) => {
+          const conversations = bumpConversationForMessage(
+            s.conversations,
+            event.message,
+          );
+          if (s.detail?.id !== conversationId) {
+            return { ...s, conversations };
+          }
+          if (s.detail.messages.some((m) => m.id === event.message.id)) {
+            return { ...s, conversations };
+          }
+          return {
+            ...s,
+            conversations,
+            detail: {
+              ...s.detail,
+              lastMessagePreview: event.message.content,
+              messageCount: s.detail.messageCount + 1,
+              updatedAt: event.message.createdAt,
+              messages: [...s.detail.messages, event.message],
+            },
+          };
+        });
+      },
+    );
+  }, [state.activeId]);
 
   const create = useCallback(
     async (agentId: string) => {

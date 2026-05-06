@@ -16,6 +16,7 @@ import {
   insertMessage as insertChatMessage,
   touchConversation,
 } from "@/server/chat/chat.repository";
+import { publishChatConversationEvent } from "@/server/chat/chat.events";
 import { createAgentIssueComment } from "@/server/comments";
 import { getHostClient } from "@/server/host";
 import {
@@ -403,7 +404,7 @@ async function mirrorFinishToChat(
 ): Promise<void> {
   const conversation = await findConversationByIssueId(issueId);
   if (!conversation) return;
-  await insertChatMessage({
+  const inserted = await insertChatMessage({
     conversationId: conversation.id,
     role: "assistant",
     content: body,
@@ -411,6 +412,18 @@ async function mirrorFinishToChat(
   // Bump the conversation's updatedAt so the sidebar resorts and the
   // preview line picks up the new message.
   await touchConversation(conversation.id);
+  // Push the new assistant message to anyone watching this conversation
+  // over WS so the mirrored finish comment appears without a refresh.
+  publishChatConversationEvent(conversation.id, {
+    type: "message.created",
+    message: {
+      id: inserted.id,
+      conversationId: inserted.conversationId,
+      role: inserted.role as "user" | "assistant",
+      content: inserted.content,
+      createdAt: inserted.createdAt.toISOString(),
+    },
+  });
 }
 
 // On successful runs, stage and commit any leftover changes in the
