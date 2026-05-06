@@ -112,6 +112,21 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
     }
   }, [edit, currentPage, currentDraft, router]);
 
+  const handleTitleSave = useCallback(
+    async (title: string) => {
+      if (!currentPage || edit) return;
+      try {
+        await updateDocumentRequest(currentPage.id, { title });
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          err instanceof ApiClientError ? err.message : "Failed to update title",
+        );
+      }
+    },
+    [currentPage, edit, router],
+  );
+
   const handleCreatePage = useCallback(async () => {
     // Worktree mode still goes through the file-based save flow — there's
     // no DB row to attach a new page to.
@@ -171,6 +186,7 @@ export function DocsWorkspace({ project, pages, edit }: Props) {
           onSave={handleSave}
           onDiscard={handleDiscard}
           onMenuClick={() => setSidebarOpen(true)}
+          onTitleSave={handleTitleSave}
         />
       ) : (
         <EmptyDocsState onMenuClick={() => setSidebarOpen(true)} />
