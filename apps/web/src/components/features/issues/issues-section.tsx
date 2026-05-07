@@ -1,0 +1,237 @@
+"use client";
+
+import { LayoutGrid, List as ListIcon, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
+import { cn } from "@/lib/utils";
+
+import { IssueKanban } from "./issue-kanban";
+import { IssueList } from "./issue-list";
+import { IssueSearchInput } from "./issue-search-input";
+import {
+  ALL_VIEW_ID,
+  IssueViewTabs,
+  type SelectedView,
+} from "./issue-view-tabs";
+import { NewIssueButton } from "./new-issue-button";
+import { StatusFilter } from "./status-filter";
+
+type ViewMode = "list" | "kanban";
+
+const VIEW_STORAGE_KEY = "vibe-agent:issues-view-mode";
+
+function parseView(value: string | null): ViewMode {
+  return value === "kanban" ? "kanban" : "list";
+}
+
+export function IssuesSection({
+  projectId,
+  issues,
+  total,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = null,
+  statusFilter,
+  onStatusFilterChange,
+  searchQuery,
+  onSearchQueryChange,
+  searchError = null,
+  refreshing = false,
+  onLoadMore,
+  onIssueCreated,
+  selectedViewId = ALL_VIEW_ID,
+  onViewSelect,
+  countLabelOverride,
+  rowSecondaryAction,
+  headerExtras,
+}: {
+  projectId: string;
+  issues: IssueDTO[];
+  total: number;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  loadMoreError?: string | null;
+  statusFilter: IssueStatus[];
+  onStatusFilterChange: (next: IssueStatus[]) => void;
+  searchQuery: string;
+  onSearchQueryChange: (next: string) => void;
+  searchError?: string | null;
+  refreshing?: boolean;
+  onLoadMore?: () => void;
+  onIssueCreated?: (issue: IssueDTO) => void;
+  selectedViewId?: string;
+  onViewSelect?: (view: SelectedView) => void;
+  // Replaces the default "N issues" label (e.g. circle pages prefer
+  // "N issues in circle"). When provided, the original count text is
+  // dropped entirely.
+  countLabelOverride?: string;
+  // Forwarded to IssueList → IssueRow so circle pages can offer
+  // "Remove from circle" without forking the row component.
+  rowSecondaryAction?: {
+    label: string;
+    onSelect: (issue: IssueDTO) => void;
+  };
+  // Extra controls rendered next to the New issue button (e.g. an
+  // "Add issues" button on the circle page).
+  headerExtras?: React.ReactNode;
+}) {
+  const [view, setViewState] = useState<ViewMode>("list");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      setViewState(parseView(storedView));
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
+  }, []);
+
+  function setView(next: ViewMode) {
+    if (next === view) return;
+    setViewState(next);
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures (private mode, quota, etc.).
+    }
+  }
+
+  const filterActive = statusFilter.length > 0;
+  const searchActive = searchQuery.length > 0;
+  const countLabel =
+    countLabelOverride ?? `${total} ${total === 1 ? "issue" : "issues"}`;
+  const filterSelection = new Set(statusFilter);
+
+  return (
+    <section className="space-y-3">
+      {onViewSelect ? (
+        <IssueViewTabs
+          projectId={projectId}
+          selectedId={selectedViewId}
+          onSelect={onViewSelect}
+          currentJql={searchQuery}
+        />
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-muted-foreground">
+          {countLabel}
+          {refreshing ? (
+            <Loader2 className="ml-2 inline size-3 animate-spin align-[-2px]" />
+          ) : null}
+        </h2>
+        <div className="flex flex-1 items-start justify-end gap-2">
+          <div className="min-w-[14rem] max-w-md flex-1">
+            <IssueSearchInput
+              value={searchQuery}
+              onChange={onSearchQueryChange}
+              serverError={searchError}
+            />
+          </div>
+          <StatusFilter
+            selected={filterSelection}
+            onChange={(next) => onStatusFilterChange(Array.from(next))}
+          />
+          <div
+            role="tablist"
+            aria-label="Issue view mode"
+            className="inline-flex h-8 items-center rounded-md bg-muted/40 p-1"
+          >
+            <ViewToggleButton
+              active={view === "list"}
+              onClick={() => setView("list")}
+              label="List"
+              icon={<ListIcon className="size-3.5" />}
+            />
+            <ViewToggleButton
+              active={view === "kanban"}
+              onClick={() => setView("kanban")}
+              label="Kanban"
+              icon={<LayoutGrid className="size-3.5" />}
+            />
+          </div>
+          {headerExtras}
+          <NewIssueButton
+            projectId={projectId}
+            size="sm"
+            onCreated={onIssueCreated}
+          />
+        </div>
+      </div>
+
+      {view === "kanban" ? (
+        <IssueKanban issues={issues} />
+      ) : (filterActive || searchActive) && issues.length === 0 && !refreshing ? (
+        <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
+          No issues match the current filters.
+        </div>
+      ) : (
+        <>
+          <IssueList
+            issues={issues}
+            rowSecondaryAction={rowSecondaryAction}
+          />
+          {hasMore && onLoadMore ? (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onLoadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Loading…
+                  </>
+                ) : (
+                  `Load more (${total - issues.length} remaining)`
+                )}
+              </Button>
+              {loadMoreError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {loadMoreError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ViewToggleButton({
+  active,
+  onClick,
+  label,
+  icon,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "bg-background text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
