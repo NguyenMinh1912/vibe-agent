@@ -5,6 +5,13 @@ import { z } from "zod";
 import type { Actor } from "@/lib/api";
 import { isApiError } from "@/lib/api";
 import {
+  AgentExecutionModeSchema,
+  CreateAgentSchema,
+  ListAgentsQuerySchema,
+  UpdateAgentSchema,
+  type AgentDTO,
+} from "@/lib/validations/agent-schema";
+import {
   CreateCommentSchema,
   type CommentDTO,
 } from "@/lib/validations/comment-schema";
@@ -17,6 +24,12 @@ import {
   ProjectKeyField,
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
+import {
+  createAgent,
+  getAgentById,
+  listAgents,
+  updateAgent,
+} from "@/server/agents";
 import { createIssueComment, listIssueComments } from "@/server/comments";
 import { createIssue } from "@/server/issues";
 import { getProjectByKey, listProjects } from "@/server/projects";
@@ -39,6 +52,8 @@ export type ToolDefinition = {
   handler: (actor: Actor, args: unknown) => Promise<ToolResult>;
 };
 
+const AGENT_EXECUTION_MODE_VALUES = AgentExecutionModeSchema.options;
+
 const ISSUE_STATUS_VALUES = [
   "backlog",
   "todo",
@@ -60,6 +75,10 @@ function textResult(text: string, opts?: { isError?: boolean }): ToolResult {
     content: [{ type: "text", text }],
     ...(opts?.isError ? { isError: true } : {}),
   };
+}
+
+function summarizeAgent(agent: AgentDTO): string {
+  return `Agent ${agent.id}: "${agent.name}" provider=${agent.aiProviderId} model=${agent.model} mode=${agent.executionMode}`;
 }
 
 function summarizeIssue(issue: IssueDTO): string {
@@ -314,12 +333,204 @@ const addIssueCommentTool: ToolDefinition = {
   },
 };
 
+const listAgentsTool: ToolDefinition = {
+  name: "list_agents",
+  description:
+    "List configured agents in this workspace, paginated. Each agent represents a Claude Code persona (name, provider, model, execution mode, prompt template).",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      page: {
+        type: "integer",
+        minimum: 1,
+        description: "1-based page number. Defaults to 1.",
+      },
+      pageSize: {
+        type: "integer",
+        minimum: 1,
+        maximum: 100,
+        description: "Items per page (max 100). Defaults to 20.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const query = parseArgs(
+      "list_agents",
+      ListAgentsQuerySchema,
+      rawArgs ?? {},
+    );
+    const result = await listAgents(query);
+    const summary =
+      result.items.length === 0
+        ? "(no agents)"
+        : result.items.map(summarizeAgent).join("\n");
+    return {
+      content: [
+        {
+          type: "text",
+          text: `${summary}\nPage ${result.page} • size ${result.pageSize} • total ${result.total}`,
+        },
+        { type: "text", text: JSON.stringify(result, null, 2) },
+      ],
+    };
+  },
+};
+
+const GetAgentArgs = z.object({
+  agentId: z.string().uuid({ message: "agentId must be a UUID" }),
+});
+
+const getAgentTool: ToolDefinition = {
+  name: "get_agent",
+  description:
+    "Fetch a single agent by id. Returns its name, provider, model, execution mode, and prompt template.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["agentId"],
+    properties: {
+      agentId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the agent to fetch.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const { agentId } = parseArgs("get_agent", GetAgentArgs, rawArgs);
+    const agent = await getAgentById(agentId);
+    return {
+      content: [
+        { type: "text", text: summarizeAgent(agent) },
+        { type: "text", text: JSON.stringify(agent, null, 2) },
+      ],
+    };
+  },
+};
+
+const createAgentTool: ToolDefinition = {
+  name: "create_agent",
+  description:
+    "Create a new agent. The model must be one of the models configured on the chosen AI provider.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["name", "aiProviderId", "model", "executionMode"],
+    properties: {
+      name: {
+        type: "string",
+        minLength: 1,
+        maxLength: 100,
+        description:
+          "Agent display name. Used as the @mention handle in comments (case-insensitive).",
+      },
+      aiProviderId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the AI provider this agent runs on.",
+      },
+      model: {
+        type: "string",
+        minLength: 1,
+        maxLength: 100,
+        description:
+          "Model name. Must match one of the models on the chosen provider.",
+      },
+      executionMode: {
+        type: "string",
+        enum: [...AGENT_EXECUTION_MODE_VALUES],
+        description:
+          "How the agent runs: 'plan' (read-only planning), 'execute' (writes/edits), 'ask' (interactive Q&A).",
+      },
+      promptTemplate: {
+        type: "string",
+        maxLength: 10000,
+        description:
+          "Optional default system prompt template the agent runs with.",
+      },
+    },
+  },
+  async handler(actor, rawArgs) {
+    const input = parseArgs("create_agent", CreateAgentSchema, rawArgs);
+    const agent = await createAgent(input, actor.user.id);
+    return {
+      content: [
+        { type: "text", text: summarizeAgent(agent) },
+        { type: "text", text: JSON.stringify(agent, null, 2) },
+      ],
+    };
+  },
+};
+
+const UpdateAgentArgs = z.object({
+  agentId: z.string().uuid({ message: "agentId must be a UUID" }),
+  patch: UpdateAgentSchema,
+});
+
+const updateAgentTool: ToolDefinition = {
+  name: "update_agent",
+  description:
+    "Update fields on an existing agent. Only the fields provided in `patch` are changed; at least one field is required.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["agentId", "patch"],
+    properties: {
+      agentId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the agent to update.",
+      },
+      patch: {
+        type: "object",
+        additionalProperties: false,
+        minProperties: 1,
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 100 },
+          aiProviderId: { type: "string", format: "uuid" },
+          model: { type: "string", minLength: 1, maxLength: 100 },
+          executionMode: {
+            type: "string",
+            enum: [...AGENT_EXECUTION_MODE_VALUES],
+          },
+          promptTemplate: {
+            type: "string",
+            minLength: 1,
+            maxLength: 10000,
+          },
+        },
+        description:
+          "Partial update. Provide only the fields you want to change.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const { agentId, patch } = parseArgs(
+      "update_agent",
+      UpdateAgentArgs,
+      rawArgs,
+    );
+    const agent = await updateAgent(agentId, patch);
+    return {
+      content: [
+        { type: "text", text: summarizeAgent(agent) },
+        { type: "text", text: JSON.stringify(agent, null, 2) },
+      ],
+    };
+  },
+};
+
 export const TOOLS: ReadonlyArray<ToolDefinition> = [
   listProjectsTool,
   getProjectByKeyTool,
   createIssueTool,
   getIssueCommentsTool,
   addIssueCommentTool,
+  listAgentsTool,
+  getAgentTool,
+  createAgentTool,
+  updateAgentTool,
 ];
 
 const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
