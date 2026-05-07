@@ -1,3 +1,4 @@
+import type { GlobalTerminalDTO } from "@/lib/validations/global-terminal-schema";
 import type {
   CreateProjectInput,
   ListProjectsQuery,
@@ -65,6 +66,29 @@ export function mergePullRequestRequest(
     `/api/v1/projects/${projectId}/pull-requests/${prNumber}/merge`,
     { method: "POST", json: input },
   );
+}
+
+export function getActiveProjectPreviewRequest(
+  projectId: string,
+): Promise<GlobalTerminalDTO | null> {
+  return apiFetch<GlobalTerminalDTO | null>(
+    `/api/v1/projects/${projectId}/preview`,
+    { method: "GET" },
+  );
+}
+
+export function startProjectPreviewRequest(
+  projectId: string,
+): Promise<GlobalTerminalDTO> {
+  return apiFetch<GlobalTerminalDTO>(`/api/v1/projects/${projectId}/preview`, {
+    method: "POST",
+  });
+}
+
+export function stopProjectPreviewRequest(projectId: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/projects/${projectId}/preview`, {
+    method: "DELETE",
+  });
 }
 
 export async function listProjectPullRequestsRequest(

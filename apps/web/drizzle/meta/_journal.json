@@ -281,6 +281,13 @@
       "when": 1778428800013,
       "tag": "0039_drop_chat_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1778428800014,
+      "tag": "0040_sudden_the_phantom",
+      "breakpoints": true
     }
   ]
 }

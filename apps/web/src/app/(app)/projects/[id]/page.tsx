@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
+import { ProjectPreviewButton } from "@/components/features/projects/project-preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/date-format";
 import { IdSchema } from "@/lib/validations/common";
@@ -50,6 +51,9 @@ export default async function ProjectDetailPage({
           <h1 className="truncate text-2xl font-semibold tracking-tight">
             {project.name}
           </h1>
+          <div className="ml-auto flex items-center gap-1">
+            <ProjectPreviewButton project={project} />
+          </div>
         </div>
         <p className="font-mono text-sm text-muted-foreground">
           {project.repoPath}

@@ -1,5 +1,13 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
+import { projects } from "./projects";
 import { users } from "./users";
 
 // Persistent record of a global terminal tab. The actual interactive process
@@ -20,11 +28,22 @@ export const globalTerminals = pgTable(
     // session under the same name if it was killed).
     tmuxName: text("tmux_name").notNull().unique(),
     cwd: text("cwd").notNull(),
+    // When set, this terminal is the project preview tab for the given
+    // project — running the project's preview script in its repoPath. At
+    // most one such terminal exists per (user, project), enforced by the
+    // partial unique index below.
+    previewProjectId: uuid("preview_project_id").references(
+      () => projects.id,
+      { onDelete: "cascade" },
+    ),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => ({
     userIdx: index("global_terminals_user_id_idx").on(table.userId),
+    previewIdx: uniqueIndex(
+      "global_terminals_user_preview_project_idx",
+    ).on(table.userId, table.previewProjectId),
   }),
 );
 
