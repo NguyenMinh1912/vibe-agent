@@ -292,7 +292,7 @@ function ConversationList({
                           className={cn(
                             "flex size-6 items-center justify-center rounded text-muted-foreground transition-colors",
                             "hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+                            "opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
                           )}
                         >
                           <MoreHorizontal className="size-3.5" />
