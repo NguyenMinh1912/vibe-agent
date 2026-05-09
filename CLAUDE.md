@@ -60,31 +60,44 @@ Project → Issues → GitWorktree (one per issue)
 
 ### Directory Layout
 
-The full folder-structure rules (what goes where, naming conventions,
-import aliases, when to use `src/server/` vs `src/lib/`) live in
-[`docs/FOLDER_STRUCTURE.md`](./docs/FOLDER_STRUCTURE.md). Read it before
-creating new files or directories.
+This is a **pnpm workspace** with two apps:
+
+- `apps/web` — the Next.js app (UI, API routes, business logic).
+- `apps/host` — a long-running Node.js service that owns every host-side
+  operation (tmux, claude CLI, git worktrees, filesystem, PR creation).
+  Currently a skeleton with `/health`; modules are still in `apps/web`
+  and routes call them through the in-process `HostClient` at
+  `apps/web/src/server/host/`. The plan to fully extract them lives in
+  [`docs/HOST_SERVICE_MIGRATION_PLAN.md`](./docs/HOST_SERVICE_MIGRATION_PLAN.md).
+
+The full folder-structure rules for `apps/web` (what goes where, naming
+conventions, import aliases, when to use `src/server/` vs `src/lib/`)
+live in [`docs/FOLDER_STRUCTURE.md`](./docs/FOLDER_STRUCTURE.md). Read it
+before creating new files or directories.
 
 **API routes** follow the rules in
 [`docs/API_ARCHITECTURE.md`](./docs/API_ARCHITECTURE.md) — response envelope,
 error codes, Zod validation, auth guards. Read it before adding a handler.
+Routes that touch host-side concerns (filesystem, worktree, tmux, claude,
+git/gh, editor) MUST go through `getHostClient()` in
+`@/server/host`, never importing the underlying modules directly.
 
 High-level map:
 
 ```
-src/
-  app/          # Next.js App Router — routes, layouts, API handlers only
-  components/
-    ui/         # shadcn/ui primitives
-    layout/     # App chrome (header, sidebar)
-    features/   # Feature-scoped UI (issues, projects, sessions, terminal)
-  lib/          # Runtime-agnostic utilities (db, validations, utils)
-  server/       # Server-only modules (pty, worktree, session manager)
-  hooks/        # Shared custom React hooks
-  types/        # Shared TypeScript types
-  config/       # Constants, env parsing, feature flags
-drizzle/        # Generated migration files
-drizzle.config.ts
+apps/
+  web/          # Next.js app
+    src/
+      app/          # App Router — routes, layouts, API handlers
+      components/   # ui/, layout/, features/
+      lib/          # Runtime-agnostic utilities (db, validations, utils)
+      server/       # Server-only modules
+        host/         # HostClient interface + in-process impl (boundary
+                      # to the future apps/host service)
+      hooks/, types/, config/
+    drizzle/        # Generated migration files
+    drizzle.config.ts
+  host/         # (skeleton) future host service; Hono + /health today
 ```
 
 ### Database Schema (key tables)
@@ -108,7 +121,33 @@ drizzle.config.ts
 
 ```
 DATABASE_URL=postgresql://...
+
+# Optional, Phase 1+. When set, host-touching calls cross to the separate
+# host service over HTTP instead of running in-process.
+HOST_SERVICE_URL=http://127.0.0.1:4000
+HOST_SERVICE_TOKEN=<shared secret, must match apps/host>
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
 in project settings), placed in a sibling directory `<repoPath>.worktrees/`.
+
+### Running the host service in dev
+
+The host service is a separate process. To run it alongside the web app:
+
+```bash
+# Terminal 1: host service (auto-creates apps/host/.env from .env.example)
+pnpm host:dev
+
+# Terminal 2: web app — only needed if you want HTTP boundary instead of
+# in-process. Set both env vars in apps/web/.env first:
+#   HOST_SERVICE_URL=http://127.0.0.1:4000
+#   HOST_SERVICE_TOKEN=<same as apps/host/.env>
+pnpm dev
+
+# Verify the boundary:
+curl http://localhost:3000/api/v1/host-status
+```
+
+When `HOST_SERVICE_URL` is unset, calls stay in-process and the host
+service can be left off.
