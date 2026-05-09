@@ -46,6 +46,13 @@ import {
 } from "@/server/terminal";
 
 import { inProcessStreamAgentOutput } from "./in-process-agent-output";
+import { inProcessStreamAgentRun } from "./in-process-agent-run";
+import {
+  cancelAgentRunInProcess,
+  listActiveAgentRunsInProcess,
+  reattachAgentRunInProcess,
+  startAgentRunInProcess,
+} from "./in-process-agent-runtime";
 import { inProcessStreamTmuxOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
@@ -77,8 +84,12 @@ export const inProcessHostClient: HostClient = {
   launchAgent: ((launcher) => (spec) => launcher.launch(spec))(
     new ProcessLauncher(),
   ),
+  runAgent: (spec) => startAgentRunInProcess(spec),
+  reattachAgentRun: async (input) => reattachAgentRunInProcess(input),
+  listActiveAgentRuns: async () => listActiveAgentRunsInProcess(),
   streamAgentOutput: (params, signal) =>
     inProcessStreamAgentOutput(params, signal),
+  streamAgentRun: (params, signal) => inProcessStreamAgentRun(params, signal),
   cleanupAgent: async ({ paths }) => {
     const { unlink } = await import("node:fs/promises");
     await Promise.all(
@@ -126,7 +137,11 @@ export const inProcessHostClient: HostClient = {
     sessionService.streamSessionOutput(id, signal),
 
   // ---- Agent runtime --------------------------------------------------
-  cancelAgentRun: (sessionId) => agent.cancelAgentRun(sessionId),
+  // Routes directly to the in-process runtime so the lifecycle is
+  // tracked in one place (the same place HTTP mode tracks it on the
+  // host). The web's high-level `agent.sendAgentMessage` keeps doing
+  // the orchestration around it.
+  cancelAgentRun: (sessionId) => cancelAgentRunInProcess(sessionId),
   getAgentHistory: (sessionId) => agent.getAgentHistory(sessionId),
   getAgentHistoryPage: (sessionId, limit, beforeSeq) =>
     agent.getAgentHistoryPage(sessionId, limit, beforeSeq),

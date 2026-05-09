@@ -9,11 +9,17 @@
  */
 
 import type {
+  ActiveAgentRun,
   AgentCleanupRequest,
+  AgentEventStreamParams,
   AgentLaunchRequest,
   AgentLaunchResponse,
   AgentOutputChunk,
   AgentOutputParams,
+  AgentReattachRequest,
+  AgentRunChunk,
+  AgentRunRequest,
+  AgentRunResponse,
   HealthResponse,
   ListRunningSessionsResponse,
   TmuxBootstrapRequest,
@@ -81,22 +87,56 @@ export interface HostClient {
   ): Promise<ReadableStream<Uint8Array>>;
 
   /**
-   * Spawn `claude` headlessly inside a dedicated tmux session, writing
-   * NDJSON output to a `/tmp/vibe-agent-<sessionId>.ndjson` file.
-   * Returns the tmux name + every path the runner needs to tail / poll
-   * / clean up.
+   * Low-level launch — spawns `claude` in a dedicated tmux session and
+   * returns paths. Used today; phased out in favour of `runAgent` once
+   * everything subscribes via `streamAgentRun`.
    */
   launchAgent(spec: AgentLaunchRequest): Promise<AgentLaunchResponse>;
+
+  /**
+   * Launch + register the run with the host's runtime. Same response
+   * shape as launchAgent, but the host now tracks the session so cancel
+   * + listActive + the `agent-events` stream can resolve it by id.
+   */
+  runAgent(spec: AgentRunRequest): Promise<AgentRunResponse>;
+
+  /**
+   * Idempotently register an already-running agent with the host
+   * runtime. Used by the web reconciler post-restart so cancel still
+   * works on sessions that were started by a prior process.
+   */
+  reattachAgentRun(input: AgentReattachRequest): Promise<void>;
+
+  /** All runs currently tracked by the host runtime. */
+  listActiveAgentRuns(): Promise<ActiveAgentRun[]>;
 
   /**
    * Async iterator over the parsed NDJSON events from a running agent
    * plus a single `exit` chunk on completion. Aborts the underlying
    * tail + exit-poll when `signal` is aborted.
+   *
+   * Use `streamAgentRun` for new code — this stream is paths-keyed and
+   * does not let the host's runtime track subscribers.
    */
   streamAgentOutput(
     params: AgentOutputParams,
     signal: AbortSignal,
   ): AsyncIterable<AgentOutputChunk>;
+
+  /**
+   * High-level event stream for an agent run. Yields parsed NDJSON
+   * `event` chunks and a final `run_status` chunk with status (host's
+   * authoritative cancel/succeed/fail classification) plus
+   * claudeSessionId / lastAssistantText / resultText already extracted.
+   *
+   * The host runtime owns the registry side-effects (deregister on
+   * exit), so unlike `streamAgentOutput` the caller does not need to
+   * manage the lifecycle separately.
+   */
+  streamAgentRun(
+    params: AgentEventStreamParams,
+    signal: AbortSignal,
+  ): AsyncIterable<AgentRunChunk>;
 
   /**
    * Best-effort delete of the `/tmp/vibe-agent-<sessionId>.*` files an

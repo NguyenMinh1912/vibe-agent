@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getHostClient } from "@/server/host";
+
 import { findSessionsByAgentRunStatus } from "../session.repository";
 
 import { runPaths } from "./process-launcher";
@@ -7,15 +9,14 @@ import { AgentRunner } from "./runner";
 
 /**
  * Walks every session still flagged as agentRunStatus='running' and
- * reconciles it against the world. Called once at server boot.
+ * tells the host runtime "this tmux is still alive, track it again",
+ * then re-subscribes to the agent-events stream from the last persisted
+ * NDJSON offset. Called once at web startup.
  *
- * Pre-Phase-5 the reconciler branched three ways (alive in tmux,
- * dead-with-exit-sentinel, lost) and read the host filesystem
- * directly. With the agent-output stream now handling all three
- * scenarios uniformly — its exit-poll detects sentinel-vs-tmux-gone
- * within 500ms and emits the right exit chunk — we just `attachToOutput`
- * for every running row and let the runner's exit handler finalise
- * with the correct status.
+ * The host is the source of truth for the run lifecycle now: if the
+ * tmux is gone, the agent-events handler's exit-poll catches it within
+ * 500ms and emits a `run_status` chunk with reason="tmux_gone", which
+ * finalises the session row appropriately.
  */
 export async function reconcileRunningSessions(deps: {
   runner: AgentRunner;
@@ -23,20 +24,43 @@ export async function reconcileRunningSessions(deps: {
   const rows = await findSessionsByAgentRunStatus("running");
   if (rows.length === 0) return;
 
+  const host = getHostClient();
+
   for (const row of rows) {
     // Legacy rows from before tmux names were persisted fall back to
     // the historical `vibeag-<sessionId8>` shape; new rows always have
     // a name saved by the runner.
     const tmuxName =
       row.agentTmuxSessionName ?? `vibeag-${row.id.slice(0, 8)}`;
+    const paths = runPaths(row.id);
     try {
-      deps.runner.attachToOutput({
+      // Re-register on the host first so cancel + active-list can find
+      // this session by id; idempotent if it's already registered.
+      await host.reattachAgentRun({
+        sessionId: row.id,
+        tmuxName,
+        ndjsonPath: paths.ndjsonPath,
+        errPath: paths.errPath,
+        exitPath: paths.exitPath,
+        scriptPath: paths.scriptPath,
+        promptPath: paths.promptPath,
+        mcpConfigPath: paths.mcpConfigPath,
+        fromOffset: row.agentNdjsonOffset,
+      });
+
+      deps.runner.attachToRun({
         sessionId: row.id,
         issueId: row.issueId,
         agentId: row.agentId,
-        tmuxName,
-        ndjsonOffset: row.agentNdjsonOffset,
-        ...runPaths(row.id),
+        fromOffset: row.agentNdjsonOffset,
+        cleanupPaths: [
+          paths.ndjsonPath,
+          paths.errPath,
+          paths.exitPath,
+          paths.scriptPath,
+          paths.promptPath,
+          paths.mcpConfigPath,
+        ],
       });
     } catch (err) {
       console.error(

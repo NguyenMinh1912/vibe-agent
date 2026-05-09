@@ -5,17 +5,21 @@ import { and, eq } from "drizzle-orm";
 import {
   AgentLaunchResponseSchema,
   AgentOutputChunkSchema,
+  AgentRunChunkSchema,
+  AgentRunResponseSchema,
   BrowseFolderResponseSchema,
   CreateFolderResponseSchema,
   CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
   GetDiffResponseSchema,
   HealthResponseSchema,
+  ListActiveAgentRunsResponseSchema,
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
   type AgentOutputChunk,
+  type AgentRunChunk,
   type CreateFolderRequest,
   type CreatePullRequestRequest,
   type EnsureIssueWorktreeRequest,
@@ -220,6 +224,22 @@ export function createHttpHostClient(opts: {
         AgentLaunchResponseSchema.parse(raw),
       ),
 
+    runAgent: (spec) =>
+      post("/v1/agent/run", spec, (raw) =>
+        AgentRunResponseSchema.parse(raw),
+      ),
+
+    reattachAgentRun: (input) =>
+      post("/v1/agent/reattach", input, () => undefined),
+
+    listActiveAgentRuns: () =>
+      get("/v1/agent/active", (raw) =>
+        ListActiveAgentRunsResponseSchema.parse(raw).runs,
+      ),
+
+    cancelAgentRun: (sessionId) =>
+      post("/v1/agent/cancel", { sessionId }, () => undefined),
+
     streamAgentOutput: (params, signal) =>
       // Adapt the WS stream into an AsyncIterable<AgentOutputChunk>:
       // each chunk on the WS arrives as ServerMessage{type: "chunk",
@@ -239,6 +259,22 @@ export function createHttpHostClient(opts: {
             // The host emits an `exit` chunk and then ends the
             // subscription — we yield the chunk first, then exit on
             // the subsequent `end` message.
+          } else {
+            return;
+          }
+        }
+      })(),
+
+    streamAgentRun: (params, signal) =>
+      (async function* () {
+        for await (const msg of subscribeHostStream(
+          "agent-events",
+          params,
+          signal,
+        )) {
+          if (msg.type === "chunk") {
+            const chunk: AgentRunChunk = AgentRunChunkSchema.parse(msg.payload);
+            yield chunk;
           } else {
             return;
           }

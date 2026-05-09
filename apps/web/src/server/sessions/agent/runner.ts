@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AgentLaunchResponse } from "@vibe/host-protocol";
+import type { AgentRunResponse } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
 import type {
@@ -33,7 +33,6 @@ import {
   formatAgentFinishComment,
   type RunStatus,
 } from "./finish-comment";
-import { killProcessGroup } from "./process-killer";
 import { runPaths } from "./process-launcher";
 import { updateSessionAndPublish } from "./session-state";
 
@@ -47,17 +46,13 @@ type AttachArgs = {
   sessionId: string;
   issueId: string;
   agentId: string | null;
-  tmuxName: string;
-  ndjsonPath: string;
-  errPath: string;
-  exitPath: string;
-  scriptPath: string;
-  promptPath: string;
-  mcpConfigPath: string;
-  // Bytes already consumed and persisted from the NDJSON file. The
-  // tail attaches at this offset so re-attach after a Next.js restart
-  // doesn't re-emit events that are already in session_agent_events.
-  ndjsonOffset: number;
+  // Bytes already persisted in session_agent_events. The host's stream
+  // tails NDJSON from this offset on (re)attach so a restart doesn't
+  // replay events already in Postgres.
+  fromOffset: number;
+  // Per-run scratch files the host runtime created — passed back here
+  // so finalize() can ask the host to clean them up.
+  cleanupPaths: string[];
 };
 
 export class AgentRunner {
@@ -68,9 +63,12 @@ export class AgentRunner {
   }
 
   async cancel(sessionId: string): Promise<void> {
-    const handle = this.deps.registry.get(sessionId);
-    if (!handle) return;
-    await killProcessGroup(handle);
+    // Cancellation is now host-owned: the host runtime sets its
+    // registry's `cancelled` flag and SIGKILLs the tmux pane. The web
+    // runner observes the resulting `run_status` chunk (status =
+    // "cancelled") through the agent-events stream and finalises
+    // accordingly. Local subscription state is removed there too.
+    await getHostClient().cancelAgentRun(sessionId);
   }
 
   async start(
@@ -125,9 +123,9 @@ export class AgentRunner {
         ? renderMcpConfig({ token: agent.mcpToken, baseUrl: env.APP_URL })
         : null;
 
-    let result: AgentLaunchResponse;
+    let result: AgentRunResponse;
     try {
-      result = await getHostClient().launchAgent({
+      result = await getHostClient().runAgent({
         sessionId,
         issueKey: issue.key,
         cwd: row.worktreePath,
@@ -148,63 +146,57 @@ export class AgentRunner {
     }
 
     // Persist the tmux session name so the post-restart reconciler can
-    // rediscover this run without scanning every tmux session. Reset
-    // the NDJSON offset to 0 so a restart of an already-resumed session
-    // doesn't try to skip past data the new file no longer contains
-    // (the launcher truncates ndjsonPath on each run).
+    // tell the host runtime which tmux belongs to this session. Reset
+    // the NDJSON offset to 0 so a re-subscribe of an already-resumed
+    // session doesn't try to skip past data the new file no longer
+    // contains (the launcher truncates ndjsonPath on each run).
     await updateSession(sessionId, {
       agentTmuxSessionName: result.tmuxName,
       agentNdjsonOffset: 0,
     });
 
-    this.attachToOutput({
+    this.attachToRun({
       sessionId,
       issueId: row.issueId,
       agentId: row.agentId,
-      tmuxName: result.tmuxName,
-      ndjsonPath: result.ndjsonPath,
-      errPath: result.errPath,
-      exitPath: result.exitPath,
-      scriptPath: result.scriptPath,
-      promptPath: result.promptPath,
-      mcpConfigPath: result.mcpConfigPath,
-      ndjsonOffset: 0,
+      fromOffset: 0,
+      cleanupPaths: [
+        result.ndjsonPath,
+        result.errPath,
+        result.exitPath,
+        result.scriptPath,
+        result.promptPath,
+        result.mcpConfigPath,
+      ],
     });
   }
 
-  // Subscribes to `host.streamAgentOutput` for the agent's NDJSON +
-  // exit chunk and wires each event into the store/bus pipeline. The
-  // host (in-process or HTTP) owns the tail-f loop and the
-  // exit-sentinel / tmux-liveness poll; this runner only consumes the
-  // resulting chunks.
-  attachToOutput(args: AttachArgs): void {
-    const {
-      sessionId,
-      issueId,
-      agentId,
-      tmuxName,
-      ndjsonPath,
-      errPath,
-      exitPath,
-      scriptPath,
-      promptPath,
-      mcpConfigPath,
-      ndjsonOffset,
-    } = args;
+  // Subscribes to the host's `agent-events` stream for a single run.
+  // The host owns the NDJSON tail, exit-poll, and run-status
+  // classification (cancelled / succeeded / failed); this runner is a
+  // thin consumer — for each parsed event chunk it persists to
+  // session_agent_events + broadcasts on the local bus, and on the
+  // single `run_status` chunk at end-of-run it broadcasts a synthetic
+  // event to unblock the UI and finalises the side effects (issue
+  // comment, status bump, auto-commit).
+  attachToRun(args: AttachArgs): void {
+    const { sessionId, issueId, agentId, fromOffset, cleanupPaths } = args;
     const { bus, store, registry } = this.deps;
 
     const abort = new AbortController();
-    const handle: RunHandle = { tmuxName, abort, cancelled: false };
+    const handle: RunHandle = { abort };
     registry.register(sessionId, handle);
 
+    // Only used to persist `agentClaudeSessionId` to the DB the moment
+    // it shows up in the stream (so the resume-in-terminal button works
+    // before the run finishes). The final value is also carried back in
+    // the run_status chunk; either source feeds finalize().
     let claudeSessionId: string | undefined;
-    let resultText: string | undefined;
-    let lastAssistantText: string | undefined;
 
     void (async () => {
       try {
-        for await (const chunk of getHostClient().streamAgentOutput(
-          { tmuxName, ndjsonPath, errPath, exitPath, fromOffset: ndjsonOffset },
+        for await (const chunk of getHostClient().streamAgentRun(
+          { sessionId, fromOffset },
           abort.signal,
         )) {
           if (chunk.kind === "event") {
@@ -214,35 +206,26 @@ export class AgentRunner {
               meta.claudeSessionId !== claudeSessionId
             ) {
               claudeSessionId = meta.claudeSessionId;
-              // Persist as soon as we know the id so reconnecting clients
-              // (and the resume-in-terminal button) can use it before the
-              // run completes.
               void updateSession(sessionId, {
                 agentClaudeSessionId: claudeSessionId,
               });
             }
-            if (meta.assistantText) lastAssistantText = meta.assistantText;
-            if (meta.resultText) resultText = meta.resultText;
             // Pass the post-line byte offset so the store advances
             // sessions.agent_ndjson_offset in the same transaction.
             void store.append(sessionId, chunk.raw, chunk.endOffset);
             continue;
           }
 
-          // Exit chunk — finalise the run.
+          // run_status chunk — host has classified the outcome.
           registry.remove(sessionId);
 
-          const status: RunStatus = handle.cancelled
-            ? "cancelled"
-            : chunk.exitCode === 0
-              ? "succeeded"
-              : "failed";
+          const status = chunk.status as RunStatus;
 
           // Broadcast the synthetic run_status terminal event first, so
-          // the Stop-button UI re-enables the input the instant the proc
-          // exits. The slow work below (issue-comment write) used to
-          // gate this, which left the UI stuck in "running" for seconds
-          // after a cancel.
+          // the Stop-button UI re-enables the input the instant the
+          // proc exits. The slow work below (issue-comment write,
+          // auto-commit) used to gate this, which left the UI stuck in
+          // "running" for seconds after a cancel.
           bus.broadcast(sessionId, {
             id: `run-end-${Date.now()}`,
             seq: -1,
@@ -261,26 +244,19 @@ export class AgentRunner {
             status,
             exitCode: chunk.exitCode,
             stderrBuf: chunk.stderr,
-            resultText,
-            lastAssistantText,
-            claudeSessionId,
-            cleanupPaths: [
-              ndjsonPath,
-              errPath,
-              exitPath,
-              scriptPath,
-              promptPath,
-              mcpConfigPath,
-            ],
+            resultText: chunk.resultText ?? undefined,
+            lastAssistantText: chunk.lastAssistantText ?? undefined,
+            claudeSessionId: chunk.claudeSessionId ?? claudeSessionId,
+            cleanupPaths,
           });
           return;
         }
       } catch (err) {
-        // The stream errored / aborted before an exit chunk arrived
-        // (host disconnect, abort during shutdown, etc.). Persist the
-        // error event so the UI sees something, then drop the registry
-        // entry — the run may still be alive on the host; the next
-        // reconcile pass will pick it back up.
+        // The stream errored / aborted before run_status arrived (host
+        // disconnect, abort during shutdown, etc.). Persist the error
+        // event so the UI sees something, then drop the local handle —
+        // the run may still be alive on the host; the next reconcile
+        // pass will re-attach.
         void store.append(sessionId, {
           type: "error",
           message:
