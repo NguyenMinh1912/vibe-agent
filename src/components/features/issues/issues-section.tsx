@@ -74,14 +74,14 @@ export function IssuesSection({
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-sm font-medium text-muted-foreground">
           {countLabel}
           {refreshing ? (
             <Loader2 className="ml-2 inline size-3 animate-spin align-[-2px]" />
           ) : null}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusFilter
             selected={filterSelection}
             onChange={(next) => onStatusFilterChange(Array.from(next))}
