@@ -14,7 +14,13 @@ export const STREAM_KINDS = [
   "echo",
   /** SSE for `/api/v1/sessions/[id]/stream` — base64 terminal bytes. */
   "session-output",
-  /** SSE for `/api/v1/sessions/[id]/agent/events` — JSON `AgentEventDTO`. */
+  /**
+   * High-level agent-run event stream. Multiplexes parsed NDJSON events
+   * and a final `run_status` chunk for a single agent run, sourced off
+   * the host runtime's per-session bus. See `AgentRunChunkSchema` for
+   * the payload union. Web subscribes to this in place of `agent-output`
+   * once the host owns the run lifecycle.
+   */
   "agent-events",
   /** SSE for `/api/v1/global-terminal/[id]/stream` — base64 terminal bytes. */
   "terminal-output",

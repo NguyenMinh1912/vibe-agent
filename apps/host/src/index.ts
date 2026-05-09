@@ -2,8 +2,11 @@ import type { Server } from "node:http";
 
 import { serve } from "@hono/node-server";
 import {
+  AgentCancelRequestSchema,
   AgentCleanupRequestSchema,
   AgentLaunchRequestSchema,
+  AgentReattachRequestSchema,
+  AgentRunRequestSchema,
   BrowseFolderRequestSchema,
   CreateFolderRequestSchema,
   CreatePullRequestRequestSchema,
@@ -22,6 +25,12 @@ import { Hono } from "hono";
 
 import { cleanupAgentRun } from "./agent/cleanup";
 import { launchAgent } from "./agent/launcher";
+import {
+  cancelAgentRun,
+  listActiveAgentRuns,
+  reattachAgentRun,
+  startAgentRun,
+} from "./agent/runtime";
 import { bearerAuth } from "./auth";
 import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import { getDiff } from "./diff";
@@ -31,6 +40,7 @@ import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
+import { agentEventsStream } from "./streaming/agent-events";
 import { agentOutputStream } from "./streaming/agent-output";
 import { echoStream } from "./streaming/echo";
 import { registerStream } from "./streaming/registry";
@@ -181,17 +191,36 @@ v1.post("/tmux/send-keys", async (c) => {
 
 // ---- Agent runtime ---------------------------------------------------
 
-// First slice of the agent-runtime port: the launcher only. It writes
-// the /tmp files (prompt, NDJSON sink, stderr sink, exit sentinel,
-// .mcp.json, launcher script) and spawns `claude` in a dedicated tmux
-// session. The runner (NDJSON tail, exit-poll, finalize) still lives on
-// the web side for now and reads the files directly — so this endpoint
-// is only useful when web and host share /tmp, i.e. they're on the same
-// machine. Subsequent commits move tail + cancel + cleanup to the host.
+// Phase A: only `/agent/launch` existed — a "spawn claude in tmux and
+// hand the paths back" endpoint. The runner (registry, tail, exit-poll,
+// finalize) still lived on web. Phase B adds the higher-level
+// /agent/run + cancel + active + reattach so the host owns the
+// run lifecycle; web subscribes to the `agent-events` WS for the parsed
+// event stream + final run_status. /agent/launch stays available as a
+// raw escape hatch for a transition period.
 v1.post("/agent/launch", async (c) => {
   const input = AgentLaunchRequestSchema.parse(await c.req.json());
   return c.json(await launchAgent(input));
 });
+
+v1.post("/agent/run", async (c) => {
+  const input = AgentRunRequestSchema.parse(await c.req.json());
+  return c.json(await startAgentRun(input));
+});
+
+v1.post("/agent/cancel", async (c) => {
+  const input = AgentCancelRequestSchema.parse(await c.req.json());
+  await cancelAgentRun(input.sessionId);
+  return c.json({});
+});
+
+v1.post("/agent/reattach", async (c) => {
+  const input = AgentReattachRequestSchema.parse(await c.req.json());
+  reattachAgentRun(input);
+  return c.json({});
+});
+
+v1.get("/agent/active", (c) => c.json({ runs: listActiveAgentRuns() }));
 
 v1.post("/agent/cleanup", async (c) => {
   const input = AgentCleanupRequestSchema.parse(await c.req.json());
@@ -206,6 +235,7 @@ app.route("/v1", v1);
 registerStream("echo", echoStream);
 registerStream("terminal-output", terminalOutputStream);
 registerStream("agent-output", agentOutputStream);
+registerStream("agent-events", agentEventsStream);
 
 const port = Number(process.env.PORT ?? 4000);
 

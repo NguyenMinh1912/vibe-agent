@@ -1,0 +1,121 @@
+import { z } from "zod";
+
+import { AgentLaunchRequestSchema } from "./agent";
+
+/**
+ * Higher-level agent-run lifecycle owned by the host service. Wraps the
+ * existing `agent-launch` (which only spawns claude in tmux) with state:
+ * the host runtime registers each run, owns its NDJSON tail loop, and
+ * exposes lifecycle endpoints for cancel + listing active runs.
+ *
+ * This is the Phase B protocol surface. Phase C will start writing the
+ * events into host SQLite under the same wire shape.
+ */
+
+// ---- Run --------------------------------------------------------------
+
+// Same payload as AgentLaunchRequest — the runtime delegates spawn to the
+// existing launcher. Defined as a re-export so future divergence (extra
+// metadata, opaque session token) doesn't break the launch endpoint.
+export const AgentRunRequestSchema = AgentLaunchRequestSchema;
+export type AgentRunRequest = z.infer<typeof AgentRunRequestSchema>;
+
+export const AgentRunResponseSchema = z.object({
+  /** Tmux session running the launcher script. */
+  tmuxName: z.string(),
+  /** Absolute paths the host's runtime tails / polls / cleans up. */
+  ndjsonPath: z.string(),
+  errPath: z.string(),
+  exitPath: z.string(),
+  scriptPath: z.string(),
+  promptPath: z.string(),
+  mcpConfigPath: z.string(),
+});
+export type AgentRunResponse = z.infer<typeof AgentRunResponseSchema>;
+
+// ---- Cancel -----------------------------------------------------------
+
+export const AgentCancelRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+});
+export type AgentCancelRequest = z.infer<typeof AgentCancelRequestSchema>;
+
+// ---- Active list ------------------------------------------------------
+
+export const ActiveAgentRunSchema = z.object({
+  sessionId: z.string(),
+  tmuxName: z.string(),
+  startedAt: z.string(),
+});
+export type ActiveAgentRun = z.infer<typeof ActiveAgentRunSchema>;
+
+export const ListActiveAgentRunsResponseSchema = z.object({
+  runs: z.array(ActiveAgentRunSchema),
+});
+export type ListActiveAgentRunsResponse = z.infer<
+  typeof ListActiveAgentRunsResponseSchema
+>;
+
+// ---- Reattach (used by the web reconciler post-restart) ---------------
+
+export const AgentReattachRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+  tmuxName: z.string().min(1).max(128),
+  ndjsonPath: z.string().min(1),
+  errPath: z.string().min(1),
+  exitPath: z.string().min(1),
+  scriptPath: z.string().min(1),
+  promptPath: z.string().min(1),
+  mcpConfigPath: z.string().min(1),
+  fromOffset: z.number().int().nonnegative().default(0),
+});
+export type AgentReattachRequest = z.infer<typeof AgentReattachRequestSchema>;
+
+// ---- WS subscription params + chunks ----------------------------------
+
+/**
+ * Params for the `agent-events` WS subscription. The host runtime serves
+ * this off its own per-session bus + an NDJSON re-tail when fromOffset is
+ * behind the current head, so multiple subscribers (web replicas,
+ * reconciler re-attaches) all see a consistent stream.
+ */
+export const AgentEventStreamParamsSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+  fromOffset: z.number().int().nonnegative().default(0),
+});
+export type AgentEventStreamParams = z.infer<
+  typeof AgentEventStreamParamsSchema
+>;
+
+/** One parsed NDJSON line. `endOffset` is the byte position right after this line. */
+export const AgentRunEventChunkSchema = z.object({
+  kind: z.literal("event"),
+  raw: z.unknown(),
+  endOffset: z.number().int().nonnegative(),
+});
+export type AgentRunEventChunk = z.infer<typeof AgentRunEventChunkSchema>;
+
+/**
+ * Run finished. Status is the host's authoritative classification —
+ * `cancelled` when the registry recorded a cancel before the exit, else
+ * `succeeded`/`failed` based on the launcher's exit sentinel. Optional
+ * metadata is what the host extracted from the NDJSON stream, so the web
+ * side doesn't need to re-parse to format the finish-comment.
+ */
+export const AgentRunStatusChunkSchema = z.object({
+  kind: z.literal("run_status"),
+  status: z.enum(["succeeded", "failed", "cancelled"]),
+  exitCode: z.number().int().nullable(),
+  reason: z.enum(["sentinel", "tmux_gone"]),
+  claudeSessionId: z.string().nullish(),
+  lastAssistantText: z.string().nullish(),
+  resultText: z.string().nullish(),
+  stderr: z.string(),
+});
+export type AgentRunStatusChunk = z.infer<typeof AgentRunStatusChunkSchema>;
+
+export const AgentRunChunkSchema = z.discriminatedUnion("kind", [
+  AgentRunEventChunkSchema,
+  AgentRunStatusChunkSchema,
+]);
+export type AgentRunChunk = z.infer<typeof AgentRunChunkSchema>;
