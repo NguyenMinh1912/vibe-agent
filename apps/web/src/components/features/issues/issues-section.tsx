@@ -123,7 +123,7 @@ export function IssuesSection({
             <Loader2 className="ml-2 inline size-3 animate-spin align-[-2px]" />
           ) : null}
         </h2>
-        <div className="flex flex-1 items-start justify-end gap-2">
+        <div className="flex flex-1 flex-wrap items-start justify-end gap-2">
           <div className="min-w-[14rem] max-w-md flex-1">
             <IssueSearchInput
               value={searchQuery}
