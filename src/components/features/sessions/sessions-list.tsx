@@ -110,7 +110,7 @@ function SessionRow({
         onClick={onSelect}
         aria-current={active ? "true" : undefined}
         className={cn(
-          "flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full items-center gap-2 px-2 py-2 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:px-3",
           active && "bg-muted/60",
         )}
       >
@@ -138,7 +138,7 @@ function SessionRow({
         <Badge variant={statusBadgeVariant(session.status)}>
           {session.status}
         </Badge>
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
           {formatDateTime(session.createdAt)}
         </span>
       </button>

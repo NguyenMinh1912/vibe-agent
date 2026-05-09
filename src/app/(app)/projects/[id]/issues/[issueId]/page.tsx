@@ -43,20 +43,20 @@ export default async function IssueDetailPage({
 
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2">
-        <div className="flex items-center gap-2 text-sm">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-2 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
           <Link
             href={`/projects/${project.id}`}
-            className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex min-w-0 items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ChevronLeft className="size-4" />
-            {project.name}
+            <ChevronLeft className="size-4 shrink-0" />
+            <span className="truncate">{project.name}</span>
           </Link>
-          <span className="font-mono text-xs text-muted-foreground">
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
             {issue.key}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="-mr-1 flex items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <PreviewButton issueId={issue.id} project={project} />
           <GitDiffButton issueId={issue.id} />
           <CreatePrButton

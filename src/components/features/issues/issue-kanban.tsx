@@ -58,7 +58,9 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
     if (!el) return;
     const update = () => {
       const top = el.getBoundingClientRect().top;
-      const bottomPadding = 24; // matches the page's bottom p-6
+      // Page padding switches between p-4 (mobile) and p-6 (sm+) — keep
+      // these in sync with src/app/(app)/projects/[id]/page.tsx.
+      const bottomPadding = window.innerWidth >= 640 ? 24 : 16;
       const minHeight = 320;
       const height = Math.max(window.innerHeight - top - bottomPadding, minHeight);
       el.style.height = `${height}px`;

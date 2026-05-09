@@ -122,11 +122,11 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
         className="flex flex-col p-0"
         aria-describedby={undefined}
       >
-        <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
+          <p className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
             Issue
           </p>
-          <div className="flex items-center gap-1">
+          <div className="-mr-1 ml-auto flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {issue ? (
               <>
                 <PreviewButton issueId={issue.id} project={project} />
@@ -145,7 +145,7 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
                 <DeleteIssueAction issue={issue} onDeleted={close} />
                 <span
                   aria-hidden
-                  className="mx-1 h-4 w-px bg-border/60"
+                  className="mx-1 h-4 w-px shrink-0 bg-border/60"
                 />
                 <Button
                   asChild
@@ -202,14 +202,14 @@ function DrawerBody({
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-5">
+    <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
       <SheetTitle className="sr-only">{issue.title}</SheetTitle>
       <InlineTitle
         value={issue.title}
         onSave={(title) => save({ title })}
         className="text-lg font-semibold leading-tight"
       />
-      <dl className="grid grid-cols-[6rem_1fr] items-center gap-y-2 text-sm">
+      <dl className="grid grid-cols-[5rem_1fr] items-center gap-y-2 text-sm sm:grid-cols-[6rem_1fr]">
         <dt className="text-muted-foreground">Status</dt>
         <dd>
           <InlineStatus

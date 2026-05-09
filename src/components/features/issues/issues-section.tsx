@@ -64,7 +64,7 @@ export function IssuesSection({
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-muted-foreground">
           {total} {total === 1 ? "issue" : "issues"}
         </h2>

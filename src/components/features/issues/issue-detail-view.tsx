@@ -123,13 +123,13 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   const leftPane = (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <header className="space-y-3 border-b border-border/60 p-5">
+      <header className="space-y-3 border-b border-border/60 p-4 sm:p-5">
         <InlineTitle
           value={issue.title}
           onSave={(title) => save({ title })}
-          className="text-xl font-semibold tracking-tight"
+          className="text-lg font-semibold tracking-tight sm:text-xl"
         />
-        <div className="flex flex-wrap items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
           <InlineStatus
             value={issue.status}
             onSave={(status) => save({ status })}
@@ -144,7 +144,7 @@ export function IssueDetailView({ issue: initial }: Props) {
         </p>
       </header>
 
-      <section className="space-y-2 border-b border-border/60 p-5">
+      <section className="space-y-2 border-b border-border/60 p-4 sm:p-5">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Description
         </h2>
@@ -154,7 +154,7 @@ export function IssueDetailView({ issue: initial }: Props) {
         />
       </section>
 
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         <SessionsList
           sessions={sessions}
           loading={loading}
@@ -175,12 +175,12 @@ export function IssueDetailView({ issue: initial }: Props) {
         onCreated={(s) => setSelectedSession(s.id)}
       />
 
-      <div className="border-t border-border/60 p-5">
+      <div className="border-t border-border/60 p-4 sm:p-5">
         <CommentsSection issueId={issue.id} />
       </div>
 
       {error ? (
-        <p className="px-5 pb-5 text-sm text-destructive" role="alert">
+        <p className="px-4 pb-4 text-sm text-destructive sm:px-5 sm:pb-5" role="alert">
           {error}
         </p>
       ) : null}
@@ -192,39 +192,56 @@ export function IssueDetailView({ issue: initial }: Props) {
     return <div className="h-full min-h-0">{leftPane}</div>;
   }
 
+  // On small screens the horizontal split is unusable — stack vertically and
+  // make the terminal pane fill most of the height. On md+ keep the
+  // resizable split layout.
   return (
-    <ResizablePanelGroup
-      direction="horizontal"
-      autoSaveId="issue-detail"
-      className="h-full min-h-0"
-    >
-      <ResizablePanel
-        id="issue-info"
-        order={1}
-        defaultSize={28}
-        minSize={15}
-        maxSize={70}
-        className="!overflow-hidden"
+    <>
+      <div className="flex h-full min-h-0 flex-col md:hidden">
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <SessionTerminalPane
+            session={selectedSession}
+            busy={busy}
+            onStop={stop}
+            onDelete={handleDelete}
+            onClose={() => setSelectedSession(null)}
+            onSessionUpdate={replaceSession}
+          />
+        </div>
+      </div>
+      <ResizablePanelGroup
+        direction="horizontal"
+        autoSaveId="issue-detail"
+        className="hidden h-full min-h-0 md:flex"
       >
-        {leftPane}
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel
-        id="issue-terminal"
-        order={2}
-        defaultSize={72}
-        minSize={20}
-        className="!overflow-hidden"
-      >
-        <SessionTerminalPane
-          session={selectedSession}
-          busy={busy}
-          onStop={stop}
-          onDelete={handleDelete}
-          onClose={() => setSelectedSession(null)}
-          onSessionUpdate={replaceSession}
-        />
-      </ResizablePanel>
-    </ResizablePanelGroup>
+        <ResizablePanel
+          id="issue-info"
+          order={1}
+          defaultSize={28}
+          minSize={15}
+          maxSize={70}
+          className="!overflow-hidden"
+        >
+          {leftPane}
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel
+          id="issue-terminal"
+          order={2}
+          defaultSize={72}
+          minSize={20}
+          className="!overflow-hidden"
+        >
+          <SessionTerminalPane
+            session={selectedSession}
+            busy={busy}
+            onStop={stop}
+            onDelete={handleDelete}
+            onClose={() => setSelectedSession(null)}
+            onSessionUpdate={replaceSession}
+          />
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </>
   );
 }
