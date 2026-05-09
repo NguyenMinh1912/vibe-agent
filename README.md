@@ -1,36 +1,184 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# vibe-agent
 
-## Getting Started
+Linear-style task management with deep Claude Code integration. Each
+issue spawns one or more headless `claude` sessions, backed by isolated
+git worktrees, that you can interact with through a browser-based
+terminal.
 
-First, run the development server:
+The project is a **pnpm workspace** with two apps:
+
+- **`apps/web`** — the Next.js app (UI, API routes, business logic).
+- **`apps/host`** — a long-running Node service that owns every
+  host-side operation: tmux, the `claude` CLI, git worktrees, the
+  filesystem, PR creation. The web app reaches it through a typed
+  `HostClient` interface with two implementations: in-process (the
+  default — code runs inside the Next.js server) and HTTP (every host
+  call crosses to `apps/host` over a private boundary).
+
+The full architecture is described in
+[`CLAUDE.md`](./CLAUDE.md) and
+[`docs/HOST_SERVICE_MIGRATION_PLAN.md`](./docs/HOST_SERVICE_MIGRATION_PLAN.md).
+
+---
+
+## Prerequisites
+
+Tools the **web** app needs:
+
+- **Node.js 20+** and **pnpm 10+** (managed via corepack)
+- **Postgres 16** (run via the bundled `docker-compose.dev.yml`)
+
+Tools the **host** processes touch (whether in-process or via
+`apps/host`) — these need to be on `PATH`:
+
+- **`tmux`** — multiplexes claude sessions per worktree
+- **`git`** (and **`gh`** if you want to create pull requests)
+- **`claude`** — the [Claude Code CLI](https://github.com/anthropics/claude-code).
+  Pin the version with the `CLAUDE_BIN` env var if you need to.
+- **`code`** *(optional)* — VS Code CLI, for "Open in editor" on local
+  worktrees. If your project has a `vscodeSshHost` configured, you don't
+  need `code` on the server.
+
+---
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+# 1. Install dependencies
+pnpm install
+
+# 2. Start Postgres
+docker compose -f docker-compose.dev.yml up -d
+
+# 3. Run pending migrations
+pnpm db:migrate
+
+# 4. (Optional) Seed dev data
+pnpm db:seed:dev
+
+# 5. Start the dev server
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`pnpm dev` auto-creates `apps/web/.env` from `apps/web/.env.example` on
+first run. Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The default `.env.example` is set up for the **in-process** mode:
+everything host-touching runs inside the Next.js server. This is the
+quickest path and works as long as `tmux`, `git`, and `claude` are on
+the machine where you're running `pnpm dev`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Two run modes
 
-To learn more about Next.js, take a look at the following resources:
+### In-process (default — simplest)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Just run `pnpm dev`. The web app does everything itself.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Split: web + host service
 
-## Deploy on Vercel
+Useful when you want to redeploy the web app without interrupting agent
+runs, or when the web tier and the tmux/claude tier should live in
+different containers.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# Terminal 1 — host service (auto-creates apps/host/.env from the example)
+pnpm host:dev
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Terminal 2 — web app
+# In apps/web/.env, set:
+#   HOST_SERVICE_URL=http://127.0.0.1:4000
+#   HOST_SERVICE_TOKEN=<same value as apps/host/.env>
+pnpm dev
+
+# Verify the boundary is wired
+curl http://localhost:3000/api/v1/host-status
+```
+
+When `HOST_SERVICE_URL` is set, every host-touching call (filesystem,
+worktrees, sessions, agents, terminals, git/gh, editor) crosses to
+`apps/host` over HTTP/WS. With it unset, the same calls run in-process.
+Both modes use the same code paths in `apps/web/src/server/...`; the
+difference is the `HostClient` instance returned by `getHostClient()`.
+
+---
+
+## Scripts
+
+All run from the repo root. Each delegates to the right workspace package
+via `pnpm --filter`.
+
+| Script             | What it does                              |
+| ------------------ | ----------------------------------------- |
+| `pnpm dev`         | Start the Next.js dev server              |
+| `pnpm host:dev`    | Start the host service                    |
+| `pnpm build`       | Build all workspace packages              |
+| `pnpm start`       | Run the built Next.js app                 |
+| `pnpm typecheck`   | `tsc --noEmit` across all packages        |
+| `pnpm lint`        | ESLint across all packages                |
+| `pnpm db:migrate`  | Apply pending Drizzle migrations          |
+| `pnpm db:generate` | Generate a migration from schema changes  |
+| `pnpm db:studio`   | Open Drizzle Studio                       |
+| `pnpm db:push`     | Push schema directly (dev convenience)    |
+| `pnpm db:seed:dev` | Seed development data                     |
+
+---
+
+## Repository layout
+
+```
+apps/
+  web/            # Next.js app (UI + API + business logic)
+  host/           # Host service (Hono — tmux, claude, git, filesystem)
+packages/
+  host-protocol/  # Shared Zod schemas + TS types for the wire contract
+docs/
+  API_ARCHITECTURE.md
+  FOLDER_STRUCTURE.md
+  HOST_SERVICE_MIGRATION_PLAN.md
+docker-compose.dev.yml         # Postgres for local dev
+docker-compose.prod-infra.yml  # Postgres for prod
+docker-compose.prod.yml        # Postgres + web image for prod
+Dockerfile                     # Builds the web app
+```
+
+For folder/naming conventions inside `apps/web/src/`, see
+[`docs/FOLDER_STRUCTURE.md`](./docs/FOLDER_STRUCTURE.md). For API route
+conventions (response envelope, error codes, validation, auth guards),
+see [`docs/API_ARCHITECTURE.md`](./docs/API_ARCHITECTURE.md).
+
+---
+
+## Production
+
+The included `Dockerfile` builds the web app as a single image:
+
+```bash
+docker build -t vibe-agent:prod .
+```
+
+`docker-compose.prod.yml` brings up Postgres + the web container together
+and explains the volume mounts you need (a host directory holding your
+git repos, plus the persistent `~/.claude` config). See the file's inline
+comments for the env-var requirements.
+
+`apps/host` doesn't have a packaged Dockerfile yet — it currently runs
+via `pnpm host:dev` (or `tsx src/index.ts` in production). Add it when
+you split deployments.
+
+---
+
+## Troubleshooting
+
+- **`tmux: command not found`** — install tmux (`apt install tmux` /
+  `brew install tmux`). The agent needs it whether you're in in-process
+  or split mode.
+- **`claude: command not found`** — install the Claude Code CLI. Set
+  `CLAUDE_BIN=/path/to/claude` if it isn't on `PATH`.
+- **`gh` errors when creating a PR** — run `gh auth login` once on the
+  machine that hosts the agent.
+- **`HOST_SERVICE_URL is set but HOST_SERVICE_TOKEN is missing`** — the
+  web app refuses to call the host service unauthenticated. Either set
+  the token in both `.env` files, or unset `HOST_SERVICE_URL` to fall
+  back to in-process.
