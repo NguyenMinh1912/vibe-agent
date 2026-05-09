@@ -22,7 +22,7 @@ import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 const selectClass = cn(
-  "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm transition-colors",
+  "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-sm transition-colors",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
