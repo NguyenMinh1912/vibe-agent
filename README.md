@@ -10,10 +10,12 @@ The project is a **pnpm workspace** with two apps:
 - **`apps/web`** — the Next.js app (UI, API routes, business logic).
 - **`apps/host`** — a long-running Node service that owns every
   host-side operation: tmux, the `claude` CLI, git worktrees, the
-  filesystem, PR creation. The web app reaches it through a typed
-  `HostClient` interface with two implementations: in-process (the
-  default — code runs inside the Next.js server) and HTTP (every host
-  call crosses to `apps/host` over a private boundary).
+  filesystem, PR creation. Published to npm as **`vibe-agent`** so end
+  users can run it locally with `npx vibe-agent --token <T> --app-url <U>`.
+  The web app reaches it through a typed `HostClient` interface with
+  two implementations: in-process (the default — code runs inside the
+  Next.js server) and HTTP (every host call crosses to the host service
+  over a private boundary).
 
 The full architecture is described in
 [`CLAUDE.md`](./CLAUDE.md) and
@@ -96,6 +98,33 @@ pnpm dev
 curl http://localhost:3000/api/v1/host-status
 ```
 
+### Split: web + `npx vibe-agent` (installable CLI)
+
+Same as above, but the host service is invoked through its CLI surface
+instead of `pnpm host:dev`. Useful when the user running the agent
+isn't the same person developing the web app — once `vibe-agent` is
+published to npm, they get a one-line install:
+
+```bash
+# Anywhere with Node 20+
+npx vibe-agent --token <CONNECT_TOKEN> --app-url http://localhost:3000
+
+# Or from inside the workspace, before publish:
+pnpm host:build
+node apps/host/dist/cli.js --token <CONNECT_TOKEN> --app-url http://localhost:3000
+
+# Available flags
+#   --token <token>      shared secret (matches web HOST_SERVICE_TOKEN)
+#   --app-url <url>      web app base URL events are pushed to
+#   --port <port>        bind port (default 4000)
+#   --db-path <path>     SQLite file (default ./data/host.db)
+#   --help, --version
+```
+
+The CLI takes the same env vars as the long-form service
+(`HOST_SERVICE_TOKEN`, `WEB_BASE_URL`, `PORT`, `HOST_DB_PATH`) — flags
+override env when both are present.
+
 When `HOST_SERVICE_URL` is set, every host-touching call (filesystem,
 worktrees, sessions, agents, terminals, git/gh, editor) crosses to
 `apps/host` over HTTP/WS. With it unset, the same calls run in-process.
@@ -112,7 +141,9 @@ via `pnpm --filter`.
 | Script             | What it does                              |
 | ------------------ | ----------------------------------------- |
 | `pnpm dev`         | Start the Next.js dev server              |
-| `pnpm host:dev`    | Start the host service                    |
+| `pnpm host:dev`    | Start the host service (tsx watch)        |
+| `pnpm host:build`  | Build the `vibe-agent` CLI to `dist/`     |
+| `pnpm host:cli`    | Run the CLI from source (forwards args)   |
 | `pnpm build`       | Build all workspace packages              |
 | `pnpm start`       | Run the built Next.js app                 |
 | `pnpm typecheck`   | `tsc --noEmit` across all packages        |

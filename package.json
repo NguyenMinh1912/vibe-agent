@@ -1,5 +1,5 @@
 {
-  "name": "vibe-agent",
+  "name": "vibe-agent-workspace",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -16,7 +16,9 @@
     "db:push": "pnpm --filter @vibe/web db:push",
     "db:seed:dev": "pnpm --filter @vibe/web db:seed:dev",
     "db:seed:prod": "pnpm --filter @vibe/web db:seed:prod",
-    "host:dev": "pnpm --filter @vibe/host dev"
+    "host:dev": "pnpm --filter vibe-agent dev",
+    "host:build": "pnpm --filter vibe-agent build",
+    "host:cli": "pnpm --filter vibe-agent cli"
   },
   "devDependencies": {
     "typescript": "^5"
