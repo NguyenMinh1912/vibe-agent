@@ -17,19 +17,12 @@ export const STREAM_KINDS = [
   /**
    * High-level agent-run event stream. Multiplexes parsed NDJSON events
    * and a final `run_status` chunk for a single agent run, sourced off
-   * the host runtime's per-session bus. See `AgentRunChunkSchema` for
-   * the payload union. Web subscribes to this in place of `agent-output`
-   * once the host owns the run lifecycle.
+   * the host runtime's per-session bus + SQLite replay. See
+   * `AgentRunChunkSchema` for the payload union.
    */
   "agent-events",
   /** SSE for `/api/v1/global-terminal/[id]/stream` — base64 terminal bytes. */
   "terminal-output",
-  /**
-   * Parsed NDJSON line events from a headless agent run, plus a single
-   * exit chunk on completion. Consumed by the web's AgentRunner; never
-   * exposed directly to the browser.
-   */
-  "agent-output",
 ] as const;
 export const StreamKindSchema = z.enum(STREAM_KINDS);
 export type StreamKind = z.infer<typeof StreamKindSchema>;

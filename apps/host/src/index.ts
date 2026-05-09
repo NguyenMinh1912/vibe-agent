@@ -4,7 +4,6 @@ import { serve } from "@hono/node-server";
 import {
   AgentCancelRequestSchema,
   AgentCleanupRequestSchema,
-  AgentLaunchRequestSchema,
   AgentReattachRequestSchema,
   AgentRunRequestSchema,
   BrowseFolderRequestSchema,
@@ -24,7 +23,6 @@ import {
 import { Hono } from "hono";
 
 import { cleanupAgentRun } from "./agent/cleanup";
-import { launchAgent } from "./agent/launcher";
 import {
   cancelAgentRun,
   listActiveAgentRuns,
@@ -42,7 +40,6 @@ import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
 import { startOutboxRelay, type RelayHandle } from "./outbox/relay";
 import { agentEventsStream } from "./streaming/agent-events";
-import { agentOutputStream } from "./streaming/agent-output";
 import { echoStream } from "./streaming/echo";
 import { registerStream } from "./streaming/registry";
 import { attachStreamingServer } from "./streaming/server";
@@ -192,18 +189,10 @@ v1.post("/tmux/send-keys", async (c) => {
 
 // ---- Agent runtime ---------------------------------------------------
 
-// Phase A: only `/agent/launch` existed — a "spawn claude in tmux and
-// hand the paths back" endpoint. The runner (registry, tail, exit-poll,
-// finalize) still lived on web. Phase B adds the higher-level
-// /agent/run + cancel + active + reattach so the host owns the
-// run lifecycle; web subscribes to the `agent-events` WS for the parsed
-// event stream + final run_status. /agent/launch stays available as a
-// raw escape hatch for a transition period.
-v1.post("/agent/launch", async (c) => {
-  const input = AgentLaunchRequestSchema.parse(await c.req.json());
-  return c.json(await launchAgent(input));
-});
-
+// /agent/run + /cancel + /active + /reattach own the run lifecycle.
+// Web subscribes to the `agent-events` WS for parsed events plus a
+// final run_status chunk; the host writes every event to its SQLite
+// store and the outbox relay drains those into web's Postgres.
 v1.post("/agent/run", async (c) => {
   const input = AgentRunRequestSchema.parse(await c.req.json());
   return c.json(await startAgentRun(input));
@@ -235,7 +224,6 @@ app.route("/v1", v1);
 
 registerStream("echo", echoStream);
 registerStream("terminal-output", terminalOutputStream);
-registerStream("agent-output", agentOutputStream);
 registerStream("agent-events", agentEventsStream);
 
 const port = Number(process.env.PORT ?? 4000);

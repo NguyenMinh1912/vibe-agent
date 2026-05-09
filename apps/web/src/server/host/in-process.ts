@@ -27,7 +27,6 @@ import {
 } from "@/server/issues";
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import * as agent from "@/server/sessions/agent";
-import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import * as sessionService from "@/server/sessions/session.service";
 import {
   tmuxBootstrap,
@@ -45,7 +44,6 @@ import {
   streamGlobalTerminalOutput,
 } from "@/server/terminal";
 
-import { inProcessStreamAgentOutput } from "./in-process-agent-output";
 import { inProcessStreamAgentRun } from "./in-process-agent-run";
 import {
   cancelAgentRunInProcess,
@@ -78,17 +76,12 @@ export const inProcessHostClient: HostClient = {
     inProcessStreamTmuxOutput(name, outputPath, signal),
 
   // ---- Agent runtime --------------------------------------------------
-  // Singleton — the launcher itself is stateless, but using one instance
-  // matches what `apps/web/src/server/sessions/agent/index.ts` does and
-  // keeps any future per-instance config in one place.
-  launchAgent: ((launcher) => (spec) => launcher.launch(spec))(
-    new ProcessLauncher(),
-  ),
+  // The runtime singleton lives in `in-process-agent-runtime.ts` — it
+  // holds the active-run map and owns process spawning. HTTP mode
+  // delegates the same surface to the host service.
   runAgent: (spec) => startAgentRunInProcess(spec),
   reattachAgentRun: async (input) => reattachAgentRunInProcess(input),
   listActiveAgentRuns: async () => listActiveAgentRunsInProcess(),
-  streamAgentOutput: (params, signal) =>
-    inProcessStreamAgentOutput(params, signal),
   streamAgentRun: (params, signal) => inProcessStreamAgentRun(params, signal),
   cleanupAgent: async ({ paths }) => {
     const { unlink } = await import("node:fs/promises");

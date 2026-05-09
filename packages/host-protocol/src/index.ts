@@ -116,16 +116,8 @@ export {
 } from "./schemas/agent";
 export {
   AgentCleanupRequestSchema,
-  AgentOutputChunkSchema,
-  AgentOutputEventChunkSchema,
-  AgentOutputExitChunkSchema,
-  AgentOutputParamsSchema,
   type AgentCleanupRequest,
-  type AgentOutputChunk,
-  type AgentOutputEventChunk,
-  type AgentOutputExitChunk,
-  type AgentOutputParams,
-} from "./schemas/agent-output";
+} from "./schemas/agent-cleanup";
 export {
   ActiveAgentRunSchema,
   AgentCancelRequestSchema,

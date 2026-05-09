@@ -3,8 +3,6 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 
 import {
-  AgentLaunchResponseSchema,
-  AgentOutputChunkSchema,
   AgentRunChunkSchema,
   AgentRunResponseSchema,
   BrowseFolderResponseSchema,
@@ -18,7 +16,6 @@ import {
   OpenEditorResponseSchema,
   PROTOCOL_VERSION,
   SearchProjectFilesResponseSchema,
-  type AgentOutputChunk,
   type AgentRunChunk,
   type CreateFolderRequest,
   type CreatePullRequestRequest,
@@ -219,11 +216,6 @@ export function createHttpHostClient(opts: {
     streamTmuxOutput: async (name, outputPath, signal) =>
       terminalOutputSseStream(name, outputPath, signal),
 
-    launchAgent: (spec) =>
-      post("/v1/agent/launch", spec, (raw) =>
-        AgentLaunchResponseSchema.parse(raw),
-      ),
-
     runAgent: (spec) =>
       post("/v1/agent/run", spec, (raw) =>
         AgentRunResponseSchema.parse(raw),
@@ -239,31 +231,6 @@ export function createHttpHostClient(opts: {
 
     cancelAgentRun: (sessionId) =>
       post("/v1/agent/cancel", { sessionId }, () => undefined),
-
-    streamAgentOutput: (params, signal) =>
-      // Adapt the WS stream into an AsyncIterable<AgentOutputChunk>:
-      // each chunk on the WS arrives as ServerMessage{type: "chunk",
-      // payload: <encoded AgentOutputChunk>}, and end/error stop
-      // iteration.
-      (async function* () {
-        for await (const msg of subscribeHostStream(
-          "agent-output",
-          params,
-          signal,
-        )) {
-          if (msg.type === "chunk") {
-            const chunk: AgentOutputChunk = AgentOutputChunkSchema.parse(
-              msg.payload,
-            );
-            yield chunk;
-            // The host emits an `exit` chunk and then ends the
-            // subscription — we yield the chunk first, then exit on
-            // the subsequent `end` message.
-          } else {
-            return;
-          }
-        }
-      })(),
 
     streamAgentRun: (params, signal) =>
       (async function* () {
