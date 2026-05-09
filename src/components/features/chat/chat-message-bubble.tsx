@@ -15,7 +15,7 @@ export function ChatMessageBubble({ message, agentName }: Props) {
   return (
     <div
       className={cn(
-        "flex w-full gap-3",
+        "flex w-full gap-2 sm:gap-3",
         isUser ? "flex-row-reverse" : "flex-row",
       )}
     >
@@ -32,7 +32,7 @@ export function ChatMessageBubble({ message, agentName }: Props) {
       </div>
       <div
         className={cn(
-          "flex max-w-[85%] flex-col gap-1",
+          "flex max-w-[88%] flex-col gap-1 sm:max-w-[85%]",
           isUser ? "items-end" : "items-start",
         )}
       >
@@ -56,7 +56,7 @@ export function ChatMessageBubble({ message, agentName }: Props) {
 
 export function ChatTypingIndicator({ agentName }: { agentName: string }) {
   return (
-    <div className="flex w-full gap-3">
+    <div className="flex w-full gap-2 sm:gap-3">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted text-muted-foreground">
         <Bot className="size-3.5" />
       </div>

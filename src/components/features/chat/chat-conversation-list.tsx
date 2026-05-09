@@ -19,6 +19,7 @@ type Props = {
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  className?: string;
 };
 
 export function ChatConversationList({
@@ -27,9 +28,15 @@ export function ChatConversationList({
   onSelect,
   onNew,
   onDelete,
+  className,
 }: Props) {
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-border/60 bg-muted/20">
+    <aside
+      className={cn(
+        "w-full min-w-0 flex-col border-r border-border/60 bg-muted/20 md:w-72 md:shrink-0",
+        className,
+      )}
+    >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5">
         <div>
           <h2 className="text-sm font-semibold tracking-tight">Conversations</h2>

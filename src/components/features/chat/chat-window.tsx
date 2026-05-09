@@ -1,8 +1,9 @@
 "use client";
 
-import { Bot, Info } from "lucide-react";
+import { ArrowLeft, Bot, Info } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { ChatConversationDetailDTO } from "@/lib/validations/chat-schema";
 
 import { ChatInput, type ChatInputHandle } from "./chat-input";
@@ -16,6 +17,7 @@ type Props = {
   loading: boolean;
   sending: boolean;
   onSendMessage: (text: string) => Promise<void> | void;
+  onBack?: () => void;
 };
 
 export function ChatWindow({
@@ -23,6 +25,7 @@ export function ChatWindow({
   loading,
   sending,
   onSendMessage,
+  onBack,
 }: Props) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<ChatInputHandle | null>(null);
@@ -37,7 +40,19 @@ export function ChatWindow({
 
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
-      <header className="flex items-center gap-3 border-b border-border/60 px-5 py-3">
+      <header className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
+        {onBack ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className="md:hidden"
+          >
+            <ArrowLeft />
+          </Button>
+        ) : null}
         <div className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <Bot className="size-4" />
         </div>
@@ -51,8 +66,8 @@ export function ChatWindow({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-5 py-6">
-        <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
+        <div className="mx-auto flex max-w-3xl flex-col gap-4 sm:gap-5">
           {loading ? (
             <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
               Loading conversation…

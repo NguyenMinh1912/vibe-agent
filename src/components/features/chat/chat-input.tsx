@@ -50,7 +50,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
   };
 
   return (
-    <div className="border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <div className="border-t border-border/60 bg-background/95 px-3 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4 sm:py-3">
       <div
         className={cn(
           "flex items-end gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 shadow-sm transition-colors",
@@ -85,7 +85,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
           <Send />
         </Button>
       </div>
-      <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">
+      <p className="mt-1.5 hidden px-1 text-[11px] text-muted-foreground sm:block">
         Press <Kbd>Enter</Kbd> to send · <Kbd>Shift+Enter</Kbd> for newline
       </p>
     </div>

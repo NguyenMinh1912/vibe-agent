@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { ChatConversationDTO } from "@/lib/validations/chat-schema";
 
@@ -53,8 +54,10 @@ export function ChatLayout({ agents, initialConversations }: Props) {
 
   const noAgents = agents.length === 0;
 
+  const showChatPanel = Boolean(activeId);
+
   return (
-    <div className="flex h-[calc(100vh-3rem)] min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
       {error ? (
         <div className="flex items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
           <span>{error}</span>
@@ -76,27 +79,36 @@ export function ChatLayout({ agents, initialConversations }: Props) {
           onSelect={(id) => void select(id)}
           onNew={handleNew}
           onDelete={handleDelete}
+          className={cn(showChatPanel ? "hidden md:flex" : "flex")}
         />
 
-        {detail ? (
-          <ChatWindow
-            key={detail.id}
-            conversation={detail}
-            loading={loadingDetail}
-            sending={sending}
-            onSendMessage={(text) => void send(text)}
-          />
-        ) : activeId && loadingDetail ? (
-          <section className="flex min-w-0 flex-1 items-center justify-center bg-background text-sm text-muted-foreground">
-            Loading conversation…
-          </section>
-        ) : (
-          <EmptyState
-            noAgents={noAgents}
-            hasConversations={conversations.length > 0}
-            onNew={handleNew}
-          />
-        )}
+        <div
+          className={cn(
+            "min-w-0 flex-1 md:flex",
+            showChatPanel ? "flex" : "hidden md:flex",
+          )}
+        >
+          {detail ? (
+            <ChatWindow
+              key={detail.id}
+              conversation={detail}
+              loading={loadingDetail}
+              sending={sending}
+              onBack={() => void select(null)}
+              onSendMessage={(text) => void send(text)}
+            />
+          ) : activeId && loadingDetail ? (
+            <section className="flex min-w-0 flex-1 items-center justify-center bg-background text-sm text-muted-foreground">
+              Loading conversation…
+            </section>
+          ) : (
+            <EmptyState
+              noAgents={noAgents}
+              hasConversations={conversations.length > 0}
+              onNew={handleNew}
+            />
+          )}
+        </div>
       </div>
 
       <NewConversationDialog
@@ -121,7 +133,7 @@ function EmptyState({
   onNew: () => void;
 }) {
   return (
-    <section className="flex min-w-0 flex-1 items-center justify-center bg-gradient-to-b from-background to-muted/30 px-6 py-12">
+    <section className="flex min-w-0 flex-1 items-center justify-center bg-gradient-to-b from-background to-muted/30 px-4 py-8 sm:px-6 sm:py-12">
       <div className="max-w-md text-center">
         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Sparkles className="size-6" />
