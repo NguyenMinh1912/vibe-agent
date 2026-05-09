@@ -1,0 +1,29 @@
+import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  // Short, human-readable, Jira-style identifier (e.g. "ABC", "PROJ").
+  // Unique across all projects; used as the prefix for issue keys.
+  key: text("key").notNull().unique(),
+  // Monotonically increasing counter used to mint the next issue key for
+  // this project. Always allocated via an atomic UPDATE … RETURNING so
+  // concurrent issue creation can't hand out the same number.
+  issueSequence: integer("issue_sequence").notNull().default(0),
+  repoPath: text("repo_path").notNull(),
+  previewScript: text("preview_script"),
+  vscodeSshHost: text("vscode_ssh_host"),
+  githubAccountLogin: text("github_account_login"),
+  githubAccountId: text("github_account_id"),
+  githubAccountType: text("github_account_type"),
+  githubAccessToken: text("github_access_token"),
+  githubRefreshToken: text("github_refresh_token"),
+  githubTokenExpiresAt: timestamp("github_token_expires_at"),
+  githubConnectedAt: timestamp("github_connected_at"),
+  githubInstallationId: text("github_installation_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type Project = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;
