@@ -1,6 +1,12 @@
 "use client";
 
-import { MessageSquarePlus, MoreHorizontal, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  MessageSquarePlus,
+  MoreHorizontal,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { CommentsSection } from "@/components/features/issues/comments/comments-section";
@@ -145,8 +151,10 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
     );
   }, []);
 
+  const showChatPanel = Boolean(activeId);
+
   return (
-    <div className="flex h-[calc(100vh-3rem)] min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
       {error ? (
         <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
           {error}
@@ -161,16 +169,28 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
           onNew={handleCreate}
           onDelete={handleDelete}
           creating={creating}
+          className={cn(showChatPanel ? "hidden md:flex" : "flex")}
         />
 
-        {active ? (
-          <ConversationView key={active.id} issue={active} />
-        ) : (
-          <EmptyState
-            onNew={handleCreate}
-            hasConversations={conversations.length > 0}
-          />
-        )}
+        <div
+          className={cn(
+            "min-w-0 flex-1 md:flex",
+            showChatPanel ? "flex" : "hidden md:flex",
+          )}
+        >
+          {active ? (
+            <ConversationView
+              key={active.id}
+              issue={active}
+              onBack={() => setActiveId(null)}
+            />
+          ) : (
+            <EmptyState
+              onNew={handleCreate}
+              hasConversations={conversations.length > 0}
+            />
+          )}
+        </div>
       </div>
 
       <IssueDrawer
@@ -195,6 +215,7 @@ function ConversationList({
   onNew,
   onDelete,
   creating,
+  className,
 }: {
   conversations: IssueDTO[];
   activeId: string | null;
@@ -202,9 +223,15 @@ function ConversationList({
   onNew: () => void;
   onDelete: (id: string) => void;
   creating: boolean;
+  className?: string;
 }) {
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-border/60 bg-muted/20">
+    <aside
+      className={cn(
+        "w-full min-w-0 flex-col border-r border-border/60 bg-muted/20 md:w-72 md:shrink-0",
+        className,
+      )}
+    >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5">
         <div>
           <h2 className="text-sm font-semibold tracking-tight">Conversations</h2>
@@ -298,10 +325,28 @@ function ConversationList({
   );
 }
 
-function ConversationView({ issue }: { issue: IssueDTO }) {
+function ConversationView({
+  issue,
+  onBack,
+}: {
+  issue: IssueDTO;
+  onBack?: () => void;
+}) {
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
-      <header className="flex items-center gap-3 border-b border-border/60 px-5 py-3">
+      <header className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
+        {onBack ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className="md:hidden"
+          >
+            <ArrowLeft />
+          </Button>
+        ) : null}
         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
           {issue.key}
         </span>
@@ -309,7 +354,7 @@ function ConversationView({ issue }: { issue: IssueDTO }) {
           {issue.title}
         </h2>
       </header>
-      <div className="flex-1 overflow-y-auto px-5 py-6">
+      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
         <div className="mx-auto max-w-3xl">
           <CommentsSection issueId={issue.id} />
         </div>
@@ -326,7 +371,7 @@ function EmptyState({
   hasConversations: boolean;
 }) {
   return (
-    <section className="flex min-w-0 flex-1 items-center justify-center bg-gradient-to-b from-background to-muted/30 px-6 py-12">
+    <section className="flex min-w-0 flex-1 items-center justify-center bg-gradient-to-b from-background to-muted/30 px-4 py-8 sm:px-6 sm:py-12">
       <div className="max-w-md text-center">
         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Sparkles className="size-6" />
