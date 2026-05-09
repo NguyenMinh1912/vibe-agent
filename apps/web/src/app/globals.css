@@ -654,16 +654,17 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
 
-  /* iOS Safari auto-zooms when an editable element's font-size is < 16px.
-   * Bump it to 16px on small screens so focusing a field doesn't zoom the page. */
-  @media (max-width: 767px) {
-    input,
-    textarea,
-    select,
-    [contenteditable="true"] {
-      font-size: 16px;
-    }
+/* iOS Safari auto-zooms when an editable element's font-size is < 16px.
+ * Unlayered so it beats Tailwind utilities like `text-sm` (14px) that
+ * shadcn `Input`, `Textarea`, and selects apply by default. */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px;
   }
 }
 
@@ -685,9 +686,9 @@
   word-break: break-word;
 }
 
-/* Match the @layer base rule above: .rte-content is unlayered so its
- * font-size beats [contenteditable="true"] in the cascade. Bump it to
- * 16px on mobile to prevent iOS Safari from auto-zooming on focus. */
+/* Bump .rte-content to 16px on mobile so iOS Safari doesn't auto-zoom when
+ * the inner [contenteditable] element gains focus. Both rules are unlayered
+ * so .rte-content wins over the contenteditable rule above by being later. */
 @media (max-width: 767px) {
   .rte-content {
     font-size: 16px;
