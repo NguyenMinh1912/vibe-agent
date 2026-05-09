@@ -1,0 +1,305 @@
+"use client";
+
+import { Plus, Trash2, FolderOpen } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ApiClientError, createProjectRequest } from "@/lib/api-client";
+import { CreateProjectSchema } from "@/lib/validations/project-schema";
+import {
+  DEFAULT_ISSUE_TYPES,
+} from "@/lib/validations/issue-type-schema";
+
+import { FolderPickerDialog } from "./folder-picker-dialog";
+
+type IssueTypeEntry = { name: string; color: string };
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function CreateProjectDialog({ open, onOpenChange }: Props) {
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [name, setName] = useState("");
+  const [key, setKey] = useState("");
+  const [repoPath, setRepoPath] = useState("");
+  const [issueTypes, setIssueTypes] = useState<IssueTypeEntry[]>(
+    DEFAULT_ISSUE_TYPES.map((t) => ({ ...t })),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  function reset() {
+    setStep(1);
+    setName("");
+    setKey("");
+    setRepoPath("");
+    setIssueTypes(DEFAULT_ISSUE_TYPES.map((t) => ({ ...t })));
+    setError(null);
+    setSubmitting(false);
+    setPickerOpen(false);
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (submitting) return;
+    if (!next) reset();
+    onOpenChange(next);
+  }
+
+  function handleNextStep(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const trimmedKey = key.trim();
+    const parsed = CreateProjectSchema.safeParse({
+      name,
+      repoPath,
+      ...(trimmedKey.length > 0 ? { key: trimmedKey } : {}),
+      issueTypes,
+    });
+    // Only validate step-1 fields here
+    const step1Fields = ["name", "repoPath", "key"];
+    const step1Error = parsed.error?.issues.find((i) =>
+      i.path.length > 0 && step1Fields.includes(String(i.path[0])),
+    );
+    if (step1Error) {
+      setError(step1Error.message);
+      return;
+    }
+    setStep(2);
+  }
+
+  function addIssueType() {
+    setIssueTypes((prev) => [...prev, { name: "", color: "#6B7280" }]);
+  }
+
+  function updateIssueType(index: number, field: keyof IssueTypeEntry, value: string) {
+    setIssueTypes((prev) =>
+      prev.map((t, i) => (i === index ? { ...t, [field]: value } : t)),
+    );
+  }
+
+  function removeIssueType(index: number) {
+    setIssueTypes((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const trimmedKey = key.trim();
+    const validTypes = issueTypes.filter((t) => t.name.trim().length > 0);
+    const parsed = CreateProjectSchema.safeParse({
+      name,
+      repoPath,
+      ...(trimmedKey.length > 0 ? { key: trimmedKey } : {}),
+      issueTypes: validTypes.length > 0 ? validTypes : undefined,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid input");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const project = await createProjectRequest(parsed.data);
+      onOpenChange(false);
+      reset();
+      router.push(`/projects/${project.id}`);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Something went wrong",
+      );
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>New project</DialogTitle>
+            <DialogDescription>
+              {step === 1
+                ? "Projects group related issues and Claude Code sessions."
+                : "Configure issue types for this project. You can add or remove them later."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {step === 1 ? (
+            <form className="space-y-4" onSubmit={handleNextStep} noValidate>
+              <div className="space-y-2">
+                <Label htmlFor="project-name">Name</Label>
+                <Input
+                  id="project-name"
+                  autoFocus
+                  placeholder="Mobile app rewrite"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  maxLength={100}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="project-key">
+                  Key{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </Label>
+                <Input
+                  id="project-key"
+                  placeholder="ABC"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value.toUpperCase())}
+                  maxLength={10}
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="font-mono uppercase"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Short identifier used to prefix issue keys (e.g. ABC-1).
+                  Leave blank to auto-generate from the project name.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="project-repo-path">Repository path</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="project-repo-path"
+                    placeholder="/Users/you/code/my-repo"
+                    value={repoPath}
+                    onChange={(e) => setRepoPath(e.target.value)}
+                    required
+                    maxLength={1024}
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="font-mono text-sm"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    <FolderOpen className="size-4" />
+                    Browse
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Absolute path to the git repo where session worktrees will be
+                  created.
+                </p>
+              </div>
+              {error ? (
+                <p className="text-sm text-destructive" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => handleOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Next</Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Issue types</Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={addIssueType}
+                    className="h-7 gap-1 text-xs"
+                  >
+                    <Plus className="size-3" />
+                    Add
+                  </Button>
+                </div>
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {issueTypes.map((t, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={t.color}
+                        onChange={(e) => updateIssueType(i, "color", e.target.value)}
+                        className="h-8 w-8 cursor-pointer rounded border border-input bg-transparent p-0.5"
+                        title="Pick color"
+                      />
+                      <Input
+                        placeholder="Type name"
+                        value={t.name}
+                        onChange={(e) => updateIssueType(i, "name", e.target.value)}
+                        maxLength={50}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={() => removeIssueType(i)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                  {issueTypes.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No issue types — you can add them later in project settings.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {error ? (
+                <p className="text-sm text-destructive" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => { setStep(1); setError(null); }}
+                  disabled={submitting}
+                >
+                  Back
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Creating…" : "Create project"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+      <FolderPickerDialog
+        open={pickerOpen}
+        initialPath={repoPath.trim() || undefined}
+        onOpenChange={setPickerOpen}
+        onSelect={(path) => setRepoPath(path)}
+      />
+    </>
+  );
+}

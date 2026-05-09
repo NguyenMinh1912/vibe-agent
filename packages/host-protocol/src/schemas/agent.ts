@@ -1,0 +1,59 @@
+import { z } from "zod";
+
+// Mirrors `AgentMode` from the web side. Kept inline here so the
+// protocol doesn't need to import web validation schemas.
+export const AgentModeSchema = z.enum(["plan", "auto-edit", "ask"]);
+export type AgentMode = z.infer<typeof AgentModeSchema>;
+
+// Claude model identifier — opaque to the host. Pinned but not
+// exhaustive; the host just forwards it as `--model <value>`.
+export const AgentModelSchema = z.string().min(1).max(128);
+export type AgentModel = z.infer<typeof AgentModelSchema>;
+
+export const AgentLaunchRequestSchema = z.object({
+  /** Used in tmux session naming + temp-file paths. Must be uniquely-shaped. */
+  sessionId: z.string().min(1).max(128),
+  /** Used in the tmux session name for at-a-glance identification in `tmux ls`. */
+  issueKey: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Z][A-Z0-9]+-\d+$/),
+  /** Absolute path to the worktree the claude CLI runs in. */
+  cwd: z.string().min(1),
+  /** User prompt — written to a tmp file and read back via `$(cat …)`. */
+  prompt: z.string(),
+  model: AgentModelSchema,
+  mode: AgentModeSchema,
+  /**
+   * If set, passed as `--resume <id>` so the spawned `claude` resumes an
+   * existing claude session.
+   */
+  resumeClaudeSessionId: z.string().nullish(),
+  /**
+   * Per-provider claude config dir. Set on the spawned process via
+   * `CLAUDE_CONFIG_DIR=…`. Lets a custom-provider agent keep its auth
+   * isolated from the default config.
+   */
+  claudeConfigDir: z.string().nullish(),
+  /**
+   * Rendered MCP config to write to the tmp dir as `.mcp.json`. When
+   * present the launcher passes
+   * `--mcp-config <path> --strict-mcp-config` so only this config loads
+   * (any `.mcp.json` checked into the worktree is ignored).
+   */
+  mcpConfig: z.unknown().nullish(),
+});
+export type AgentLaunchRequest = z.infer<typeof AgentLaunchRequestSchema>;
+
+export const AgentLaunchResponseSchema = z.object({
+  tmuxName: z.string(),
+  /** Absolute paths the runner needs to tail/poll/cleanup later. */
+  ndjsonPath: z.string(),
+  errPath: z.string(),
+  exitPath: z.string(),
+  scriptPath: z.string(),
+  promptPath: z.string(),
+  mcpConfigPath: z.string(),
+});
+export type AgentLaunchResponse = z.infer<typeof AgentLaunchResponseSchema>;

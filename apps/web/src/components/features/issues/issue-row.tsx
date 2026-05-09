@@ -1,0 +1,147 @@
+"use client";
+
+import { CircleMinus, MoreHorizontal, Trash2 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { KeyboardEvent, MouseEvent } from "react";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PriorityIcon,
+  StatusIcon,
+} from "@/components/ui";
+import { formatDateShort } from "@/lib/date-format";
+import type { IssueDTO } from "@/lib/validations/issue-schema";
+import { cn } from "@/lib/utils";
+
+import { AgentStatusIndicator } from "./agent-status-indicator";
+import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
+
+type Props = {
+  issue: IssueDTO;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
+  onRequestDelete: (issue: IssueDTO) => void;
+  // Optional secondary action — surfaced via the dropdown above "Delete".
+  // Used by circle pages so the user can detach an issue from a circle
+  // without deleting it outright.
+  secondaryAction?: {
+    label: string;
+    onSelect: (issue: IssueDTO) => void;
+  };
+};
+
+export function IssueRow({
+  issue,
+  selected,
+  onToggleSelect,
+  onRequestDelete,
+  secondaryAction,
+}: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const active = searchParams.get("issue") === issue.id;
+
+  function open() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("issue", issue.id);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open();
+    }
+  }
+
+  function stop(e: MouseEvent) {
+    e.stopPropagation();
+  }
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={onKeyDown}
+      className={cn(
+        "group flex w-full items-center gap-3 border-b border-border/40 px-3 py-2 text-left text-sm transition-colors",
+        "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "last:border-b-0 cursor-pointer",
+        (active || selected) && "bg-muted/60",
+      )}
+    >
+      <label
+        onClick={stop}
+        className={cn(
+          "flex shrink-0 items-center justify-center",
+          // Hide until row hover, focus-within, or selected — keeps row clean.
+          selected
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+        )}
+      >
+        <input
+          type="checkbox"
+          aria-label={`Select issue ${issue.title}`}
+          checked={selected}
+          onChange={() => onToggleSelect(issue.id)}
+          className="size-4 cursor-pointer rounded border-border accent-primary"
+        />
+      </label>
+      <StatusIcon status={dbStatusToIcon(issue.status)} />
+      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+        {issue.key}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+      <AgentStatusIndicator
+        agent={issue.agent}
+        className="hidden max-w-[16rem] sm:flex"
+      />
+      <PriorityIcon
+        priority={dbPriorityToIcon(issue.priority)}
+        className="text-muted-foreground"
+      />
+      <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">
+        {formatDateShort(issue.updatedAt)}
+      </span>
+      <div onClick={stop} className="shrink-0">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Issue actions"
+            className={cn(
+              "flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors",
+              "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+            )}
+            onClick={stop}
+          >
+            <MoreHorizontal className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {secondaryAction ? (
+              <DropdownMenuItem
+                onSelect={() => secondaryAction.onSelect(issue)}
+              >
+                <CircleMinus className="size-3.5" />
+                <span>{secondaryAction.label}</span>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem
+              onSelect={() => onRequestDelete(issue)}
+              className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              <span>Delete</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}

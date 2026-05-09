@@ -1,0 +1,114 @@
+import "server-only";
+
+import { ApiError } from "@/lib/api";
+import type { Project } from "@/lib/db/schema/projects";
+import type {
+  CreateProjectInput,
+  ListProjectsQuery,
+  ProjectDTO,
+  UpdateProjectInput,
+} from "@/lib/validations/project-schema";
+import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
+
+import { toGithubConnectionDTO } from "./github/github.service";
+import { generateUniqueProjectKey } from "./key";
+import {
+  deleteProject as deleteProjectRow,
+  findProjectById,
+  findProjectByKey,
+  insertProject,
+  listProjectsPage,
+  updateProject as updateProjectRow,
+} from "./project.repository";
+
+function toProjectDTO(row: Project): ProjectDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    key: row.key,
+    repoPath: row.repoPath,
+    previewScript: row.previewScript ?? null,
+    vscodeSshHost: row.vscodeSshHost ?? null,
+    github: toGithubConnectionDTO(row),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listProjects(q: ListProjectsQuery): Promise<{
+  items: ProjectDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const { items, total } = await listProjectsPage(q);
+  return {
+    items: items.map(toProjectDTO),
+    total,
+    page: q.page,
+    pageSize: q.pageSize,
+  };
+}
+
+export async function createProject(
+  input: CreateProjectInput,
+): Promise<ProjectDTO> {
+  let key: string;
+  if (input.key) {
+    // Caller supplied a key — must be free.
+    const existing = await findProjectByKey(input.key);
+    if (existing) {
+      throw ApiError.conflict(`Project key "${input.key}" is already in use`);
+    }
+    key = input.key;
+  } else {
+    key = await generateUniqueProjectKey(input.name);
+  }
+
+  const row = await insertProject({
+    name: input.name,
+    key,
+    repoPath: input.repoPath,
+    previewScript: input.previewScript ?? null,
+    vscodeSshHost: input.vscodeSshHost ?? null,
+  });
+
+  const issueTypesSeed = input.issueTypes ?? [];
+  if (issueTypesSeed.length > 0) {
+    await insertIssueTypes(
+      issueTypesSeed.map((t) => ({
+        projectId: row.id,
+        name: t.name,
+        color: t.color ?? "#6B7280",
+      })),
+    );
+  }
+
+  return toProjectDTO(row);
+}
+
+export async function getProjectById(id: string): Promise<ProjectDTO> {
+  const row = await findProjectById(id);
+  if (!row) throw ApiError.notFound("Project not found");
+  return toProjectDTO(row);
+}
+
+export async function getProjectByKey(key: string): Promise<ProjectDTO> {
+  const row = await findProjectByKey(key);
+  if (!row) throw ApiError.notFound("Project not found");
+  return toProjectDTO(row);
+}
+
+export async function updateProject(
+  id: string,
+  patch: UpdateProjectInput,
+): Promise<ProjectDTO> {
+  const row = await updateProjectRow(id, patch);
+  if (!row) throw ApiError.notFound("Project not found");
+  return toProjectDTO(row);
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  const deleted = await deleteProjectRow(id);
+  if (!deleted) throw ApiError.notFound("Project not found");
+}

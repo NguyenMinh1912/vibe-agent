@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+import type { AgentRunStatus } from "./session-schema";
+
+export const CreateCommentSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, { message: "Comment cannot be empty" })
+    .max(5000),
+  parentId: z.string().uuid().optional(),
+});
+export type CreateCommentInput = z.infer<typeof CreateCommentSchema>;
+
+export const UpdateCommentSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, { message: "Comment cannot be empty" })
+    .max(5000),
+});
+export type UpdateCommentInput = z.infer<typeof UpdateCommentSchema>;
+
+export type CommentActorType = "user" | "agent";
+
+export type CommentAuthorDTO = {
+  type: CommentActorType;
+  id: string;
+  name: string;
+  email: string | null;
+  icon: string | null;
+};
+
+export type CommentDTO = {
+  id: string;
+  issueId: string;
+  parentId: string | null;
+  // For agent comments: the session that produced them. For user replies
+  // to an agent comment: the session the reply was forwarded to. Null
+  // otherwise.
+  sessionId: string | null;
+  // Live agent run status of the linked session, snapshotted at fetch
+  // time. Null when there is no session or its row was deleted.
+  sessionStatus: AgentRunStatus | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  actorType: CommentActorType;
+  author: CommentAuthorDTO;
+};

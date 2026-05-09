@@ -1,0 +1,24 @@
+# Local blue/green CI deploy stack.
+#
+# The web app runs on the HOST (via `pnpm start`) on two ports — one per
+# color — supervised by local-ci/deploy.sh with PID files in state/.
+# Postgres also runs on the host. Only nginx is in Docker:
+#   - nginx reverse-proxies the active color via host.docker.internal:<port>
+#     (rewritten by deploy.sh in nginx/conf.d/upstream.conf)
+#
+# Entry point is local-ci/deploy.sh, NOT `docker compose up` directly:
+# the deploy script writes upstream.conf before nginx starts.
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    extra_hosts:
+      # Lets `server host.docker.internal:<port>` in upstream.conf reach the
+      # host-side `pnpm start` process. host-gateway is required on Linux/WSL2.
+      - "host.docker.internal:host-gateway"
