@@ -5,35 +5,40 @@ import type {
   AgentRunResponse,
 } from "@vibe/host-protocol";
 
-import { tmuxKillSession } from "../tmux";
+import { upsertRunningRun } from "../db";
 
 import { launchAgent } from "./launcher";
-import { RunRegistry, type RunEntry } from "./registry";
+import { RunController } from "./run-controller";
 
 /**
- * Composition root for the host's agent runtime. Owns the singleton
- * RunRegistry and exposes the lifecycle operations that the HTTP routes
- * and agent-events stream handler delegate to.
+ * Composition root for the host's agent runtime. Keeps a Map of active
+ * RunControllers keyed by sessionId. Each controller owns the per-run
+ * tail loop, exit-poll, SQLite writes, and subscriber bus.
  *
- * The runtime is intentionally narrow: it does not own a persistent tail
- * loop in Phase B — each agent-events subscription tails the NDJSON file
- * for itself (see streaming/agent-events.ts). The runtime is here to
- * make "is there a run for this session?" and "cancel that run" routes
- * O(1) without scraping tmux ls, and to expose a uniform shape for
- * Phase C when run_state moves into SQLite.
+ * Phase C: every controller writes events to host SQLite as the source
+ * of truth. Phase D will add the outbox relay that drains those events
+ * to web's Postgres.
  */
-const registry = new RunRegistry();
+
+const controllers = new Map<string, RunController>();
+
+function deregister(sessionId: string): void {
+  controllers.delete(sessionId);
+}
 
 export async function startAgentRun(
   spec: AgentRunRequest,
 ): Promise<AgentRunResponse> {
-  if (registry.has(spec.sessionId)) {
-    // Caller is responsible for not double-launching, but defend in
-    // depth — leaking a tmux session here is hard to clean up.
+  if (controllers.has(spec.sessionId)) {
     throw new Error(`agent run already active for session ${spec.sessionId}`);
   }
   const result = await launchAgent(spec);
-  registry.register({
+  upsertRunningRun({
+    sessionId: spec.sessionId,
+    tmuxName: result.tmuxName,
+    ndjsonOffset: 0,
+  });
+  const controller = new RunController({
     sessionId: spec.sessionId,
     tmuxName: result.tmuxName,
     ndjsonPath: result.ndjsonPath,
@@ -42,21 +47,28 @@ export async function startAgentRun(
     scriptPath: result.scriptPath,
     promptPath: result.promptPath,
     mcpConfigPath: result.mcpConfigPath,
-    startedAt: Date.now(),
-    cancelled: false,
+    fromOffset: 0,
+    onFinished: deregister,
   });
+  controllers.set(spec.sessionId, controller);
+  controller.start();
   return result;
 }
 
 /**
- * Idempotently register an already-launched run. Used by the web's
- * reconciler post-restart: if web boots and finds a session row with
- * agentRunStatus='running', it tells the host "this tmux is still alive,
- * track it" so cancel + active-list keep working.
+ * Idempotently register an already-launched run with the host runtime
+ * and start the tail/poll loop. Used by the web reconciler post-restart
+ * so cancel + the agent-events stream keep working on sessions started
+ * by a prior host (or a prior web) process.
  */
 export function reattachAgentRun(req: AgentReattachRequest): void {
-  if (registry.has(req.sessionId)) return;
-  registry.register({
+  if (controllers.has(req.sessionId)) return;
+  upsertRunningRun({
+    sessionId: req.sessionId,
+    tmuxName: req.tmuxName,
+    ndjsonOffset: req.fromOffset,
+  });
+  const controller = new RunController({
     sessionId: req.sessionId,
     tmuxName: req.tmuxName,
     ndjsonPath: req.ndjsonPath,
@@ -65,44 +77,40 @@ export function reattachAgentRun(req: AgentReattachRequest): void {
     scriptPath: req.scriptPath,
     promptPath: req.promptPath,
     mcpConfigPath: req.mcpConfigPath,
-    startedAt: Date.now(),
-    cancelled: false,
+    fromOffset: req.fromOffset,
+    onFinished: deregister,
   });
+  controllers.set(req.sessionId, controller);
+  controller.start();
 }
 
 /**
- * Mark the session as cancelled and SIGKILL the tmux pane (which kills
- * claude + any tool subprocesses). The agent-events stream's exit-poll
- * notices tmux is gone and emits a run_status chunk with status:
- * "cancelled" because the registry entry's cancelled flag is set.
+ * Mark the controller as cancelled and SIGKILL its tmux pane. The
+ * controller's exit-poll picks up the missing session within 500ms and
+ * emits a run_status chunk with status="cancelled" because the
+ * cancelled flag is set.
  *
- * No-op when no run is registered for the session — the route handler
- * still returns 200 so the UI's cancel button doesn't break on stale
- * state.
+ * No-op when no controller exists for the session — keeps the cancel
+ * button no-throw on stale state.
  */
-export async function cancelAgentRun(sessionId: string): Promise<void> {
-  const entry = registry.get(sessionId);
-  if (!entry) return;
-  registry.markCancelled(sessionId);
-  await tmuxKillSession(entry.tmuxName);
+export function cancelAgentRun(sessionId: string): void {
+  const controller = controllers.get(sessionId);
+  if (!controller) return;
+  controller.cancel();
 }
 
 export function isAgentRunActive(sessionId: string): boolean {
-  return registry.has(sessionId);
+  return controllers.has(sessionId);
 }
 
-export function getRunEntry(sessionId: string): RunEntry | undefined {
-  return registry.get(sessionId);
-}
-
-export function deregisterRun(sessionId: string): void {
-  registry.remove(sessionId);
+export function getController(sessionId: string): RunController | undefined {
+  return controllers.get(sessionId);
 }
 
 export function listActiveAgentRuns(): ActiveAgentRun[] {
-  return registry.list().map((entry) => ({
-    sessionId: entry.sessionId,
-    tmuxName: entry.tmuxName,
-    startedAt: new Date(entry.startedAt).toISOString(),
+  return Array.from(controllers.values()).map((c) => ({
+    sessionId: c.sessionId,
+    tmuxName: c.tmuxName,
+    startedAt: new Date(c.startedAt).toISOString(),
   }));
 }
