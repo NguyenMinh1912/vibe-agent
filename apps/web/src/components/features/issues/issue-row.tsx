@@ -70,7 +70,7 @@ export function IssueRow({
       onClick={open}
       onKeyDown={onKeyDown}
       className={cn(
-        "group flex w-full items-center gap-3 border-b border-border/40 px-3 py-2 text-left text-sm transition-colors",
+        "group flex w-full items-center gap-2 border-b border-border/40 px-2 py-2 text-left text-sm transition-colors sm:gap-3 sm:px-3",
         "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         "last:border-b-0 cursor-pointer",
         (active || selected) && "bg-muted/60",
@@ -80,10 +80,12 @@ export function IssueRow({
         onClick={stop}
         className={cn(
           "flex shrink-0 items-center justify-center",
-          // Hide until row hover, focus-within, or selected — keeps row clean.
+          // On touch devices we can't rely on hover so keep the checkbox
+          // visible. On larger screens hide until row hover, focus-within,
+          // or selected — keeps the row clean.
           selected
             ? "opacity-100"
-            : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+            : "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100",
         )}
       >
         <input
@@ -95,7 +97,7 @@ export function IssueRow({
         />
       </label>
       <StatusIcon status={dbStatusToIcon(issue.status)} />
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+      <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
         {issue.key}
       </span>
       <span className="min-w-0 flex-1 truncate">{issue.title}</span>
@@ -105,9 +107,9 @@ export function IssueRow({
       />
       <PriorityIcon
         priority={dbPriorityToIcon(issue.priority)}
-        className="text-muted-foreground"
+        className="shrink-0 text-muted-foreground"
       />
-      <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted-foreground sm:inline">
         {formatDateShort(issue.updatedAt)}
       </span>
       <div onClick={stop} className="shrink-0">
@@ -117,7 +119,8 @@ export function IssueRow({
             className={cn(
               "flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors",
               "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+              // Always visible on touch screens; reveal on hover/focus on larger screens.
+              "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 sm:data-[state=open]:opacity-100",
             )}
             onClick={stop}
           >

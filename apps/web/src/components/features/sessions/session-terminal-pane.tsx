@@ -73,12 +73,14 @@ export function SessionTerminalPane({
         onValueChange={(v) => setTab(v as "agent" | "terminal")}
         className="flex h-full min-h-0 flex-col"
       >
-        <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-3 py-2">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background px-2 py-2 sm:gap-3 sm:px-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <TabsList>
               {isPreview ? null : (
                 <TabsTrigger value="agent">
-                  <Bot className="size-3.5" /> Headless agent
+                  <Bot className="size-3.5" />{" "}
+                  <span className="hidden sm:inline">Headless agent</span>
+                  <span className="sm:hidden">Agent</span>
                 </TabsTrigger>
               )}
               <TabsTrigger value="terminal">
@@ -88,8 +90,8 @@ export function SessionTerminalPane({
             <span
               className={
                 isPreview
-                  ? "truncate text-xs font-medium text-muted-foreground"
-                  : "truncate font-mono text-xs text-muted-foreground"
+                  ? "hidden truncate text-xs font-medium text-muted-foreground sm:inline"
+                  : "hidden truncate font-mono text-xs text-muted-foreground sm:inline"
               }
             >
               {isPreview
@@ -100,7 +102,9 @@ export function SessionTerminalPane({
               {session.status}
             </Badge>
             {session.worktreePath ? (
-              <WorktreePath path={session.worktreePath} />
+              <span className="hidden min-w-0 sm:inline-flex">
+                <WorktreePath path={session.worktreePath} />
+              </span>
             ) : null}
           </div>
           <div className="flex items-center gap-1">
@@ -110,8 +114,11 @@ export function SessionTerminalPane({
               size="sm"
               disabled={busy || session.status !== "running"}
               onClick={() => void onStop(session.id)}
+              aria-label="Stop session"
+              className="px-2 sm:px-3"
             >
-              <Square className="size-3.5" /> Stop
+              <Square className="size-3.5" />
+              <span className="hidden sm:inline">Stop</span>
             </Button>
             <Button
               type="button"
@@ -119,8 +126,11 @@ export function SessionTerminalPane({
               size="sm"
               disabled={busy}
               onClick={() => void onDelete(session.id)}
+              aria-label="Delete session"
+              className="px-2 sm:px-3"
             >
-              <Trash2 className="size-3.5" /> Delete
+              <Trash2 className="size-3.5" />
+              <span className="hidden sm:inline">Delete</span>
             </Button>
             {onClose ? (
               <Button

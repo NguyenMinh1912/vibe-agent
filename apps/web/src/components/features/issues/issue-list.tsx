@@ -83,7 +83,7 @@ export function IssueList({
     <div className="space-y-2">
       <div
         className={cn(
-          "flex items-center gap-3 px-3",
+          "flex items-center gap-2 px-2 sm:gap-3 sm:px-3",
           selected.size > 0 ? "h-8" : "h-7",
         )}
       >

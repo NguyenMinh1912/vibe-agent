@@ -34,7 +34,7 @@ export default async function ProjectDetailPage({
   });
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-5 p-4 sm:space-y-6 sm:p-6">
       <Link
         href="/projects"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -48,14 +48,14 @@ export default async function ProjectDetailPage({
           <span className="rounded bg-muted px-2 py-0.5 font-mono text-sm text-muted-foreground">
             {project.key}
           </span>
-          <h1 className="truncate text-2xl font-semibold tracking-tight">
+          <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl">
             {project.name}
           </h1>
           <div className="ml-auto flex items-center gap-1">
             <ProjectPreviewButton project={project} />
           </div>
         </div>
-        <p className="font-mono text-sm text-muted-foreground">
+        <p className="break-all font-mono text-xs text-muted-foreground sm:text-sm">
           {project.repoPath}
         </p>
         <p className="text-xs text-muted-foreground">
