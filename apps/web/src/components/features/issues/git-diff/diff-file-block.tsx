@@ -83,10 +83,10 @@ function DiffLineRow({ line }: { line: DiffLine }) {
         line.kind === "removed" && "bg-destructive/10",
       )}
     >
-      <span className="w-10 shrink-0 select-none px-1 text-right text-muted-foreground/60">
+      <span className="w-7 shrink-0 select-none px-1 text-right text-muted-foreground/60 sm:w-10">
         {line.oldNumber ?? ""}
       </span>
-      <span className="w-10 shrink-0 select-none px-1 text-right text-muted-foreground/60">
+      <span className="w-7 shrink-0 select-none px-1 text-right text-muted-foreground/60 sm:w-10">
         {line.newNumber ?? ""}
       </span>
       <span
