@@ -27,6 +27,7 @@ import {
   type GlobalTerminalPosition,
   useGlobalTerminal,
 } from "./global-terminal-provider";
+import { TerminalMobileShortcuts } from "./terminal-mobile-shortcuts";
 
 const POSITION_OPTIONS: ReadonlyArray<{
   value: GlobalTerminalPosition;
@@ -236,6 +237,10 @@ export function GlobalTerminalPanel() {
           <X className="size-4" />
         </button>
       </div>
+
+      {/* Mobile-only shortcut keys (Esc/Tab/arrows/Ctrl-combos) — soft
+          keyboards don't expose these. */}
+      <TerminalMobileShortcuts terminalId={activeTab?.terminalId ?? null} />
 
       {/* Terminal area — render every active terminal mounted but only show
           the active one. Mounting/unmounting on tab switch would tear down
