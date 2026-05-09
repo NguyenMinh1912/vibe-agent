@@ -23,6 +23,7 @@ import { Hono } from "hono";
 import { cleanupAgentRun } from "./agent/cleanup";
 import { launchAgent } from "./agent/launcher";
 import { bearerAuth } from "./auth";
+import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
@@ -57,6 +58,13 @@ if (!token) {
   );
   process.exit(1);
 }
+
+// Open the host-local SQLite store before any HTTP routes are registered.
+// Crashes the process if the DB can't be opened or migrations fail —
+// callers MUST be able to assume getHostDb() works for the lifetime of
+// the service.
+openHostDb();
+console.log(`[host] sqlite store ready at ${resolveDbPath()}`);
 
 const app = new Hono();
 
@@ -212,3 +220,18 @@ const server = serve({ fetch: app.fetch, port }, (info) => {
 // is always a node:http Server. Narrow it for the WS upgrade handler,
 // which is HTTP/1.1-only.
 attachStreamingServer({ server: server as Server, token });
+
+// Flush WAL + close the SQLite handle on graceful shutdown so the
+// database is in a clean state for the next boot. SIGINT covers Ctrl-C
+// in dev; SIGTERM covers `systemctl stop` / Docker stop in prod.
+const shutdown = (signal: NodeJS.Signals) => {
+  console.log(`[host] received ${signal}, shutting down`);
+  try {
+    closeHostDb();
+  } catch (err) {
+    console.error("[host] error closing sqlite:", err);
+  }
+  server.close(() => process.exit(0));
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
