@@ -1,0 +1,953 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *, .claude-dark *, .nord *, .catppuccin *, .rose-pine *, .forest *, .ocean *));
+
+/*
+ * Design tokens — inspired by Linear.
+ * Neutral base (zinc-tinted), indigo accent, tight radii, subtle borders.
+ * Tokens are OKLCH to give clean perceptual gradients between light/dark.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.18 0.01 270);
+
+  --surface: oklch(0.985 0.003 270);
+  --surface-foreground: oklch(0.18 0.01 270);
+
+  --muted: oklch(0.96 0.004 270);
+  --muted-foreground: oklch(0.52 0.015 270);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.01 270);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.01 270);
+
+  --primary: oklch(0.55 0.18 275);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.96 0.004 270);
+  --secondary-foreground: oklch(0.22 0.01 270);
+
+  --accent: oklch(0.95 0.02 275);
+  --accent-foreground: oklch(0.32 0.1 275);
+
+  --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.62 0.17 152);
+  --warning: oklch(0.75 0.16 85);
+  --info: oklch(0.65 0.15 235);
+
+  --border: oklch(0.92 0.004 270);
+  --input: oklch(0.92 0.004 270);
+  --ring: oklch(0.55 0.18 275);
+
+  /* Linear-specific status colors (for issue/session states) */
+  --status-backlog: oklch(0.7 0.01 270);
+  --status-todo: oklch(0.55 0.02 270);
+  --status-in-progress: oklch(0.75 0.16 85);
+  --status-in-review: oklch(0.65 0.15 235);
+  --status-done: oklch(0.55 0.18 275);
+  --status-canceled: oklch(0.55 0.01 270);
+
+  /* Priority palette */
+  --priority-urgent: oklch(0.58 0.22 27);
+  --priority-high: oklch(0.7 0.18 55);
+  --priority-medium: oklch(0.75 0.16 85);
+  --priority-low: oklch(0.62 0.05 250);
+  --priority-none: oklch(0.7 0.01 270);
+
+  /*
+   * Editor (VSCode-style workbench) palette. The structural surfaces reuse
+   * --background/--surface/--muted so the editor follows the active app
+   * theme. The dedicated tokens below cover spots where VSCode uses very
+   * specific hues that don't map onto generic UI tokens.
+   */
+  --editor-statusbar: var(--primary);
+  --editor-statusbar-foreground: var(--primary-foreground);
+  --editor-diff-added: oklch(0.94 0.06 145);
+  --editor-diff-removed: oklch(0.93 0.06 25);
+  --editor-terminal-background: oklch(0.985 0.003 270);
+  --editor-terminal-foreground: var(--foreground);
+  --editor-folder-icon: oklch(0.7 0.13 75);
+}
+
+.dark {
+  --background: oklch(0.15 0.005 270);
+  --foreground: oklch(0.96 0.004 270);
+
+  --surface: oklch(0.17 0.005 270);
+  --surface-foreground: oklch(0.96 0.004 270);
+
+  --muted: oklch(0.22 0.008 270);
+  --muted-foreground: oklch(0.65 0.015 270);
+
+  --card: oklch(0.17 0.005 270);
+  --card-foreground: oklch(0.96 0.004 270);
+
+  --popover: oklch(0.2 0.006 270);
+  --popover-foreground: oklch(0.96 0.004 270);
+
+  --primary: oklch(0.72 0.15 275);
+  --primary-foreground: oklch(0.15 0.005 270);
+
+  --secondary: oklch(0.24 0.008 270);
+  --secondary-foreground: oklch(0.96 0.004 270);
+
+  --accent: oklch(0.28 0.04 275);
+  --accent-foreground: oklch(0.85 0.08 275);
+
+  --destructive: oklch(0.65 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.7 0.17 152);
+  --warning: oklch(0.8 0.16 85);
+  --info: oklch(0.72 0.15 235);
+
+  --border: oklch(1 0 0 / 0.08);
+  --input: oklch(1 0 0 / 0.1);
+  --ring: oklch(0.72 0.15 275);
+
+  --status-backlog: oklch(0.55 0.01 270);
+  --status-todo: oklch(0.7 0.01 270);
+  --status-in-progress: oklch(0.8 0.16 85);
+  --status-in-review: oklch(0.72 0.15 235);
+  --status-done: oklch(0.72 0.15 275);
+  --status-canceled: oklch(0.5 0.01 270);
+
+  --priority-urgent: oklch(0.65 0.22 27);
+  --priority-high: oklch(0.75 0.18 55);
+  --priority-medium: oklch(0.8 0.16 85);
+  --priority-low: oklch(0.7 0.05 250);
+  --priority-none: oklch(0.6 0.01 270);
+
+  --editor-diff-added: oklch(0.32 0.05 145);
+  --editor-diff-removed: oklch(0.32 0.07 25);
+  --editor-terminal-background: oklch(0.13 0.005 270);
+  --editor-folder-icon: oklch(0.78 0.12 75);
+}
+
+/*
+ * Custom themes.
+ * Each theme is applied as a single class on <html> by ThemeProvider.
+ * The `dark` Tailwind variant (defined at the top of this file) matches
+ * every dark theme class, and these blocks come after `.dark` so they
+ * win the cascade.
+ */
+
+/* Claude — warm cream paper with Anthropic-style coral accent */
+.claude {
+  --background: oklch(0.985 0.012 75);
+  --foreground: oklch(0.22 0.02 50);
+
+  --surface: oklch(0.97 0.014 75);
+  --surface-foreground: oklch(0.22 0.02 50);
+
+  --muted: oklch(0.945 0.018 75);
+  --muted-foreground: oklch(0.5 0.025 55);
+
+  --card: oklch(1 0.006 75);
+  --card-foreground: oklch(0.22 0.02 50);
+
+  --popover: oklch(1 0.006 75);
+  --popover-foreground: oklch(0.22 0.02 50);
+
+  --primary: oklch(0.66 0.16 38);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.95 0.018 75);
+  --secondary-foreground: oklch(0.28 0.025 50);
+
+  --accent: oklch(0.93 0.04 45);
+  --accent-foreground: oklch(0.4 0.12 38);
+
+  --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.62 0.15 152);
+  --warning: oklch(0.74 0.16 75);
+  --info: oklch(0.62 0.13 230);
+
+  --border: oklch(0.9 0.018 70);
+  --input: oklch(0.9 0.018 70);
+  --ring: oklch(0.66 0.16 38);
+
+  --status-backlog: oklch(0.7 0.015 60);
+  --status-todo: oklch(0.55 0.02 60);
+  --status-in-progress: oklch(0.74 0.16 75);
+  --status-in-review: oklch(0.62 0.13 230);
+  --status-done: oklch(0.66 0.16 38);
+  --status-canceled: oklch(0.55 0.015 60);
+
+  --priority-urgent: oklch(0.58 0.22 27);
+  --priority-high: oklch(0.7 0.18 55);
+  --priority-medium: oklch(0.74 0.16 75);
+  --priority-low: oklch(0.6 0.05 250);
+  --priority-none: oklch(0.7 0.015 60);
+}
+
+/* Claude Dark — warm dark with the same coral accent */
+.claude-dark {
+  --background: oklch(0.18 0.012 50);
+  --foreground: oklch(0.93 0.012 70);
+
+  --surface: oklch(0.21 0.014 50);
+  --surface-foreground: oklch(0.93 0.012 70);
+
+  --muted: oklch(0.27 0.018 50);
+  --muted-foreground: oklch(0.7 0.018 60);
+
+  --card: oklch(0.22 0.015 50);
+  --card-foreground: oklch(0.93 0.012 70);
+
+  --popover: oklch(0.24 0.018 50);
+  --popover-foreground: oklch(0.93 0.012 70);
+
+  --primary: oklch(0.72 0.15 40);
+  --primary-foreground: oklch(0.18 0.012 50);
+
+  --secondary: oklch(0.28 0.02 50);
+  --secondary-foreground: oklch(0.93 0.012 70);
+
+  --accent: oklch(0.34 0.06 40);
+  --accent-foreground: oklch(0.88 0.08 45);
+
+  --destructive: oklch(0.65 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.7 0.15 152);
+  --warning: oklch(0.78 0.16 75);
+  --info: oklch(0.7 0.13 230);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.15 40);
+
+  --status-backlog: oklch(0.55 0.015 60);
+  --status-todo: oklch(0.7 0.015 60);
+  --status-in-progress: oklch(0.78 0.16 75);
+  --status-in-review: oklch(0.7 0.13 230);
+  --status-done: oklch(0.72 0.15 40);
+  --status-canceled: oklch(0.5 0.015 60);
+
+  --priority-urgent: oklch(0.65 0.22 27);
+  --priority-high: oklch(0.75 0.18 55);
+  --priority-medium: oklch(0.78 0.16 75);
+  --priority-low: oklch(0.7 0.05 250);
+  --priority-none: oklch(0.6 0.015 60);
+}
+
+/* Nord — arctic blue dark theme */
+.nord {
+  --background: oklch(0.31 0.02 250);
+  --foreground: oklch(0.93 0.012 235);
+
+  --surface: oklch(0.36 0.022 250);
+  --surface-foreground: oklch(0.93 0.012 235);
+
+  --muted: oklch(0.4 0.025 250);
+  --muted-foreground: oklch(0.78 0.02 235);
+
+  --card: oklch(0.36 0.022 250);
+  --card-foreground: oklch(0.93 0.012 235);
+
+  --popover: oklch(0.39 0.025 250);
+  --popover-foreground: oklch(0.93 0.012 235);
+
+  --primary: oklch(0.74 0.09 220);
+  --primary-foreground: oklch(0.22 0.02 250);
+
+  --secondary: oklch(0.42 0.025 250);
+  --secondary-foreground: oklch(0.93 0.012 235);
+
+  --accent: oklch(0.66 0.1 195);
+  --accent-foreground: oklch(0.18 0.02 250);
+
+  --destructive: oklch(0.65 0.16 22);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.72 0.13 145);
+  --warning: oklch(0.82 0.13 85);
+  --info: oklch(0.74 0.09 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.74 0.09 220);
+
+  --status-backlog: oklch(0.6 0.02 235);
+  --status-todo: oklch(0.74 0.025 235);
+  --status-in-progress: oklch(0.82 0.13 85);
+  --status-in-review: oklch(0.74 0.09 220);
+  --status-done: oklch(0.72 0.13 145);
+  --status-canceled: oklch(0.55 0.02 250);
+
+  --priority-urgent: oklch(0.65 0.16 22);
+  --priority-high: oklch(0.78 0.14 50);
+  --priority-medium: oklch(0.82 0.13 85);
+  --priority-low: oklch(0.74 0.09 220);
+  --priority-none: oklch(0.6 0.02 235);
+}
+
+/* Solarized — light cream with cyan/teal accents */
+.solarized {
+  --background: oklch(0.97 0.022 95);
+  --foreground: oklch(0.45 0.025 220);
+
+  --surface: oklch(0.94 0.025 95);
+  --surface-foreground: oklch(0.45 0.025 220);
+
+  --muted: oklch(0.92 0.028 95);
+  --muted-foreground: oklch(0.6 0.02 220);
+
+  --card: oklch(0.99 0.018 95);
+  --card-foreground: oklch(0.45 0.025 220);
+
+  --popover: oklch(0.99 0.018 95);
+  --popover-foreground: oklch(0.45 0.025 220);
+
+  --primary: oklch(0.6 0.13 195);
+  --primary-foreground: oklch(0.97 0.022 95);
+
+  --secondary: oklch(0.92 0.028 95);
+  --secondary-foreground: oklch(0.42 0.03 220);
+
+  --accent: oklch(0.88 0.06 195);
+  --accent-foreground: oklch(0.4 0.12 195);
+
+  --destructive: oklch(0.58 0.2 28);
+  --destructive-foreground: oklch(0.97 0.022 95);
+
+  --success: oklch(0.6 0.16 130);
+  --warning: oklch(0.72 0.16 70);
+  --info: oklch(0.6 0.13 240);
+
+  --border: oklch(0.86 0.03 95);
+  --input: oklch(0.86 0.03 95);
+  --ring: oklch(0.6 0.13 195);
+
+  --status-backlog: oklch(0.65 0.02 220);
+  --status-todo: oklch(0.5 0.02 220);
+  --status-in-progress: oklch(0.72 0.16 70);
+  --status-in-review: oklch(0.6 0.13 240);
+  --status-done: oklch(0.6 0.13 195);
+  --status-canceled: oklch(0.55 0.02 220);
+
+  --priority-urgent: oklch(0.58 0.2 28);
+  --priority-high: oklch(0.7 0.17 50);
+  --priority-medium: oklch(0.72 0.16 70);
+  --priority-low: oklch(0.6 0.06 240);
+  --priority-none: oklch(0.65 0.02 220);
+}
+
+/* Catppuccin Mocha — pastel mauve dark theme */
+.catppuccin {
+  --background: oklch(0.22 0.025 290);
+  --foreground: oklch(0.93 0.018 285);
+
+  --surface: oklch(0.26 0.028 290);
+  --surface-foreground: oklch(0.93 0.018 285);
+
+  --muted: oklch(0.3 0.03 290);
+  --muted-foreground: oklch(0.78 0.025 285);
+
+  --card: oklch(0.26 0.028 290);
+  --card-foreground: oklch(0.93 0.018 285);
+
+  --popover: oklch(0.28 0.03 290);
+  --popover-foreground: oklch(0.93 0.018 285);
+
+  --primary: oklch(0.78 0.13 320);
+  --primary-foreground: oklch(0.2 0.025 290);
+
+  --secondary: oklch(0.32 0.03 290);
+  --secondary-foreground: oklch(0.93 0.018 285);
+
+  --accent: oklch(0.34 0.06 320);
+  --accent-foreground: oklch(0.85 0.1 320);
+
+  --destructive: oklch(0.72 0.16 25);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.78 0.16 145);
+  --warning: oklch(0.85 0.13 90);
+  --info: oklch(0.78 0.12 230);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.78 0.13 320);
+
+  --status-backlog: oklch(0.6 0.02 285);
+  --status-todo: oklch(0.74 0.025 285);
+  --status-in-progress: oklch(0.85 0.13 90);
+  --status-in-review: oklch(0.78 0.12 230);
+  --status-done: oklch(0.78 0.13 320);
+  --status-canceled: oklch(0.55 0.02 290);
+
+  --priority-urgent: oklch(0.72 0.16 25);
+  --priority-high: oklch(0.8 0.15 55);
+  --priority-medium: oklch(0.85 0.13 90);
+  --priority-low: oklch(0.78 0.12 230);
+  --priority-none: oklch(0.6 0.02 285);
+}
+
+/* Rose Pine — moody dusk rose */
+.rose-pine {
+  --background: oklch(0.22 0.022 320);
+  --foreground: oklch(0.91 0.018 35);
+
+  --surface: oklch(0.26 0.025 320);
+  --surface-foreground: oklch(0.91 0.018 35);
+
+  --muted: oklch(0.3 0.028 320);
+  --muted-foreground: oklch(0.74 0.025 35);
+
+  --card: oklch(0.26 0.025 320);
+  --card-foreground: oklch(0.91 0.018 35);
+
+  --popover: oklch(0.28 0.028 320);
+  --popover-foreground: oklch(0.91 0.018 35);
+
+  --primary: oklch(0.74 0.12 25);
+  --primary-foreground: oklch(0.22 0.022 320);
+
+  --secondary: oklch(0.32 0.03 320);
+  --secondary-foreground: oklch(0.91 0.018 35);
+
+  --accent: oklch(0.36 0.06 25);
+  --accent-foreground: oklch(0.85 0.1 25);
+
+  --destructive: oklch(0.7 0.18 22);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.72 0.13 165);
+  --warning: oklch(0.82 0.14 80);
+  --info: oklch(0.74 0.1 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.74 0.12 25);
+
+  --status-backlog: oklch(0.6 0.02 35);
+  --status-todo: oklch(0.74 0.025 35);
+  --status-in-progress: oklch(0.82 0.14 80);
+  --status-in-review: oklch(0.74 0.1 220);
+  --status-done: oklch(0.74 0.12 25);
+  --status-canceled: oklch(0.55 0.02 320);
+
+  --priority-urgent: oklch(0.7 0.18 22);
+  --priority-high: oklch(0.78 0.16 50);
+  --priority-medium: oklch(0.82 0.14 80);
+  --priority-low: oklch(0.74 0.1 220);
+  --priority-none: oklch(0.6 0.02 35);
+}
+
+/* Forest — deep green nature theme */
+.forest {
+  --background: oklch(0.22 0.022 150);
+  --foreground: oklch(0.93 0.018 130);
+
+  --surface: oklch(0.26 0.025 150);
+  --surface-foreground: oklch(0.93 0.018 130);
+
+  --muted: oklch(0.3 0.028 150);
+  --muted-foreground: oklch(0.76 0.025 130);
+
+  --card: oklch(0.26 0.025 150);
+  --card-foreground: oklch(0.93 0.018 130);
+
+  --popover: oklch(0.28 0.028 150);
+  --popover-foreground: oklch(0.93 0.018 130);
+
+  --primary: oklch(0.72 0.13 145);
+  --primary-foreground: oklch(0.18 0.025 150);
+
+  --secondary: oklch(0.32 0.03 150);
+  --secondary-foreground: oklch(0.93 0.018 130);
+
+  --accent: oklch(0.34 0.06 145);
+  --accent-foreground: oklch(0.85 0.12 145);
+
+  --destructive: oklch(0.66 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.72 0.13 145);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.72 0.1 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.13 145);
+
+  --status-backlog: oklch(0.6 0.02 130);
+  --status-todo: oklch(0.74 0.025 130);
+  --status-in-progress: oklch(0.8 0.15 80);
+  --status-in-review: oklch(0.72 0.1 220);
+  --status-done: oklch(0.72 0.13 145);
+  --status-canceled: oklch(0.55 0.02 150);
+
+  --priority-urgent: oklch(0.66 0.2 27);
+  --priority-high: oklch(0.76 0.16 50);
+  --priority-medium: oklch(0.8 0.15 80);
+  --priority-low: oklch(0.72 0.1 220);
+  --priority-none: oklch(0.6 0.02 130);
+}
+
+/* Ocean — deep sea blue theme */
+.ocean {
+  --background: oklch(0.22 0.025 230);
+  --foreground: oklch(0.93 0.018 215);
+
+  --surface: oklch(0.26 0.028 230);
+  --surface-foreground: oklch(0.93 0.018 215);
+
+  --muted: oklch(0.3 0.03 230);
+  --muted-foreground: oklch(0.76 0.025 215);
+
+  --card: oklch(0.26 0.028 230);
+  --card-foreground: oklch(0.93 0.018 215);
+
+  --popover: oklch(0.28 0.03 230);
+  --popover-foreground: oklch(0.93 0.018 215);
+
+  --primary: oklch(0.72 0.12 220);
+  --primary-foreground: oklch(0.18 0.025 230);
+
+  --secondary: oklch(0.32 0.03 230);
+  --secondary-foreground: oklch(0.93 0.018 215);
+
+  --accent: oklch(0.34 0.06 220);
+  --accent-foreground: oklch(0.85 0.12 220);
+
+  --destructive: oklch(0.66 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --success: oklch(0.7 0.13 165);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.72 0.12 220);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.72 0.12 220);
+
+  --status-backlog: oklch(0.6 0.02 215);
+  --status-todo: oklch(0.74 0.025 215);
+  --status-in-progress: oklch(0.8 0.15 80);
+  --status-in-review: oklch(0.72 0.12 220);
+  --status-done: oklch(0.7 0.13 165);
+  --status-canceled: oklch(0.55 0.02 230);
+
+  --priority-urgent: oklch(0.66 0.2 27);
+  --priority-high: oklch(0.76 0.16 50);
+  --priority-medium: oklch(0.8 0.15 80);
+  --priority-low: oklch(0.72 0.12 220);
+  --priority-none: oklch(0.6 0.02 215);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-status-backlog: var(--status-backlog);
+  --color-status-todo: var(--status-todo);
+  --color-status-in-progress: var(--status-in-progress);
+  --color-status-in-review: var(--status-in-review);
+  --color-status-done: var(--status-done);
+  --color-status-canceled: var(--status-canceled);
+
+  --color-priority-urgent: var(--priority-urgent);
+  --color-priority-high: var(--priority-high);
+  --color-priority-medium: var(--priority-medium);
+  --color-priority-low: var(--priority-low);
+  --color-priority-none: var(--priority-none);
+
+  --color-editor-statusbar: var(--editor-statusbar);
+  --color-editor-statusbar-foreground: var(--editor-statusbar-foreground);
+  --color-editor-diff-added: var(--editor-diff-added);
+  --color-editor-diff-removed: var(--editor-diff-removed);
+  --color-editor-terminal-background: var(--editor-terminal-background);
+  --color-editor-terminal-foreground: var(--editor-terminal-foreground);
+  --color-editor-folder-icon: var(--editor-folder-icon);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+  }
+  html.dark,
+  html.claude-dark,
+  html.nord,
+  html.catppuccin,
+  html.rose-pine,
+  html.forest,
+  html.ocean {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "rlig" 1, "calt" 1, "cv11" 1, "ss01" 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Linear-style thin scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 15%, transparent);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 30%, transparent);
+    background-clip: content-box;
+  }
+
+  /* Subtle focus ring */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* iOS Safari auto-zooms when an editable element's font-size is < 16px.
+   * Bump it to 16px on small screens so focusing a field doesn't zoom the page. */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select,
+    [contenteditable="true"] {
+      font-size: 16px;
+    }
+  }
+}
+
+/*
+ * Rich text editor (Tiptap) — Notion-style content styles.
+ * Both the live editor and the read-only view use these classes so that
+ * what you see while editing matches the rendered description.
+ */
+.rte-root {
+  position: relative;
+  width: 100%;
+}
+
+.rte-content {
+  outline: none;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--foreground);
+  word-break: break-word;
+}
+
+.rte-content > * + * {
+  margin-top: 0.5rem;
+}
+
+.rte-content h1,
+.rte-content h2,
+.rte-content h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.rte-content h1 {
+  font-size: 1.5rem;
+  margin-top: 1rem;
+}
+.rte-content h2 {
+  font-size: 1.25rem;
+  margin-top: 0.875rem;
+}
+.rte-content h3 {
+  font-size: 1.075rem;
+  margin-top: 0.75rem;
+}
+
+.rte-content p {
+  min-height: 1.4em;
+}
+
+.rte-content strong {
+  font-weight: 600;
+}
+
+.rte-content em {
+  font-style: italic;
+}
+
+.rte-content u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rte-content s {
+  text-decoration: line-through;
+}
+
+.rte-content a,
+.rte-content .rte-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rte-content code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--muted);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.rte-content pre,
+.rte-content .rte-code-block {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+.rte-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.rte-content blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.875rem;
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.rte-content ul,
+.rte-content ol {
+  padding-left: 1.5rem;
+}
+.rte-content ul {
+  list-style: disc;
+}
+.rte-content ol {
+  list-style: decimal;
+}
+.rte-content li > p {
+  margin: 0;
+}
+.rte-content li + li {
+  margin-top: 0.25rem;
+}
+
+.rte-content hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1rem 0;
+}
+
+/* Task lists (checkboxes) */
+.rte-content ul[data-type="taskList"],
+.rte-content .rte-task-list {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.rte-content ul[data-type="taskList"] li,
+.rte-content .rte-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.rte-content ul[data-type="taskList"] li > label,
+.rte-content .rte-task-item > label {
+  margin-top: 0.2rem;
+  user-select: none;
+}
+.rte-content ul[data-type="taskList"] li > div,
+.rte-content .rte-task-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.rte-content ul[data-type="taskList"] input[type="checkbox"] {
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.rte-content ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Empty placeholder via @tiptap/extensions Placeholder */
+.rte-content p.is-editor-empty:first-child::before,
+.rte-content .is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+  height: 0;
+  float: left;
+}
+
+/* Bubble menu */
+.rte-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px -8px oklch(0 0 0 / 0.25);
+}
+
+/* Slash menu popper */
+.rte-slash-popper {
+  position: fixed;
+  z-index: 60;
+  pointer-events: auto;
+}
+.rte-slash-menu,
+.rte-mention-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  width: 22rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px -12px oklch(0 0 0 / 0.3);
+}
+.rte-slash-menu {
+  width: 18rem;
+}
+
+/* File mention chip */
+.rte-content .rte-file-mention {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 0.3em;
+  margin: 0 0.05em;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: default;
+  border: 1px solid color-mix(in oklab, var(--primary) 24%, transparent);
+}
+
+/* Read-only display variant — slightly tighter spacing */
+.rte-readonly .rte-content {
+  cursor: default;
+}
+
+/* Notion-style block hover gutter.
+ * Lives inside `.rte-doc-editor`, which reserves a `padding-left` lane
+ * for the handle to sit in. Reveals on root hover. */
+.rte-doc-editor {
+  padding-left: 2.75rem;
+}
+.rte-block-handle {
+  position: absolute;
+  left: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 1.6em;
+  padding-top: 0.15em;
+  user-select: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+.rte-doc-editor:hover .rte-block-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rte-block-handle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.1s, color 0.1s;
+}
+.rte-block-handle-btn:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.rte-block-handle-grip {
+  cursor: grab;
+}
+.rte-block-handle-grip:active {
+  cursor: grabbing;
+}
+
+/* ProseMirror's drop cursor for native block drag-reorder. */
+.ProseMirror-dropcursor {
+  background: var(--primary);
+  height: 2px;
+  border-radius: 1px;
+}

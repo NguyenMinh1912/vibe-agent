@@ -69,6 +69,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-vibe}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vibe_agent}
       NODE_ENV: production
     entrypoint: ["/usr/bin/tini", "--"]
+    working_dir: /app/apps/web
     command: ["node_modules/.bin/drizzle-kit", "migrate"]
 
 volumes:
