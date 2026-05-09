@@ -2,34 +2,31 @@ import "server-only";
 
 import type { AgentEventDTO, SendAgentMessageInput } from "@/lib/validations/session-schema";
 
-import { AgentEventBus } from "./event-bus";
-import { AgentEventStore } from "./event-store";
 import { reconcileRunningSessions as reconcileWithDeps } from "./reconciler";
-import { RunRegistry } from "./run-registry";
-import { AgentRunner } from "./runner";
+import {
+  getAgentBus,
+  getAgentRunner,
+  getAgentStore,
+} from "./singleton";
 import type { AgentEventListener, AgentHistoryPage } from "./agent.types";
 
 export { resumeAgentInTerminal } from "./terminal-resume";
 
-// Composition root. Singletons are module-level (same lifetime as the
-// pre-refactor `Map`s in agent.ts) so the in-memory listener and run
-// state survives across requests. The process launcher itself moved
-// across the host boundary and is now reached via getHostClient() from
-// inside the runner — no instance to construct here.
-const bus = new AgentEventBus();
-const store = new AgentEventStore(bus);
-const registry = new RunRegistry();
-const runner = new AgentRunner({ bus, store, registry });
+// The bus / store / runner singletons live in `./singleton` so other
+// modules in this folder (e.g. ingest.ts) can broadcast on the same bus
+// without circular-importing through this barrel. This file is now a
+// thin facade: the high-level functions everyone outside the folder
+// calls.
 
 export function subscribeAgent(
   sessionId: string,
   listener: AgentEventListener,
 ): () => void {
-  return bus.subscribe(sessionId, listener);
+  return getAgentBus().subscribe(sessionId, listener);
 }
 
 export function getAgentHistory(sessionId: string): Promise<AgentEventDTO[]> {
-  return store.history(sessionId);
+  return getAgentStore().history(sessionId);
 }
 
 export function getAgentHistoryPage(
@@ -37,31 +34,31 @@ export function getAgentHistoryPage(
   limit: number,
   beforeSeq?: number,
 ): Promise<AgentHistoryPage> {
-  return store.historyPage(sessionId, limit, beforeSeq);
+  return getAgentStore().historyPage(sessionId, limit, beforeSeq);
 }
 
 export function persistAndBroadcast(
   sessionId: string,
   rawEvent: unknown,
 ): Promise<void> {
-  return store.append(sessionId, rawEvent);
+  return getAgentStore().append(sessionId, rawEvent);
 }
 
 export function isAgentRunning(sessionId: string): boolean {
-  return runner.isRunning(sessionId);
+  return getAgentRunner().isRunning(sessionId);
 }
 
 export function cancelAgentRun(sessionId: string): Promise<void> {
-  return runner.cancel(sessionId);
+  return getAgentRunner().cancel(sessionId);
 }
 
 export function sendAgentMessage(
   sessionId: string,
   input: SendAgentMessageInput,
 ): Promise<void> {
-  return runner.start(sessionId, input);
+  return getAgentRunner().start(sessionId, input);
 }
 
 export function reconcileRunningSessions(): Promise<void> {
-  return reconcileWithDeps({ runner });
+  return reconcileWithDeps({ runner: getAgentRunner() });
 }

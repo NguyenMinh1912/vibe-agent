@@ -27,7 +27,6 @@ import {
 } from "@/server/issues";
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import * as agent from "@/server/sessions/agent";
-import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import * as sessionService from "@/server/sessions/session.service";
 import {
   tmuxBootstrap,
@@ -45,7 +44,13 @@ import {
   streamGlobalTerminalOutput,
 } from "@/server/terminal";
 
-import { inProcessStreamAgentOutput } from "./in-process-agent-output";
+import { inProcessStreamAgentRun } from "./in-process-agent-run";
+import {
+  cancelAgentRunInProcess,
+  listActiveAgentRunsInProcess,
+  reattachAgentRunInProcess,
+  startAgentRunInProcess,
+} from "./in-process-agent-runtime";
 import { inProcessStreamTmuxOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
@@ -71,14 +76,13 @@ export const inProcessHostClient: HostClient = {
     inProcessStreamTmuxOutput(name, outputPath, signal),
 
   // ---- Agent runtime --------------------------------------------------
-  // Singleton — the launcher itself is stateless, but using one instance
-  // matches what `apps/web/src/server/sessions/agent/index.ts` does and
-  // keeps any future per-instance config in one place.
-  launchAgent: ((launcher) => (spec) => launcher.launch(spec))(
-    new ProcessLauncher(),
-  ),
-  streamAgentOutput: (params, signal) =>
-    inProcessStreamAgentOutput(params, signal),
+  // The runtime singleton lives in `in-process-agent-runtime.ts` — it
+  // holds the active-run map and owns process spawning. HTTP mode
+  // delegates the same surface to the host service.
+  runAgent: (spec) => startAgentRunInProcess(spec),
+  reattachAgentRun: async (input) => reattachAgentRunInProcess(input),
+  listActiveAgentRuns: async () => listActiveAgentRunsInProcess(),
+  streamAgentRun: (params, signal) => inProcessStreamAgentRun(params, signal),
   cleanupAgent: async ({ paths }) => {
     const { unlink } = await import("node:fs/promises");
     await Promise.all(
@@ -126,7 +130,11 @@ export const inProcessHostClient: HostClient = {
     sessionService.streamSessionOutput(id, signal),
 
   // ---- Agent runtime --------------------------------------------------
-  cancelAgentRun: (sessionId) => agent.cancelAgentRun(sessionId),
+  // Routes directly to the in-process runtime so the lifecycle is
+  // tracked in one place (the same place HTTP mode tracks it on the
+  // host). The web's high-level `agent.sendAgentMessage` keeps doing
+  // the orchestration around it.
+  cancelAgentRun: (sessionId) => cancelAgentRunInProcess(sessionId),
   getAgentHistory: (sessionId) => agent.getAgentHistory(sessionId),
   getAgentHistoryPage: (sessionId, limit, beforeSeq) =>
     agent.getAgentHistoryPage(sessionId, limit, beforeSeq),

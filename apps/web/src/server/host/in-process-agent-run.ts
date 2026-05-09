@@ -5,30 +5,38 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
 import type {
-  AgentOutputChunk,
-  AgentOutputParams,
+  AgentEventStreamParams,
+  AgentRunChunk,
 } from "@vibe/host-protocol";
 
+import { extractRunMeta } from "@/server/sessions/agent/extract-meta";
 import { NdjsonStreamParser } from "@/server/sessions/agent/stream-parser";
 import { tmuxHasSession } from "@/server/sessions/tmux";
+
+import {
+  deregisterRunInProcess,
+  getRunEntryInProcess,
+} from "./in-process-agent-runtime";
 
 const EXIT_POLL_MS = 500;
 
 /**
- * In-process equivalent of apps/host's `agent-output` WS subscription:
- * tails the NDJSON file from `fromOffset`, yields one `event` chunk per
- * parsed line, polls every 500ms for run completion, and yields a
- * single `exit` chunk before returning.
- *
- * AgentRunner.attachToOutput consumes this when HOST_SERVICE_URL is
- * unset; the HTTP HostClient yields chunks decoded off the WS instead.
- * Same iteration shape either way so the runner doesn't branch.
+ * In-process equivalent of the host's `agent-events` WS subscription.
+ * Mirrors the host handler's tail+exit-poll behavior; emits
+ * AgentRunChunk values directly through an async generator instead of
+ * over a WebSocket.
  */
-export async function* inProcessStreamAgentOutput(
-  params: AgentOutputParams,
+export async function* inProcessStreamAgentRun(
+  params: AgentEventStreamParams,
   signal: AbortSignal,
-): AsyncGenerator<AgentOutputChunk, void, unknown> {
-  const { tmuxName, ndjsonPath, errPath, exitPath, fromOffset } = params;
+): AsyncGenerator<AgentRunChunk, void, unknown> {
+  const { sessionId, fromOffset } = params;
+
+  const entry = getRunEntryInProcess(sessionId);
+  if (!entry) {
+    throw new Error(`no active agent run for ${sessionId}`);
+  }
+  const { tmuxName, ndjsonPath, errPath, exitPath } = entry;
 
   const tail = spawn(
     "tail",
@@ -39,14 +47,15 @@ export async function* inProcessStreamAgentOutput(
 
   const parser = new NdjsonStreamParser(fromOffset);
 
-  // Buffer chunks coming off the tail + the eventual exit chunk so the
-  // generator can yield them in arrival order. `closed` flips when we
-  // know no more chunks are coming, unblocking any `await pending`.
-  const queue: AgentOutputChunk[] = [];
-  const waiters: Array<(c: AgentOutputChunk | null) => void> = [];
+  let claudeSessionId: string | undefined;
+  let lastAssistantText: string | undefined;
+  let resultText: string | undefined;
+
+  const queue: AgentRunChunk[] = [];
+  const waiters: Array<(c: AgentRunChunk | null) => void> = [];
   let closed = false;
 
-  function push(chunk: AgentOutputChunk): void {
+  function push(chunk: AgentRunChunk): void {
     if (closed) return;
     const w = waiters.shift();
     if (w) w(chunk);
@@ -60,14 +69,14 @@ export async function* inProcessStreamAgentOutput(
 
   tail.stdout?.on("data", (data: string) => {
     for (const line of parser.feed(data)) {
+      const meta = extractRunMeta(line.raw);
+      if (meta.claudeSessionId) claudeSessionId = meta.claudeSessionId;
+      if (meta.assistantText) lastAssistantText = meta.assistantText;
+      if (meta.resultText) resultText = meta.resultText;
       push({ kind: "event", raw: line.raw, endOffset: line.endOffset });
     }
   });
   tail.on("error", () => close());
-  tail.on("exit", () => {
-    // tail exiting on its own is not an error; the exit-poll below
-    // emits the exit chunk if we haven't already.
-  });
 
   let finalized = false;
 
@@ -78,8 +87,7 @@ export async function* inProcessStreamAgentOutput(
     if (finalized) return;
     finalized = true;
     clearInterval(timer);
-    // Allow tail one tick to flush remaining buffered output before we
-    // kill it; otherwise the final assistant message can be lost.
+    // Allow tail one tick to flush remaining buffered output.
     await new Promise((r) => setTimeout(r, 200));
     try {
       tail.kill("SIGTERM");
@@ -91,9 +99,28 @@ export async function* inProcessStreamAgentOutput(
     try {
       stderr = await readFile(errPath, "utf8");
     } catch {
-      // err file may already be gone or never created
+      // err file may already be gone
     }
-    push({ kind: "exit", exitCode, reason, stderr });
+
+    const live = getRunEntryInProcess(sessionId);
+    const cancelled = live?.cancelled ?? false;
+    const status = cancelled
+      ? ("cancelled" as const)
+      : exitCode === 0
+        ? ("succeeded" as const)
+        : ("failed" as const);
+
+    push({
+      kind: "run_status",
+      status,
+      exitCode,
+      reason,
+      claudeSessionId: claudeSessionId ?? null,
+      lastAssistantText: lastAssistantText ?? null,
+      resultText: resultText ?? null,
+      stderr,
+    });
+    deregisterRunInProcess(sessionId);
     close();
   }
 
@@ -143,7 +170,7 @@ export async function* inProcessStreamAgentOutput(
         continue;
       }
       if (closed) return;
-      const next = await new Promise<AgentOutputChunk | null>((resolve) => {
+      const next = await new Promise<AgentRunChunk | null>((resolve) => {
         waiters.push(resolve);
       });
       if (next === null) return;

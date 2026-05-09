@@ -70,11 +70,15 @@ export class AgentEventStore implements IAgentEventStore {
 
   // ndjsonOffset, when provided, is persisted in the same transaction
   // as the event insert so the resume offset never points past an
-  // event that wasn't actually stored.
+  // event that wasn't actually stored. eventId, when provided, lets
+  // INSERT … ON CONFLICT (event_id) DO NOTHING dedupe between the WS
+  // dual-write path and the outbox-ingest path; persists are idempotent
+  // on the host's id either way.
   async append(
     sessionId: string,
     rawEvent: unknown,
     ndjsonOffset?: number,
+    eventId?: string,
   ): Promise<void> {
     const prev = this.writeQueues.get(sessionId) ?? Promise.resolve();
     const next = prev.then(async () => {
@@ -84,6 +88,7 @@ export class AgentEventStore implements IAgentEventStore {
           sessionId,
           seq,
           event: rawEvent as object,
+          eventId: eventId ?? null,
         },
         ndjsonOffset,
       );

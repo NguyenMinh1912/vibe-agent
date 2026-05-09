@@ -2,8 +2,10 @@ import type { Server } from "node:http";
 
 import { serve } from "@hono/node-server";
 import {
+  AgentCancelRequestSchema,
   AgentCleanupRequestSchema,
-  AgentLaunchRequestSchema,
+  AgentReattachRequestSchema,
+  AgentRunRequestSchema,
   BrowseFolderRequestSchema,
   CreateFolderRequestSchema,
   CreatePullRequestRequestSchema,
@@ -21,8 +23,14 @@ import {
 import { Hono } from "hono";
 
 import { cleanupAgentRun } from "./agent/cleanup";
-import { launchAgent } from "./agent/launcher";
+import {
+  cancelAgentRun,
+  listActiveAgentRuns,
+  reattachAgentRun,
+  startAgentRun,
+} from "./agent/runtime";
 import { bearerAuth } from "./auth";
+import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
@@ -30,7 +38,8 @@ import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
-import { agentOutputStream } from "./streaming/agent-output";
+import { startOutboxRelay, type RelayHandle } from "./outbox/relay";
+import { agentEventsStream } from "./streaming/agent-events";
 import { echoStream } from "./streaming/echo";
 import { registerStream } from "./streaming/registry";
 import { attachStreamingServer } from "./streaming/server";
@@ -57,6 +66,13 @@ if (!token) {
   );
   process.exit(1);
 }
+
+// Open the host-local SQLite store before any HTTP routes are registered.
+// Crashes the process if the DB can't be opened or migrations fail —
+// callers MUST be able to assume getHostDb() works for the lifetime of
+// the service.
+openHostDb();
+console.log(`[host] sqlite store ready at ${resolveDbPath()}`);
 
 const app = new Hono();
 
@@ -173,17 +189,28 @@ v1.post("/tmux/send-keys", async (c) => {
 
 // ---- Agent runtime ---------------------------------------------------
 
-// First slice of the agent-runtime port: the launcher only. It writes
-// the /tmp files (prompt, NDJSON sink, stderr sink, exit sentinel,
-// .mcp.json, launcher script) and spawns `claude` in a dedicated tmux
-// session. The runner (NDJSON tail, exit-poll, finalize) still lives on
-// the web side for now and reads the files directly — so this endpoint
-// is only useful when web and host share /tmp, i.e. they're on the same
-// machine. Subsequent commits move tail + cancel + cleanup to the host.
-v1.post("/agent/launch", async (c) => {
-  const input = AgentLaunchRequestSchema.parse(await c.req.json());
-  return c.json(await launchAgent(input));
+// /agent/run + /cancel + /active + /reattach own the run lifecycle.
+// Web subscribes to the `agent-events` WS for parsed events plus a
+// final run_status chunk; the host writes every event to its SQLite
+// store and the outbox relay drains those into web's Postgres.
+v1.post("/agent/run", async (c) => {
+  const input = AgentRunRequestSchema.parse(await c.req.json());
+  return c.json(await startAgentRun(input));
 });
+
+v1.post("/agent/cancel", async (c) => {
+  const input = AgentCancelRequestSchema.parse(await c.req.json());
+  await cancelAgentRun(input.sessionId);
+  return c.json({});
+});
+
+v1.post("/agent/reattach", async (c) => {
+  const input = AgentReattachRequestSchema.parse(await c.req.json());
+  reattachAgentRun(input);
+  return c.json({});
+});
+
+v1.get("/agent/active", (c) => c.json({ runs: listActiveAgentRuns() }));
 
 v1.post("/agent/cleanup", async (c) => {
   const input = AgentCleanupRequestSchema.parse(await c.req.json());
@@ -197,7 +224,7 @@ app.route("/v1", v1);
 
 registerStream("echo", echoStream);
 registerStream("terminal-output", terminalOutputStream);
-registerStream("agent-output", agentOutputStream);
+registerStream("agent-events", agentEventsStream);
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -212,3 +239,40 @@ const server = serve({ fetch: app.fetch, port }, (info) => {
 // is always a node:http Server. Narrow it for the WS upgrade handler,
 // which is HTTP/1.1-only.
 attachStreamingServer({ server: server as Server, token });
+
+// Outbox relay — drains agent_events / event_outbox to the web app's
+// ingest endpoint. Disabled when WEB_BASE_URL is unset (mostly for
+// dev when running host without web), in which case events still pile
+// up in SQLite and are delivered on the next boot with the env set.
+let relayHandle: RelayHandle | null = null;
+const webBaseUrl = process.env.WEB_BASE_URL?.trim();
+if (webBaseUrl) {
+  relayHandle = startOutboxRelay({ webBaseUrl, token });
+  console.log(`[host] outbox relay -> ${webBaseUrl}`);
+} else {
+  console.log(
+    "[host] WEB_BASE_URL not set — outbox relay disabled (events stay queued in SQLite)",
+  );
+}
+
+// Flush WAL + close the SQLite handle on graceful shutdown so the
+// database is in a clean state for the next boot. SIGINT covers Ctrl-C
+// in dev; SIGTERM covers `systemctl stop` / Docker stop in prod.
+const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+  console.log(`[host] received ${signal}, shutting down`);
+  if (relayHandle) {
+    try {
+      await relayHandle.stop();
+    } catch (err) {
+      console.error("[host] error stopping relay:", err);
+    }
+  }
+  try {
+    closeHostDb();
+  } catch (err) {
+    console.error("[host] error closing sqlite:", err);
+  }
+  server.close(() => process.exit(0));
+};
+process.once("SIGINT", (s) => void shutdown(s));
+process.once("SIGTERM", (s) => void shutdown(s));
