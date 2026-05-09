@@ -183,6 +183,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
               key={active.id}
               issue={active}
               onBack={() => setActiveId(null)}
+              onDelete={handleDelete}
             />
           ) : (
             <EmptyState
@@ -328,9 +329,11 @@ function ConversationList({
 function ConversationView({
   issue,
   onBack,
+  onDelete,
 }: {
   issue: IssueDTO;
   onBack?: () => void;
+  onDelete?: (id: string) => void;
 }) {
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
@@ -350,9 +353,32 @@ function ConversationView({
         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
           {issue.key}
         </span>
-        <h2 className="truncate text-sm font-semibold tracking-tight">
+        <h2 className="flex-1 truncate text-sm font-semibold tracking-tight">
           {issue.title}
         </h2>
+        {onDelete ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Actions for ${issue.title}`}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={() => onDelete(issue.id)}
+                className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+              >
+                <Trash2 className="size-3.5" />
+                <span>Delete conversation</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </header>
       <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
         <div className="mx-auto max-w-3xl">
