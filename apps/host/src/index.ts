@@ -40,6 +40,7 @@ import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { toErrorBody } from "./lib/error";
 import { createPullRequest } from "./pr";
+import { startOutboxRelay, type RelayHandle } from "./outbox/relay";
 import { agentEventsStream } from "./streaming/agent-events";
 import { agentOutputStream } from "./streaming/agent-output";
 import { echoStream } from "./streaming/echo";
@@ -251,11 +252,33 @@ const server = serve({ fetch: app.fetch, port }, (info) => {
 // which is HTTP/1.1-only.
 attachStreamingServer({ server: server as Server, token });
 
+// Outbox relay — drains agent_events / event_outbox to the web app's
+// ingest endpoint. Disabled when WEB_BASE_URL is unset (mostly for
+// dev when running host without web), in which case events still pile
+// up in SQLite and are delivered on the next boot with the env set.
+let relayHandle: RelayHandle | null = null;
+const webBaseUrl = process.env.WEB_BASE_URL?.trim();
+if (webBaseUrl) {
+  relayHandle = startOutboxRelay({ webBaseUrl, token });
+  console.log(`[host] outbox relay -> ${webBaseUrl}`);
+} else {
+  console.log(
+    "[host] WEB_BASE_URL not set — outbox relay disabled (events stay queued in SQLite)",
+  );
+}
+
 // Flush WAL + close the SQLite handle on graceful shutdown so the
 // database is in a clean state for the next boot. SIGINT covers Ctrl-C
 // in dev; SIGTERM covers `systemctl stop` / Docker stop in prod.
-const shutdown = (signal: NodeJS.Signals) => {
+const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   console.log(`[host] received ${signal}, shutting down`);
+  if (relayHandle) {
+    try {
+      await relayHandle.stop();
+    } catch (err) {
+      console.error("[host] error stopping relay:", err);
+    }
+  }
   try {
     closeHostDb();
   } catch (err) {
@@ -263,5 +286,5 @@ const shutdown = (signal: NodeJS.Signals) => {
   }
   server.close(() => process.exit(0));
 };
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
+process.once("SIGINT", (s) => void shutdown(s));
+process.once("SIGTERM", (s) => void shutdown(s));

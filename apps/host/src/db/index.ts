@@ -15,3 +15,10 @@ export {
   type RunStateRow,
   type RunStateUpsert,
 } from "./run-state.repository";
+export {
+  countOutbox,
+  deferOutboxEntries,
+  deleteOutboxEntries,
+  listDueOutboxEntries,
+  type OutboxEntry,
+} from "./outbox.repository";

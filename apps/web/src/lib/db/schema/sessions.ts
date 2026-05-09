@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
@@ -62,15 +63,30 @@ export const sessions = pgTable("sessions", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const sessionAgentEvents = pgTable("session_agent_events", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  sessionId: uuid("session_id")
-    .notNull()
-    .references(() => sessions.id, { onDelete: "cascade" }),
-  seq: integer("seq").notNull(),
-  event: jsonb("event").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const sessionAgentEvents = pgTable(
+  "session_agent_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    event: jsonb("event").notNull(),
+    // Set by the host's outbox relay (or the WS dual-write path) to the
+    // host-generated UUID. Lets `INSERT … ON CONFLICT (event_id)` dedupe
+    // ingest so two delivery paths can coexist without producing
+    // duplicate rows. Nullable for legacy events written before Phase D.
+    eventId: text("event_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("session_agent_events_event_id_unique").on(table.eventId),
+    uniqueIndex("session_agent_events_session_seq_unique").on(
+      table.sessionId,
+      table.seq,
+    ),
+  ],
+);
 
 export type SessionAgentEvent = typeof sessionAgentEvents.$inferSelect;
 export type NewSessionAgentEvent = typeof sessionAgentEvents.$inferInsert;

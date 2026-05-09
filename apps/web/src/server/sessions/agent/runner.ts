@@ -212,7 +212,14 @@ export class AgentRunner {
             }
             // Pass the post-line byte offset so the store advances
             // sessions.agent_ndjson_offset in the same transaction.
-            void store.append(sessionId, chunk.raw, chunk.endOffset);
+            // eventId comes from the host (Phase D) so the WS path and
+            // the outbox-ingest path don't duplicate when both fire.
+            void store.append(
+              sessionId,
+              chunk.raw,
+              chunk.endOffset,
+              chunk.eventId,
+            );
             continue;
           }
 

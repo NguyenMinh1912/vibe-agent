@@ -87,9 +87,19 @@ export type AgentEventStreamParams = z.infer<
   typeof AgentEventStreamParamsSchema
 >;
 
-/** One parsed NDJSON line. `endOffset` is the byte position right after this line. */
+/**
+ * One parsed NDJSON line.
+ *
+ * - `eventId` is the host's UUID for this event (the same id used in
+ *   the host's SQLite + outbox). Web persists it so the outbox relay
+ *   can dedupe with `ON CONFLICT (event_id) DO NOTHING`. Optional only
+ *   for backwards compatibility with subscribers running before the
+ *   host added it to its broadcast.
+ * - `endOffset` is the byte position right after this line.
+ */
 export const AgentRunEventChunkSchema = z.object({
   kind: z.literal("event"),
+  eventId: z.string().min(1).max(64).optional(),
   raw: z.unknown(),
   endOffset: z.number().int().nonnegative(),
 });
@@ -119,3 +129,43 @@ export const AgentRunChunkSchema = z.discriminatedUnion("kind", [
   AgentRunStatusChunkSchema,
 ]);
 export type AgentRunChunk = z.infer<typeof AgentRunChunkSchema>;
+
+// ---- Host → web outbox ingest -----------------------------------------
+
+/**
+ * One event being shipped from the host's outbox to the web app for
+ * Postgres persistence. Idempotent on `eventId`: a duplicate POST is a
+ * no-op on the receiving side. seq + ndjsonOffset come straight from
+ * the host's SQLite so web can use them as natural keys too.
+ */
+export const AgentEventIngestEntrySchema = z.object({
+  eventId: z.string().min(1).max(64),
+  sessionId: z.string().min(1).max(128),
+  seq: z.number().int().nonnegative(),
+  payload: z.unknown(),
+  ndjsonOffset: z.number().int().nonnegative(),
+  /** ms-epoch from the host's clock — kept as a number for timezone-free transport. */
+  createdAt: z.number().int().nonnegative(),
+});
+export type AgentEventIngestEntry = z.infer<
+  typeof AgentEventIngestEntrySchema
+>;
+
+export const AgentEventIngestRequestSchema = z.object({
+  batch: z.array(AgentEventIngestEntrySchema).min(1).max(500),
+});
+export type AgentEventIngestRequest = z.infer<
+  typeof AgentEventIngestRequestSchema
+>;
+
+export const AgentEventIngestResponseSchema = z.object({
+  /**
+   * Event ids the receiver will not ask for again — either inserted or
+   * already present (deduped). The relay deletes these from its outbox.
+   * Anything missing should be retried.
+   */
+  accepted: z.array(z.string().min(1).max(64)),
+});
+export type AgentEventIngestResponse = z.infer<
+  typeof AgentEventIngestResponseSchema
+>;

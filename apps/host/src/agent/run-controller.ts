@@ -165,6 +165,7 @@ export class RunController {
     for (const row of past) {
       sub.emit({
         kind: "event",
+        eventId: row.eventId,
         raw: row.payload,
         endOffset: row.ndjsonOffset,
       });
@@ -186,8 +187,9 @@ export class RunController {
     // overlap on file rotation).
     if (endOffset <= this.headOffset) return;
 
+    let appended;
     try {
-      appendAgentEvent({
+      appended = appendAgentEvent({
         sessionId: this.sessionId,
         payload: raw,
         ndjsonOffset: endOffset,
@@ -221,7 +223,12 @@ export class RunController {
     if (meta.assistantText) this.lastAssistantText = meta.assistantText;
     if (meta.resultText) this.resultText = meta.resultText;
 
-    const chunk: AgentRunChunk = { kind: "event", raw, endOffset };
+    const chunk: AgentRunChunk = {
+      kind: "event",
+      eventId: appended.eventId,
+      raw,
+      endOffset,
+    };
     for (const s of this.subscribers) {
       try {
         s.emit(chunk);

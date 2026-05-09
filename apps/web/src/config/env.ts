@@ -33,6 +33,14 @@ const EnvSchema = z.object({
   GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
   GITHUB_APP_NAME: z.string().min(1).optional(),
+
+  // When `HOST_SERVICE_URL` is set (web → host calls cross the boundary
+  // over HTTP) this token is the shared secret. The same value also
+  // authorises the reverse direction — the host's outbox relay POSTs
+  // events back to /api/v1/internal/agent-events/ingest with this in the
+  // Authorization header.
+  HOST_SERVICE_URL: z.string().url().optional(),
+  HOST_SERVICE_TOKEN: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

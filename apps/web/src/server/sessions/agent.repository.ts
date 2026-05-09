@@ -54,25 +54,66 @@ export async function nextAgentSeq(sessionId: string): Promise<number> {
   return (row?.value ?? -1) + 1;
 }
 
-// When ndjsonOffset is provided, the event insert and the
-// sessions.agent_ndjson_offset bump happen in the same transaction.
-// That keeps the offset consistent with what's been persisted, so a
-// post-restart re-attach can't replay an event that's already in the DB
-// nor skip an event that was never stored.
+/**
+ * Idempotent agent-event insert.
+ *
+ * - When `ndjsonOffset` is provided, the row insert and the
+ *   sessions.agent_ndjson_offset bump happen in the same transaction
+ *   so the offset is never set past an event that wasn't actually
+ *   stored.
+ * - Conflicts on (event_id) and (session_id, seq) are silently skipped,
+ *   which lets the WS dual-write path and the outbox-ingest path
+ *   coexist without producing duplicate rows. When a conflict occurs,
+ *   the existing row is returned so callers downstream of "I just
+ *   persisted this event" still see a row to broadcast.
+ */
 export async function insertAgentEvent(
   data: NewSessionAgentEvent,
   ndjsonOffset?: number,
 ): Promise<SessionAgentEvent> {
+  const findExisting = async (
+    runner: typeof db,
+  ): Promise<SessionAgentEvent | undefined> => {
+    if (data.eventId) {
+      const [existing] = await runner
+        .select()
+        .from(sessionAgentEvents)
+        .where(eq(sessionAgentEvents.eventId, data.eventId))
+        .limit(1);
+      if (existing) return existing;
+    }
+    const [byNatural] = await runner
+      .select()
+      .from(sessionAgentEvents)
+      .where(
+        and(
+          eq(sessionAgentEvents.sessionId, data.sessionId),
+          eq(sessionAgentEvents.seq, data.seq),
+        ),
+      )
+      .limit(1);
+    return byNatural;
+  };
+
   if (ndjsonOffset === undefined) {
-    const [row] = await db.insert(sessionAgentEvents).values(data).returning();
-    if (!row) throw new Error("Failed to insert agent event");
-    return row;
-  }
-  return db.transaction(async (tx) => {
-    const [row] = await tx
+    const [inserted] = await db
       .insert(sessionAgentEvents)
       .values(data)
+      .onConflictDoNothing()
       .returning();
+    if (inserted) return inserted;
+    const existing = await findExisting(db);
+    if (!existing) throw new Error("Failed to insert agent event");
+    return existing;
+  }
+
+  return db.transaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(sessionAgentEvents)
+      .values(data)
+      .onConflictDoNothing()
+      .returning();
+    const row = inserted ?? (await findExisting(tx as unknown as typeof db));
     if (!row) throw new Error("Failed to insert agent event");
     await tx
       .update(sessions)
