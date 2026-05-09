@@ -47,9 +47,9 @@ export function GitDiffButton({ issueId }: Props) {
       </TooltipProvider>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex h-[85vh] w-[95vw] max-w-[1200px] flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-border/60 px-4 py-3">
-            <DialogTitle>Git diff</DialogTitle>
+        <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[85vh] sm:max-h-[calc(100dvh-2rem)] sm:w-[95vw] sm:max-w-[1200px] sm:rounded-lg sm:border">
+          <DialogHeader className="shrink-0 border-b border-border/60 px-3 py-2 sm:px-4 sm:py-3">
+            <DialogTitle className="text-sm sm:text-base">Git diff</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1">
             {open ? <GitDiffContent issueId={issueId} /> : null}

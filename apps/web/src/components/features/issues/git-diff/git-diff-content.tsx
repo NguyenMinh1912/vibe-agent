@@ -1,13 +1,19 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { ListTree, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { ApiClientError, getIssueDiffRequest } from "@/lib/api-client";
 import type {
   IssueDiffDTO,
@@ -33,9 +39,15 @@ export function GitDiffContent({ issueId }: Props) {
   // happens e.g. while the diff is loading or the file disappeared between
   // poll cycles.
   const [pinnedPath, setPinnedPath] = useState<string | null>(null);
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const fileRefs = useRef(new Map<string, HTMLDivElement>());
+  // Two scroll containers: one for the desktop split-view, one for the mobile
+  // stacked layout. Whichever is visible holds the file refs that
+  // `scrollToFile` consults.
+  const desktopScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopFileRefs = useRef(new Map<string, HTMLDivElement>());
+  const mobileFileRefs = useRef(new Map<string, HTMLDivElement>());
 
   // Polls every 2s while mounted. We only call `setDiff` when the payload
   // actually differs (per-file shallow check) so unchanged file blocks don't
@@ -80,8 +92,15 @@ export function GitDiffContent({ issueId }: Props) {
   }, [files, pinnedPath]);
 
   const scrollToFile = useCallback((path: string) => {
-    const container = scrollRef.current;
-    const el = fileRefs.current.get(path);
+    // Both layouts stay mounted (CSS-hidden via Tailwind `md:hidden` /
+    // `hidden md:flex`). `offsetParent === null` flags a `display:none`
+    // ancestor, so we pick whichever pane is currently visible.
+    const desktopVisible = desktopScrollRef.current?.offsetParent != null;
+    const container = desktopVisible
+      ? desktopScrollRef.current
+      : mobileScrollRef.current;
+    const refs = desktopVisible ? desktopFileRefs : mobileFileRefs;
+    const el = refs.current.get(path);
     if (!container || !el) return;
     const top = el.offsetTop - container.offsetTop - 8;
     container.scrollTo({ top, behavior: "smooth" });
@@ -90,15 +109,24 @@ export function GitDiffContent({ issueId }: Props) {
   const handleSelect = useCallback(
     (path: string) => {
       setPinnedPath(path);
+      setMobileTreeOpen(false);
       scrollToFile(path);
     },
     [scrollToFile],
   );
 
-  const setFileRef = useCallback(
+  const setDesktopFileRef = useCallback(
     (path: string) => (el: HTMLDivElement | null) => {
-      if (el) fileRefs.current.set(path, el);
-      else fileRefs.current.delete(path);
+      if (el) desktopFileRefs.current.set(path, el);
+      else desktopFileRefs.current.delete(path);
+    },
+    [],
+  );
+
+  const setMobileFileRef = useCallback(
+    (path: string) => (el: HTMLDivElement | null) => {
+      if (el) mobileFileRefs.current.set(path, el);
+      else mobileFileRefs.current.delete(path);
     },
     [],
   );
@@ -115,8 +143,19 @@ export function GitDiffContent({ issueId }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-1 h-7 gap-1.5 px-2 text-xs md:hidden"
+            onClick={() => setMobileTreeOpen(true)}
+            disabled={files.length === 0}
+          >
+            <ListTree className="size-3.5" />
+            Files
+          </Button>
           <span>
             {files.length} file{files.length === 1 ? "" : "s"} changed
           </span>
@@ -146,38 +185,12 @@ export function GitDiffContent({ issueId }: Props) {
           Loading diff…
         </div>
       ) : (
-        <ResizablePanelGroup
-          direction="horizontal"
-          autoSaveId="git-diff-modal"
-          className="min-h-0 flex-1"
-        >
-          <ResizablePanel
-            id="git-diff-tree"
-            order={1}
-            defaultSize={26}
-            minSize={15}
-            maxSize={50}
-            className="!overflow-hidden"
-          >
-            <div className="h-full min-h-0 overflow-y-auto border-r border-border/60 px-1 py-2">
-              <FileTree
-                files={files}
-                selectedPath={selectedPath}
-                onSelect={handleSelect}
-              />
-            </div>
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel
-            id="git-diff-viewer"
-            order={2}
-            defaultSize={74}
-            minSize={30}
-            className="!overflow-hidden"
-          >
+        <>
+          {/* Mobile layout: stacked diff blocks, file tree lives in a sheet. */}
+          <div className="flex min-h-0 flex-1 flex-col md:hidden">
             <div
-              ref={scrollRef}
-              className="h-full min-h-0 space-y-4 overflow-y-auto p-4"
+              ref={mobileScrollRef}
+              className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
             >
               {files.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -187,14 +200,82 @@ export function GitDiffContent({ issueId }: Props) {
                 files.map((file) => (
                   <DiffFileBlock
                     key={file.path}
-                    ref={setFileRef(file.path)}
+                    ref={setMobileFileRef(file.path)}
                     file={file}
                   />
                 ))
               )}
             </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+            <Sheet open={mobileTreeOpen} onOpenChange={setMobileTreeOpen}>
+              <SheetContent
+                side="left"
+                className="flex w-[85vw] max-w-[360px] flex-col p-0"
+              >
+                <div className="shrink-0 border-b border-border/60 px-3 py-2">
+                  <SheetTitle className="text-sm">Files</SheetTitle>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
+                  <FileTree
+                    files={files}
+                    selectedPath={selectedPath}
+                    onSelect={handleSelect}
+                  />
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+
+          {/* Desktop layout: resizable split with persistent tree. */}
+          <ResizablePanelGroup
+            direction="horizontal"
+            autoSaveId="git-diff-modal"
+            className="hidden min-h-0 flex-1 md:flex"
+          >
+            <ResizablePanel
+              id="git-diff-tree"
+              order={1}
+              defaultSize={26}
+              minSize={15}
+              maxSize={50}
+              className="!overflow-hidden"
+            >
+              <div className="h-full min-h-0 overflow-y-auto border-r border-border/60 px-1 py-2">
+                <FileTree
+                  files={files}
+                  selectedPath={selectedPath}
+                  onSelect={handleSelect}
+                />
+              </div>
+            </ResizablePanel>
+            <ResizableHandle />
+            <ResizablePanel
+              id="git-diff-viewer"
+              order={2}
+              defaultSize={74}
+              minSize={30}
+              className="!overflow-hidden"
+            >
+              <div
+                ref={desktopScrollRef}
+                className="h-full min-h-0 space-y-4 overflow-y-auto p-4"
+              >
+                {files.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    No changes in this worktree.
+                  </div>
+                ) : (
+                  files.map((file) => (
+                    <DiffFileBlock
+                      key={file.path}
+                      ref={setDesktopFileRef(file.path)}
+                      file={file}
+                    />
+                  ))
+                )}
+              </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </>
       )}
     </div>
   );
