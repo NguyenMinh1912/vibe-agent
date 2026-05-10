@@ -25,6 +25,7 @@ import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { CommentsSection } from "./comments/comments-section";
 import { CreatePrButton } from "./create-pr-button";
 import { DeleteIssueDialog } from "./delete-issue-dialog";
+import { IssueDocsSection } from "./docs";
 import { GitDiffButton } from "./git-diff/git-diff-button";
 import {
   InlineDescription,
@@ -243,6 +244,7 @@ function DrawerBody({
           onSave={(description) => save({ description })}
         />
       </div>
+      <IssueDocsSection issueId={issue.id} />
       <IssuePrSection issue={issue} />
       <SessionsSection
         issue={issue}

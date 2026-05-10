@@ -1,0 +1,231 @@
+"use client";
+
+import { Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { TiptapMarkdown } from "@/components/features/docs/tiptap-markdown";
+import { TiptapMarkdownEditor } from "@/components/features/docs/tiptap-markdown-editor";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  ApiClientError,
+  createDocumentRequest,
+  updateDocumentRequest,
+} from "@/lib/api-client";
+import { formatDateTime } from "@/lib/date-format";
+import type { DocumentDTO } from "@/lib/validations/document-schema";
+
+export type IssueDocDialogState =
+  | { mode: "closed" }
+  | { mode: "create" }
+  | { mode: "view"; doc: DocumentDTO }
+  | { mode: "edit"; doc: DocumentDTO };
+
+type Props = {
+  issueId: string;
+  state: IssueDocDialogState;
+  onClose: () => void;
+  onEdit: (doc: DocumentDTO) => void;
+  onView: (doc: DocumentDTO) => void;
+  onSaved: (doc: DocumentDTO, action: "created" | "updated") => void;
+};
+
+const MAX_TITLE = 200;
+
+export function IssueDocDialog({
+  issueId,
+  state,
+  onClose,
+  onEdit,
+  onView,
+  onSaved,
+}: Props) {
+  const open = state.mode !== "closed";
+
+  const initialTitle = state.mode === "view" || state.mode === "edit"
+    ? state.doc.title
+    : "";
+  const initialContent = state.mode === "view" || state.mode === "edit"
+    ? state.doc.content ?? ""
+    : "";
+
+  const [title, setTitle] = useState(initialTitle);
+  const [content, setContent] = useState(initialContent);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Reset draft when the dialog target changes (open/close, switching docs).
+  const targetKey =
+    state.mode === "view" || state.mode === "edit"
+      ? `${state.mode}:${state.doc.id}`
+      : state.mode;
+  useEffect(() => {
+    if (state.mode === "closed") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset draft fields when the dialog target changes
+    setTitle(initialTitle);
+    setContent(initialContent);
+    setError(null);
+    setSaving(false);
+    // targetKey is the only thing that can change between resets; initial*
+    // are derived from state and would re-fire on every parent render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
+
+  function handleOpenChange(next: boolean) {
+    if (saving) return;
+    if (!next) onClose();
+  }
+
+  async function handleSave() {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setError("Title is required");
+      return;
+    }
+    if (trimmed.length > MAX_TITLE) {
+      setError(`Title must be ${MAX_TITLE} characters or fewer`);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      if (state.mode === "create") {
+        const created = await createDocumentRequest({
+          linkEntity: "issue",
+          linkId: issueId,
+          title: trimmed,
+          content,
+        });
+        onSaved(created, "created");
+      } else if (state.mode === "edit") {
+        const updated = await updateDocumentRequest(state.doc.id, {
+          title: trimmed,
+          content,
+        });
+        onSaved(updated, "updated");
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Failed to save doc",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const isEditing = state.mode === "create" || state.mode === "edit";
+  const heading =
+    state.mode === "create"
+      ? "New doc"
+      : state.mode === "edit"
+        ? "Edit doc"
+        : state.mode === "view"
+          ? state.doc.title
+          : "";
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle className="truncate pr-8">{heading}</DialogTitle>
+          {state.mode === "view" ? (
+            <p className="text-xs text-muted-foreground">
+              Updated {formatDateTime(state.doc.updatedAt)}
+            </p>
+          ) : null}
+        </DialogHeader>
+
+        {isEditing ? (
+          <div className="space-y-2">
+            <label
+              htmlFor="issue-doc-title"
+              className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
+            >
+              Title
+            </label>
+            <Input
+              id="issue-doc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Doc title"
+              autoFocus
+              disabled={saving}
+              maxLength={MAX_TITLE}
+            />
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {state.mode === "view" ? (
+            state.doc.content && state.doc.content.trim() ? (
+              <TiptapMarkdown content={state.doc.content} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                This doc is empty.
+              </p>
+            )
+          ) : isEditing ? (
+            <TiptapMarkdownEditor
+              key={state.mode === "edit" ? state.doc.id : "create"}
+              initialMarkdown={initialContent}
+              onChange={setContent}
+            />
+          ) : null}
+        </div>
+
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <DialogFooter>
+          {state.mode === "view" ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onClose}
+                disabled={saving}
+              >
+                Close
+              </Button>
+              <Button type="button" onClick={() => onEdit(state.doc)}>
+                <Pencil className="size-3.5" />
+                Edit
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  if (state.mode === "edit") onView(state.doc);
+                  else onClose();
+                }}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button type="button" onClick={handleSave} disabled={saving}>
+                {saving
+                  ? "Saving…"
+                  : state.mode === "create"
+                    ? "Create"
+                    : "Save"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
