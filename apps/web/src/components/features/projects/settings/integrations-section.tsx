@@ -11,6 +11,7 @@ import {
   ApiClientError,
   disconnectProjectGithubRequest,
 } from "@/lib/api-client";
+import { formatDate } from "@/lib/date-format";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { SectionCard } from "./section-card";
@@ -114,7 +115,7 @@ export function IntegrationsSection({ project }: Props) {
             ) : null}
             {github.connectedAt ? (
               <span className="ml-auto text-xs text-muted-foreground">
-                connected {new Date(github.connectedAt).toLocaleDateString()}
+                connected {formatDate(github.connectedAt)}
               </span>
             ) : null}
           </div>
