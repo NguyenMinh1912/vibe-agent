@@ -4,6 +4,7 @@ import { Maximize2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -182,7 +183,11 @@ export function IssueDrawer({
             </p>
             <div className="-mr-1 ml-auto flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {issue ? (
-                <>
+                // Key by issue.id so action buttons that fetch per-issue
+                // state (e.g. PreviewButton's running/stopped indicator)
+                // remount with fresh state instead of flashing the
+                // previously opened issue's status.
+                <Fragment key={issue.id}>
                   <PreviewButton issueId={issue.id} project={project} />
                   <GitDiffButton issueId={issue.id} />
                   <CreatePrButton
@@ -217,7 +222,7 @@ export function IssueDrawer({
                       <span className="sr-only">Open full detail</span>
                     </Link>
                   </Button>
-                </>
+                </Fragment>
               ) : null}
               <Button
                 type="button"
