@@ -18,6 +18,7 @@ type Shortcut = {
 const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { label: "Esc", title: "Escape", seq: "\x1b" },
   { label: "Tab", title: "Tab", seq: "\t" },
+  { label: "↵", title: "Enter", seq: "\r" },
   {
     label: <ArrowUp className="size-3.5" aria-hidden />,
     title: "Up arrow",
