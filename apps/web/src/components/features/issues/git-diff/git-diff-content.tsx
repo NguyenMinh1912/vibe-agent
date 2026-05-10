@@ -1,6 +1,5 @@
 "use client";
-
-import { ListTree, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListTree, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -41,13 +40,13 @@ export function GitDiffContent({ issueId }: Props) {
   const [pinnedPath, setPinnedPath] = useState<string | null>(null);
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
 
-  // Two scroll containers: one for the desktop split-view, one for the mobile
-  // stacked layout. Whichever is visible holds the file refs that
-  // `scrollToFile` consults.
+  // Desktop keeps every file rendered in one scrollable pane; we hold a ref
+  // map so the file tree can scroll the right block into view.
   const desktopScrollRef = useRef<HTMLDivElement | null>(null);
-  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopFileRefs = useRef(new Map<string, HTMLDivElement>());
-  const mobileFileRefs = useRef(new Map<string, HTMLDivElement>());
+  // Mobile renders one file at a time. The scroll container resets on file
+  // change so the user always lands at the top of the new diff.
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Polls every 2s while mounted. We only call `setDiff` when the payload
   // actually differs (per-file shallow check) so unchanged file blocks don't
@@ -83,24 +82,28 @@ export function GitDiffContent({ issueId }: Props) {
 
   const files = diff?.files ?? EMPTY_FILES;
 
-  const selectedPath = useMemo(() => {
-    if (files.length === 0) return null;
-    if (pinnedPath && files.some((f) => f.path === pinnedPath)) {
-      return pinnedPath;
-    }
-    return files[0].path;
+  const selectedIndex = useMemo(() => {
+    if (files.length === 0) return -1;
+    if (!pinnedPath) return 0;
+    const idx = files.findIndex((f) => f.path === pinnedPath);
+    return idx >= 0 ? idx : 0;
   }, [files, pinnedPath]);
 
-  const scrollToFile = useCallback((path: string) => {
-    // Both layouts stay mounted (CSS-hidden via Tailwind `md:hidden` /
-    // `hidden md:flex`). `offsetParent === null` flags a `display:none`
-    // ancestor, so we pick whichever pane is currently visible.
-    const desktopVisible = desktopScrollRef.current?.offsetParent != null;
-    const container = desktopVisible
-      ? desktopScrollRef.current
-      : mobileScrollRef.current;
-    const refs = desktopVisible ? desktopFileRefs : mobileFileRefs;
-    const el = refs.current.get(path);
+  const selectedFile = selectedIndex >= 0 ? files[selectedIndex] : null;
+  const selectedPath = selectedFile?.path ?? null;
+
+  // Reset the mobile scroll container whenever the selected file changes so
+  // the user starts at the top of the new diff instead of inheriting the
+  // previous file's scroll position.
+  useEffect(() => {
+    if (mobileScrollRef.current) {
+      mobileScrollRef.current.scrollTop = 0;
+    }
+  }, [selectedPath]);
+
+  const scrollDesktopToFile = useCallback((path: string) => {
+    const container = desktopScrollRef.current;
+    const el = desktopFileRefs.current.get(path);
     if (!container || !el) return;
     const top = el.offsetTop - container.offsetTop - 8;
     container.scrollTo({ top, behavior: "smooth" });
@@ -110,23 +113,27 @@ export function GitDiffContent({ issueId }: Props) {
     (path: string) => {
       setPinnedPath(path);
       setMobileTreeOpen(false);
-      scrollToFile(path);
+      scrollDesktopToFile(path);
     },
-    [scrollToFile],
+    [scrollDesktopToFile],
   );
+
+  const handlePrev = useCallback(() => {
+    if (selectedIndex <= 0) return;
+    const prev = files[selectedIndex - 1];
+    if (prev) setPinnedPath(prev.path);
+  }, [files, selectedIndex]);
+
+  const handleNext = useCallback(() => {
+    if (selectedIndex < 0 || selectedIndex >= files.length - 1) return;
+    const next = files[selectedIndex + 1];
+    if (next) setPinnedPath(next.path);
+  }, [files, selectedIndex]);
 
   const setDesktopFileRef = useCallback(
     (path: string) => (el: HTMLDivElement | null) => {
       if (el) desktopFileRefs.current.set(path, el);
       else desktopFileRefs.current.delete(path);
-    },
-    [],
-  );
-
-  const setMobileFileRef = useCallback(
-    (path: string) => (el: HTMLDivElement | null) => {
-      if (el) mobileFileRefs.current.set(path, el);
-      else mobileFileRefs.current.delete(path);
     },
     [],
   );
@@ -141,21 +148,82 @@ export function GitDiffContent({ issueId }: Props) {
     return { added, removed };
   }, [files]);
 
+  const fileName = selectedFile
+    ? selectedFile.path.split("/").pop() ?? selectedFile.path
+    : null;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      {/* Mobile-only menu bar: prominent Files button + current file + prev/next. */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-2 py-2 md:hidden">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 px-2 text-xs"
+          onClick={() => setMobileTreeOpen(true)}
+          disabled={files.length === 0}
+        >
+          <ListTree className="size-4" />
+          Files
+          {files.length > 0 ? (
+            <span className="ml-0.5 rounded bg-muted px-1 text-[10px] font-medium tabular-nums text-muted-foreground">
+              {files.length}
+            </span>
+          ) : null}
+        </Button>
+        <div className="flex min-w-0 flex-1 flex-col leading-tight">
+          {selectedFile ? (
+            <>
+              <span
+                className="truncate font-mono text-[12px] text-foreground"
+                title={selectedFile.path}
+              >
+                {fileName}
+              </span>
+              <span
+                className="truncate text-[10px] text-muted-foreground"
+                title={selectedFile.path}
+              >
+                {selectedFile.path}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">No files</span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="-ml-1 h-7 gap-1.5 px-2 text-xs md:hidden"
-            onClick={() => setMobileTreeOpen(true)}
-            disabled={files.length === 0}
+            size="icon-sm"
+            className="size-8"
+            onClick={handlePrev}
+            disabled={selectedIndex <= 0}
+            aria-label="Previous file"
           >
-            <ListTree className="size-3.5" />
-            Files
+            <ChevronLeft className="size-4" />
           </Button>
+          <span className="min-w-[2.5rem] text-center font-mono text-[10px] tabular-nums text-muted-foreground">
+            {files.length === 0 ? "0/0" : `${selectedIndex + 1}/${files.length}`}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="size-8"
+            onClick={handleNext}
+            disabled={selectedIndex < 0 || selectedIndex >= files.length - 1}
+            aria-label="Next file"
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Desktop-only summary header. */}
+      <div className="hidden shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4 md:flex">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             {files.length} file{files.length === 1 ? "" : "s"} changed
           </span>
@@ -164,7 +232,7 @@ export function GitDiffContent({ issueId }: Props) {
             <span className="ml-2 text-destructive">−{totals.removed}</span>
           </span>
           {diff?.baseRef ? (
-            <span className="hidden font-mono text-[11px] sm:inline">
+            <span className="font-mono text-[11px]">
               vs {diff.baseRef.slice(0, 7)}
             </span>
           ) : null}
@@ -179,6 +247,18 @@ export function GitDiffContent({ issueId }: Props) {
         </div>
       </div>
 
+      {/* Mobile loading/error strip. */}
+      {(loading || error) && (
+        <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[11px] text-muted-foreground md:hidden">
+          {loading ? <Loader2 className="size-3 animate-spin" /> : null}
+          {error ? (
+            <span className="text-destructive" role="alert">
+              {error}
+            </span>
+          ) : null}
+        </div>
+      )}
+
       {loading && !diff ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
           <Loader2 className="mr-2 size-4 animate-spin" />
@@ -186,24 +266,19 @@ export function GitDiffContent({ issueId }: Props) {
         </div>
       ) : (
         <>
-          {/* Mobile layout: stacked diff blocks, file tree lives in a sheet. */}
+          {/* Mobile layout: a single file rendered at a time. The menu bar
+              above drives navigation; the file tree lives in a sheet. */}
           <div className="flex min-h-0 flex-1 flex-col md:hidden">
             <div
               ref={mobileScrollRef}
-              className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+              className="min-h-0 flex-1 overflow-y-auto p-3"
             >
-              {files.length === 0 ? (
+              {selectedFile ? (
+                <DiffFileBlock key={selectedFile.path} file={selectedFile} />
+              ) : (
                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                   No changes in this worktree.
                 </div>
-              ) : (
-                files.map((file) => (
-                  <DiffFileBlock
-                    key={file.path}
-                    ref={setMobileFileRef(file.path)}
-                    file={file}
-                  />
-                ))
               )}
             </div>
             <Sheet open={mobileTreeOpen} onOpenChange={setMobileTreeOpen}>
@@ -212,7 +287,17 @@ export function GitDiffContent({ issueId }: Props) {
                 className="flex w-[85vw] max-w-[360px] flex-col p-0"
               >
                 <div className="shrink-0 border-b border-border/60 px-3 py-2">
-                  <SheetTitle className="text-sm">Files</SheetTitle>
+                  <SheetTitle className="text-sm">
+                    Files
+                    <span className="ml-2 font-mono text-[11px] font-normal text-muted-foreground">
+                      <span className="text-[color:var(--success)]">
+                        +{totals.added}
+                      </span>
+                      <span className="ml-2 text-destructive">
+                        −{totals.removed}
+                      </span>
+                    </span>
+                  </SheetTitle>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
                   <FileTree
