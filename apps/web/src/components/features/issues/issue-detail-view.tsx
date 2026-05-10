@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 import { CommentsSection } from "./comments/comments-section";
+import { IssueDocsSection } from "./docs";
 import {
   InlineDescription,
   InlinePriority,
@@ -153,6 +154,10 @@ export function IssueDetailView({ issue: initial }: Props) {
           projectId={issue.projectId}
           onSave={(description) => save({ description })}
         />
+      </section>
+
+      <section className="border-b border-border/60 p-4 sm:p-5">
+        <IssueDocsSection issueId={issue.id} />
       </section>
 
       <div className="p-4 sm:p-5">
