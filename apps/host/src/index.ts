@@ -75,7 +75,7 @@ export type StartHostServiceOptions = {
   port?: number;
   /** Shared secret. Falls back to HOST_SERVICE_TOKEN. */
   token?: string;
-  /** Web app base URL for the outbox relay. Falls back to WEB_BASE_URL. */
+  /** Web app base URL for the outbox relay. Falls back to APP_URL. */
   webBaseUrl?: string;
 };
 
@@ -124,7 +124,7 @@ export async function startHostService(
   // dev when running host without web), in which case events still pile
   // up in SQLite and are delivered on the next boot with one set.
   let relayHandle: RelayHandle | null = null;
-  const webBaseUrl = (options.webBaseUrl ?? process.env.WEB_BASE_URL)?.trim();
+  const webBaseUrl = (options.webBaseUrl ?? process.env.APP_URL)?.trim();
   if (webBaseUrl) {
     relayHandle = startOutboxRelay({ webBaseUrl, token });
     console.log(`[host] outbox relay -> ${webBaseUrl}`);

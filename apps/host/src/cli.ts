@@ -27,7 +27,7 @@ Options:
   -v, --version         Print the host protocol version.
 
 Environment fallbacks (used when a flag is omitted):
-  HOST_SERVICE_TOKEN, WEB_BASE_URL, PORT, HOST_DB_PATH
+  HOST_SERVICE_TOKEN, APP_URL, PORT, HOST_DB_PATH
 `.trim();
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   // reads process.env (e.g. resolveDbPath) sees the same configuration
   // a user would get from a .env file. Args win over pre-existing env.
   if (args.token) process.env.HOST_SERVICE_TOKEN = args.token;
-  if (args.appUrl) process.env.WEB_BASE_URL = args.appUrl;
+  if (args.appUrl) process.env.APP_URL = args.appUrl;
   if (args.port !== undefined) process.env.PORT = String(args.port);
   if (args.dbPath) process.env.HOST_DB_PATH = args.dbPath;
 

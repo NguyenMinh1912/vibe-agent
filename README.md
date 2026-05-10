@@ -122,8 +122,10 @@ node apps/host/dist/cli.js --token <CONNECT_TOKEN> --app-url http://localhost:30
 ```
 
 The CLI takes the same env vars as the long-form service
-(`HOST_SERVICE_TOKEN`, `WEB_BASE_URL`, `PORT`, `HOST_DB_PATH`) — flags
-override env when both are present.
+(`HOST_SERVICE_TOKEN`, `APP_URL`, `PORT`, `HOST_DB_PATH`) — flags
+override env when both are present. `apps/host/.env` is auto-created
+from `.env.example` on first `pnpm host:dev`, so the dev path doesn't
+need flags.
 
 When `HOST_SERVICE_URL` is set, every host-touching call (filesystem,
 worktrees, sessions, agents, terminals, git/gh, editor) crosses to
