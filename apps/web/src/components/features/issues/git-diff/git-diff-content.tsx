@@ -13,6 +13,7 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { ApiClientError, getIssueDiffRequest } from "@/lib/api-client";
 import type {
   IssueDiffDTO,
@@ -30,6 +31,7 @@ type Props = {
 };
 
 export function GitDiffContent({ issueId }: Props) {
+  const isMobile = useIsMobile();
   const [diff, setDiff] = useState<IssueDiffDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -152,123 +154,98 @@ export function GitDiffContent({ issueId }: Props) {
     ? selectedFile.path.split("/").pop() ?? selectedFile.path
     : null;
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Mobile-only menu bar: prominent Files button + current file + prev/next. */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-2 py-2 md:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 shrink-0 gap-1.5 px-2 text-xs"
-          onClick={() => setMobileTreeOpen(true)}
-          disabled={files.length === 0}
-        >
-          <ListTree className="size-4" />
-          Files
-          {files.length > 0 ? (
-            <span className="ml-0.5 rounded bg-muted px-1 text-[10px] font-medium tabular-nums text-muted-foreground">
-              {files.length}
-            </span>
-          ) : null}
-        </Button>
-        <div className="flex min-w-0 flex-1 flex-col leading-tight">
-          {selectedFile ? (
-            <>
-              <span
-                className="truncate font-mono text-[12px] text-foreground"
-                title={selectedFile.path}
-              >
-                {fileName}
-              </span>
-              <span
-                className="truncate text-[10px] text-muted-foreground"
-                title={selectedFile.path}
-              >
-                {selectedFile.path}
-              </span>
-            </>
-          ) : (
-            <span className="text-xs text-muted-foreground">No files</span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+  // Branch on a JS viewport hook so only one layout tree mounts. Toggling
+  // both trees with `md:hidden` showed mobile + desktop chrome together on
+  // some devices.
+  if (isMobile) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-2 py-2">
           <Button
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="size-8"
-            onClick={handlePrev}
-            disabled={selectedIndex <= 0}
-            aria-label="Previous file"
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 gap-1.5 px-2 text-xs"
+            onClick={() => setMobileTreeOpen(true)}
+            disabled={files.length === 0}
           >
-            <ChevronLeft className="size-4" />
+            <ListTree className="size-4" />
+            Files
+            {files.length > 0 ? (
+              <span className="ml-0.5 rounded bg-muted px-1 text-[10px] font-medium tabular-nums text-muted-foreground">
+                {files.length}
+              </span>
+            ) : null}
           </Button>
-          <span className="min-w-[2.5rem] text-center font-mono text-[10px] tabular-nums text-muted-foreground">
-            {files.length === 0 ? "0/0" : `${selectedIndex + 1}/${files.length}`}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="size-8"
-            onClick={handleNext}
-            disabled={selectedIndex < 0 || selectedIndex >= files.length - 1}
-            aria-label="Next file"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Desktop-only summary header. */}
-      <div className="hidden shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4 md:flex">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            {files.length} file{files.length === 1 ? "" : "s"} changed
-          </span>
-          <span className="font-mono">
-            <span className="text-[color:var(--success)]">+{totals.added}</span>
-            <span className="ml-2 text-destructive">−{totals.removed}</span>
-          </span>
-          {diff?.baseRef ? (
-            <span className="font-mono text-[11px]">
-              vs {diff.baseRef.slice(0, 7)}
+          <div className="flex min-w-0 flex-1 flex-col leading-tight">
+            {selectedFile ? (
+              <>
+                <span
+                  className="truncate font-mono text-[12px] text-foreground"
+                  title={selectedFile.path}
+                >
+                  {fileName}
+                </span>
+                <span
+                  className="truncate text-[10px] text-muted-foreground"
+                  title={selectedFile.path}
+                >
+                  {selectedFile.path}
+                </span>
+              </>
+            ) : (
+              <span className="text-xs text-muted-foreground">No files</span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-8"
+              onClick={handlePrev}
+              disabled={selectedIndex <= 0}
+              aria-label="Previous file"
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <span className="min-w-[2.5rem] text-center font-mono text-[10px] tabular-nums text-muted-foreground">
+              {files.length === 0
+                ? "0/0"
+                : `${selectedIndex + 1}/${files.length}`}
             </span>
-          ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-8"
+              onClick={handleNext}
+              disabled={selectedIndex < 0 || selectedIndex >= files.length - 1}
+              aria-label="Next file"
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {loading ? <Loader2 className="size-3 animate-spin" /> : null}
-          {error ? (
-            <span className="text-destructive" role="alert">
-              {error}
-            </span>
-          ) : null}
-        </div>
-      </div>
 
-      {/* Mobile loading/error strip. */}
-      {(loading || error) && (
-        <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[11px] text-muted-foreground md:hidden">
-          {loading ? <Loader2 className="size-3 animate-spin" /> : null}
-          {error ? (
-            <span className="text-destructive" role="alert">
-              {error}
-            </span>
-          ) : null}
-        </div>
-      )}
+        {(loading || error) && (
+          <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[11px] text-muted-foreground">
+            {loading ? <Loader2 className="size-3 animate-spin" /> : null}
+            {error ? (
+              <span className="text-destructive" role="alert">
+                {error}
+              </span>
+            ) : null}
+          </div>
+        )}
 
-      {loading && !diff ? (
-        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" />
-          Loading diff…
-        </div>
-      ) : (
-        <>
-          {/* Mobile layout: a single file rendered at a time. The menu bar
-              above drives navigation; the file tree lives in a sheet. */}
-          <div className="flex min-h-0 flex-1 flex-col md:hidden">
+        {loading && !diff ? (
+          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            <Loader2 className="mr-2 size-4 animate-spin" />
+            Loading diff…
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">
             <div
               ref={mobileScrollRef}
               className="min-h-0 flex-1 overflow-y-auto p-3"
@@ -309,58 +286,93 @@ export function GitDiffContent({ issueId }: Props) {
               </SheetContent>
             </Sheet>
           </div>
+        )}
+      </div>
+    );
+  }
 
-          {/* Desktop layout: resizable split with persistent tree. */}
-          <ResizablePanelGroup
-            direction="horizontal"
-            autoSaveId="git-diff-modal"
-            className="hidden min-h-0 flex-1 md:flex"
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            {files.length} file{files.length === 1 ? "" : "s"} changed
+          </span>
+          <span className="font-mono">
+            <span className="text-[color:var(--success)]">+{totals.added}</span>
+            <span className="ml-2 text-destructive">−{totals.removed}</span>
+          </span>
+          {diff?.baseRef ? (
+            <span className="font-mono text-[11px]">
+              vs {diff.baseRef.slice(0, 7)}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {loading ? <Loader2 className="size-3 animate-spin" /> : null}
+          {error ? (
+            <span className="text-destructive" role="alert">
+              {error}
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {loading && !diff ? (
+        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+          <Loader2 className="mr-2 size-4 animate-spin" />
+          Loading diff…
+        </div>
+      ) : (
+        <ResizablePanelGroup
+          direction="horizontal"
+          autoSaveId="git-diff-modal"
+          className="min-h-0 flex-1"
+        >
+          <ResizablePanel
+            id="git-diff-tree"
+            order={1}
+            defaultSize={26}
+            minSize={15}
+            maxSize={50}
+            className="!overflow-hidden"
           >
-            <ResizablePanel
-              id="git-diff-tree"
-              order={1}
-              defaultSize={26}
-              minSize={15}
-              maxSize={50}
-              className="!overflow-hidden"
+            <div className="h-full min-h-0 overflow-y-auto border-r border-border/60 px-1 py-2">
+              <FileTree
+                files={files}
+                selectedPath={selectedPath}
+                onSelect={handleSelect}
+              />
+            </div>
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel
+            id="git-diff-viewer"
+            order={2}
+            defaultSize={74}
+            minSize={30}
+            className="!overflow-hidden"
+          >
+            <div
+              ref={desktopScrollRef}
+              className="h-full min-h-0 space-y-4 overflow-y-auto p-4"
             >
-              <div className="h-full min-h-0 overflow-y-auto border-r border-border/60 px-1 py-2">
-                <FileTree
-                  files={files}
-                  selectedPath={selectedPath}
-                  onSelect={handleSelect}
-                />
-              </div>
-            </ResizablePanel>
-            <ResizableHandle />
-            <ResizablePanel
-              id="git-diff-viewer"
-              order={2}
-              defaultSize={74}
-              minSize={30}
-              className="!overflow-hidden"
-            >
-              <div
-                ref={desktopScrollRef}
-                className="h-full min-h-0 space-y-4 overflow-y-auto p-4"
-              >
-                {files.length === 0 ? (
-                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                    No changes in this worktree.
-                  </div>
-                ) : (
-                  files.map((file) => (
-                    <DiffFileBlock
-                      key={file.path}
-                      ref={setDesktopFileRef(file.path)}
-                      file={file}
-                    />
-                  ))
-                )}
-              </div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </>
+              {files.length === 0 ? (
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                  No changes in this worktree.
+                </div>
+              ) : (
+                files.map((file) => (
+                  <DiffFileBlock
+                    key={file.path}
+                    ref={setDesktopFileRef(file.path)}
+                    file={file}
+                  />
+                ))
+              )}
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
       )}
     </div>
   );
