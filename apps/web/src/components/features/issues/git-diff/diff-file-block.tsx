@@ -78,7 +78,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
   return (
     <div
       className={cn(
-        "flex whitespace-pre",
+        "flex whitespace-pre-wrap",
         line.kind === "added" && "bg-[color:var(--success)]/10",
         line.kind === "removed" && "bg-destructive/10",
       )}
