@@ -29,7 +29,7 @@ vibe-agent --token <CONNECT_TOKEN> --app-url <APP_URL>
 | Flag            | Env fallback           | Default          | Description                                            |
 | --------------- | ---------------------- | ---------------- | ------------------------------------------------------ |
 | `--token`       | `HOST_SERVICE_TOKEN`   | _(required)_     | Shared secret matching the web app's token.            |
-| `--app-url`     | `WEB_BASE_URL`         | _(unset)_        | Web app base URL events are pushed to.                 |
+| `--app-url`     | `APP_URL`              | _(unset)_        | Web app base URL events are pushed to.                 |
 | `--port`        | `PORT`                 | `4000`           | Local bind port (loopback only — don't expose).        |
 | `--db-path`     | `HOST_DB_PATH`         | `./data/host.db` | SQLite file holding agent events + outbox.             |
 | `--help`        |                        |                  | Show usage.                                            |
