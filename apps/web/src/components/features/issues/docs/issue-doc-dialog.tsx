@@ -132,9 +132,11 @@ export function IssueDocDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col gap-4">
-        <DialogHeader>
-          <DialogTitle className="truncate pr-8">{heading}</DialogTitle>
+      <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-3xl sm:rounded-lg sm:border">
+        <DialogHeader className="shrink-0 border-b border-border/60 px-3 py-3 sm:px-6 sm:py-4">
+          <DialogTitle className="truncate pr-8 text-sm sm:text-base">
+            {heading}
+          </DialogTitle>
           {state.mode === "view" ? (
             <p className="text-xs text-muted-foreground">
               Updated {formatDateTime(state.doc.updatedAt)}
@@ -143,7 +145,7 @@ export function IssueDocDialog({
         </DialogHeader>
 
         {isEditing ? (
-          <div className="space-y-2">
+          <div className="shrink-0 space-y-2 border-b border-border/60 px-3 py-3 sm:px-6 sm:py-4">
             <label
               htmlFor="issue-doc-title"
               className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
@@ -162,7 +164,7 @@ export function IssueDocDialog({
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
           {state.mode === "view" ? (
             state.doc.content && state.doc.content.trim() ? (
               <TiptapMarkdown content={state.doc.content} />
@@ -181,12 +183,15 @@ export function IssueDocDialog({
         </div>
 
         {error ? (
-          <p className="text-sm text-destructive" role="alert">
+          <p
+            className="shrink-0 px-3 pt-2 text-sm text-destructive sm:px-6"
+            role="alert"
+          >
             {error}
           </p>
         ) : null}
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t border-border/60 px-3 py-3 sm:px-6 sm:py-4">
           {state.mode === "view" ? (
             <>
               <Button
