@@ -3,7 +3,14 @@
 import { Maximize2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 
 import {
   Sheet,
@@ -40,13 +47,36 @@ import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { OpenOnlineEditorButton } from "./open-online-editor-button";
 import { PreviewButton } from "./preview-button";
 
+type IssueDrawerControl = {
+  openIssue: (issueId: string) => void;
+};
+
+const IssueDrawerControlContext = createContext<IssueDrawerControl | null>(
+  null,
+);
+
+export function useIssueDrawer(): IssueDrawerControl | null {
+  return useContext(IssueDrawerControlContext);
+}
+
 type Props = {
   project: ProjectDTO;
   issues: IssueDTO[];
   onIssueUpdate?: (updated: IssueDTO) => void;
+  // Renders inside the drawer's provider so list rows / kanban cards can
+  // call `openIssue()` from context. Without this, opening relies on a
+  // URL change to fire the URL→state sync — which is a no-op when the URL
+  // already points at the clicked issue (e.g. after closing the drawer
+  // while the URL transition is still pending).
+  children?: React.ReactNode;
 };
 
-export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
+export function IssueDrawer({
+  project,
+  issues,
+  onIssueUpdate,
+  children,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -105,6 +135,25 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
     syncUrl({ issue: null, session: null });
   }, [syncUrl]);
 
+  const openIssue = useCallback(
+    (id: string) => {
+      // Mirror the close() pattern: drive local state synchronously so the
+      // Sheet flips open immediately, then push the URL update through the
+      // transition. We also bump trackedUrlIssue to the same id so the
+      // render-phase URL→state sync below treats this as already-applied
+      // and doesn't fight us if the URL takes a tick to catch up.
+      setIssueId(id);
+      setTrackedUrlIssue(id);
+      syncUrl({ issue: id, session: sessionId });
+    },
+    [sessionId, syncUrl],
+  );
+
+  const drawerControl = useMemo<IssueDrawerControl>(
+    () => ({ openIssue }),
+    [openIssue],
+  );
+
   const setSelectedSession = useCallback(
     (id: string | null) => {
       setSessionId(id);
@@ -114,84 +163,90 @@ export function IssueDrawer({ project, issues, onIssueUpdate }: Props) {
   );
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) close();
-      }}
-    >
-      <SheetContent
-        side="right"
-        className="flex flex-col p-0"
-        aria-describedby={undefined}
+    <IssueDrawerControlContext.Provider value={drawerControl}>
+      {children}
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
       >
-        <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
-          <p className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
-            Issue
-          </p>
-          <div className="-mr-1 ml-auto flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {issue ? (
-              <>
-                <PreviewButton issueId={issue.id} project={project} />
-                <GitDiffButton issueId={issue.id} />
-                <CreatePrButton
-                  issueId={issue.id}
-                  projectId={project.id}
-                  defaultTitle={issue.title}
-                  defaultBody={issue.description ?? ""}
-                  existingPrUrl={issue.prUrl}
-                  onCreated={(url) =>
-                    onIssueUpdate?.({ ...issue, prUrl: url })
-                  }
-                />
-                <OpenOnlineEditorButton projectId={project.id} issueId={issue.id} />
-                <OpenInVSCodeButton issueId={issue.id} />
-                <OpenInTerminalButton issueId={issue.id} onOpened={close} />
-                <DeleteIssueAction issue={issue} onDeleted={close} />
-                <span
-                  aria-hidden
-                  className="mx-1 h-4 w-px shrink-0 bg-border/60"
-                />
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Open full detail"
-                >
-                  <Link href={`/projects/${project.id}/issues/${issue.id}`}>
-                    <Maximize2 className="size-4" />
-                    <span className="sr-only">Open full detail</span>
-                  </Link>
-                </Button>
-              </>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={close}
-              title="Close"
-            >
-              <X className="size-4" />
-              <span className="sr-only">Close</span>
-            </Button>
+        <SheetContent
+          side="right"
+          className="flex flex-col p-0"
+          aria-describedby={undefined}
+        >
+          <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
+            <p className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
+              Issue
+            </p>
+            <div className="-mr-1 ml-auto flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {issue ? (
+                <>
+                  <PreviewButton issueId={issue.id} project={project} />
+                  <GitDiffButton issueId={issue.id} />
+                  <CreatePrButton
+                    issueId={issue.id}
+                    projectId={project.id}
+                    defaultTitle={issue.title}
+                    defaultBody={issue.description ?? ""}
+                    existingPrUrl={issue.prUrl}
+                    onCreated={(url) =>
+                      onIssueUpdate?.({ ...issue, prUrl: url })
+                    }
+                  />
+                  <OpenOnlineEditorButton
+                    projectId={project.id}
+                    issueId={issue.id}
+                  />
+                  <OpenInVSCodeButton issueId={issue.id} />
+                  <OpenInTerminalButton issueId={issue.id} onOpened={close} />
+                  <DeleteIssueAction issue={issue} onDeleted={close} />
+                  <span
+                    aria-hidden
+                    className="mx-1 h-4 w-px shrink-0 bg-border/60"
+                  />
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Open full detail"
+                  >
+                    <Link href={`/projects/${project.id}/issues/${issue.id}`}>
+                      <Maximize2 className="size-4" />
+                      <span className="sr-only">Open full detail</span>
+                    </Link>
+                  </Button>
+                </>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={close}
+                title="Close"
+              >
+                <X className="size-4" />
+                <span className="sr-only">Close</span>
+              </Button>
+            </div>
           </div>
-        </div>
 
-        {issue ? (
-          <DrawerBody
-            issue={issue}
-            selectedSessionId={sessionId}
-            onSelectSession={setSelectedSession}
-          />
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
-            <SheetTitle className="text-base">Issue not found</SheetTitle>
-            <p>It may have been deleted or moved.</p>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
+          {issue ? (
+            <DrawerBody
+              issue={issue}
+              selectedSessionId={sessionId}
+              onSelectSession={setSelectedSession}
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+              <SheetTitle className="text-base">Issue not found</SheetTitle>
+              <p>It may have been deleted or moved.</p>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+    </IssueDrawerControlContext.Provider>
   );
 }
 

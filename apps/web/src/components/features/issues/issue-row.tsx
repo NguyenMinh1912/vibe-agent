@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { AgentStatusIndicator } from "./agent-status-indicator";
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
+import { useIssueDrawer } from "./issue-drawer";
 
 type Props = {
   issue: IssueDTO;
@@ -43,9 +44,19 @@ export function IssueRow({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const drawer = useIssueDrawer();
   const active = searchParams.get("issue") === issue.id;
 
   function open() {
+    // Prefer the drawer's imperative opener so a click reliably opens it
+    // even when the URL already points at this issue (e.g. after the
+    // user closed the drawer while the URL transition is still in
+    // flight). Falls back to URL-only navigation when no drawer is
+    // mounted in the tree.
+    if (drawer) {
+      drawer.openIssue(issue.id);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.set("issue", issue.id);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
