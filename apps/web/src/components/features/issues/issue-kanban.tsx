@@ -27,6 +27,7 @@ import {
   dbStatusToIcon,
 } from "./issue-display";
 import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
+import { useIssueDrawer } from "./issue-drawer";
 
 const DRAG_MIME = "application/x-vibe-issue";
 
@@ -269,9 +270,15 @@ function KanbanCard({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const drawer = useIssueDrawer();
   const active = searchParams.get("issue") === issue.id;
 
   function open() {
+    // See IssueRow for why we prefer the drawer's imperative opener.
+    if (drawer) {
+      drawer.openIssue(issue.id);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.set("issue", issue.id);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });

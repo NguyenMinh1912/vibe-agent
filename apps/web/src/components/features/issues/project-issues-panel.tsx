@@ -318,7 +318,11 @@ export function ProjectIssuesPanel({
   }, [project.id, filterSet, searchActive, triggerRefresh]);
 
   return (
-    <>
+    <IssueDrawer
+      project={project}
+      issues={issues}
+      onIssueUpdate={handleIssueUpdate}
+    >
       <IssuesSection
         projectId={project.id}
         issues={issues}
@@ -337,11 +341,6 @@ export function ProjectIssuesPanel({
         selectedViewId={selectedViewId}
         onViewSelect={handleViewSelect}
       />
-      <IssueDrawer
-        project={project}
-        issues={issues}
-        onIssueUpdate={handleIssueUpdate}
-      />
-    </>
+    </IssueDrawer>
   );
 }

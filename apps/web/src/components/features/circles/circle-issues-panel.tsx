@@ -244,7 +244,11 @@ export function CircleIssuesPanel({
   );
 
   return (
-    <>
+    <IssueDrawer
+      project={project}
+      issues={issues}
+      onIssueUpdate={handleIssueUpdate}
+    >
       {actionError ? (
         <p className="text-sm text-destructive" role="alert">
           {actionError}
@@ -284,11 +288,6 @@ export function CircleIssuesPanel({
           </Button>
         }
       />
-      <IssueDrawer
-        project={project}
-        issues={issues}
-        onIssueUpdate={handleIssueUpdate}
-      />
       <AddIssuesToCircleDialog
         open={addOpen}
         projectId={project.id}
@@ -297,6 +296,6 @@ export function CircleIssuesPanel({
         onOpenChange={setAddOpen}
         onAdded={handleAdded}
       />
-    </>
+    </IssueDrawer>
   );
 }
