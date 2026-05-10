@@ -233,7 +233,11 @@ export function IssueDrawer({
           </div>
 
           {issue ? (
+            // Remount on issue change so async sections (comments, sessions,
+            // docs, PR) reset to their loading state instead of flashing the
+            // previously opened issue's data while new data fetches.
             <DrawerBody
+              key={issue.id}
               issue={issue}
               selectedSessionId={sessionId}
               onSelectSession={setSelectedSession}
