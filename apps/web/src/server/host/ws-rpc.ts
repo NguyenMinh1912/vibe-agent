@@ -1,9 +1,30 @@
 import "server-only";
 
 import {
+  AgentRunResponseSchema,
   BrowseFolderResponseSchema,
+  CreateFolderResponseSchema,
+  CreatePullRequestResponseSchema,
+  EnsureIssueWorktreeResponseSchema,
+  GetDiffResponseSchema,
+  HealthResponseSchema,
+  ListActiveAgentRunsResponseSchema,
+  ListRunningSessionsResponseSchema,
+  OpenEditorResponseSchema,
+  SearchProjectFilesResponseSchema,
   type BrowseFolderRequest,
+  type CreateFolderRequest,
+  type CreatePullRequestRequest,
+  type EnsureIssueWorktreeRequest,
+  type GetDiffRequest,
+  type OpenEditorRequest,
+  type SearchProjectFilesRequest,
+  type TmuxBootstrapRequest,
+  type TmuxHasSessionRequest,
+  type TmuxKillSessionRequest,
+  type TmuxSendKeysRequest,
 } from "@vibe/host-protocol";
+import { z } from "zod";
 
 import { ApiError } from "@/lib/api";
 import {
@@ -12,6 +33,13 @@ import {
   HostRpcError,
   HostRpcTimeoutError,
 } from "@/server/host-agent/registry";
+import { findIssueById } from "@/server/issues/issue.repository";
+import { finalizePullRequest } from "@/server/issues/pr";
+import { findProjectById } from "@/server/projects/project.repository";
+import {
+  issueBranchName,
+  issueWorktreePath,
+} from "@/server/sessions/worktree";
 
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
@@ -22,10 +50,15 @@ import type { HostClient } from "./protocol";
  * connection at call time so adapter instances survive disconnect /
  * reconnect cycles.
  *
- * Methods not yet ported fall through to `inProcessHostClient`. Once
- * every HostClient method has a WS-RPC implementation here the legacy
- * inbound HTTP server in `apps/host` can be deleted (the M2 → M3
- * cleanup step).
+ * Mirrors the method list in `http.ts` one-to-one: same method names
+ * are ported, same DB-resolution patterns (e.g. `getIssueDiff` looks
+ * up project/issue here and only sends path strings across the wire,
+ * keeping the host stateless about web's tables).
+ *
+ * Methods not yet ported (streaming, global terminals) fall through
+ * to `inProcessHostClient`. Once every HostClient method has a
+ * WS-RPC implementation here the legacy inbound HTTP server in
+ * `apps/host` can be deleted (M2.5 cleanup).
  */
 export function createWsRpcHostClient(hostId: string): HostClient {
   function requireConnection() {
@@ -47,13 +80,156 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     }
   }
 
+  const ensureIssueWorktreeImpl: HostClient["ensureIssueWorktree"] = async (
+    input,
+  ) => {
+    const body: EnsureIssueWorktreeRequest = input;
+    const result = await rpc("worktree.ensure", body);
+    return EnsureIssueWorktreeResponseSchema.parse(result).worktreePath;
+  };
+
+  const tmuxBootstrap = (body: TmuxBootstrapRequest) =>
+    rpc<null>("tmux.bootstrap", body).then(() => undefined);
+  const tmuxHasSession = (body: TmuxHasSessionRequest) =>
+    rpc("tmux.hasSession", body).then((raw) =>
+      z.object({ exists: z.boolean() }).parse(raw),
+    );
+  const tmuxKillSession = (body: TmuxKillSessionRequest) =>
+    rpc<null>("tmux.killSession", body).then(() => undefined);
+  const tmuxSendKeys = (body: TmuxSendKeysRequest) =>
+    rpc<null>("tmux.sendKeys", body).then(() => undefined);
+
   return {
     ...inProcessHostClient,
 
-    browseFolder: async (input) => {
+    health: () =>
+      rpc("health", null).then((raw) => HealthResponseSchema.parse(raw)),
+
+    listRunningSessions: () =>
+      rpc("sessions.running", null).then((raw) =>
+        ListRunningSessionsResponseSchema.parse(raw),
+      ),
+
+    // ---- Tmux primitives -------------------------------------------------
+
+    tmuxBootstrap: (input) => tmuxBootstrap(input),
+    tmuxHasSession: async (name) =>
+      (await tmuxHasSession({ name })).exists,
+    tmuxKillSession: (name) => tmuxKillSession({ name }),
+    tmuxSendKeysLiteral: (name, data) =>
+      tmuxSendKeys({ name, data, raw: false }),
+    // streamTmuxOutput intentionally left as the in-process fallback —
+    // streams need WS-multiplexing extensions to the agent-link
+    // protocol (M2.3) before they can go this route.
+
+    // ---- Agent runtime --------------------------------------------------
+
+    runAgent: (spec) =>
+      rpc("agent.run", spec).then((raw) =>
+        AgentRunResponseSchema.parse(raw),
+      ),
+
+    reattachAgentRun: (input) =>
+      rpc<null>("agent.reattach", input).then(() => undefined),
+
+    listActiveAgentRuns: () =>
+      rpc("agent.active", null).then(
+        (raw) => ListActiveAgentRunsResponseSchema.parse(raw).runs,
+      ),
+
+    cancelAgentRun: (sessionId) =>
+      rpc<null>("agent.cancel", { sessionId }).then(() => undefined),
+
+    // streamAgentRun stays on the in-process fallback — see streamTmuxOutput.
+
+    cleanupAgent: (input) =>
+      rpc<null>("agent.cleanup", input).then(() => undefined),
+
+    // ---- Filesystem ----------------------------------------------------
+
+    browseFolder: (input) => {
       const body: BrowseFolderRequest = { path: input.path };
-      const raw = await rpc("filesystem.browse", body);
-      return BrowseFolderResponseSchema.parse(raw);
+      return rpc("filesystem.browse", body).then((raw) =>
+        BrowseFolderResponseSchema.parse(raw),
+      );
+    },
+
+    createFolder: (input) => {
+      const body: CreateFolderRequest = input;
+      return rpc("filesystem.createFolder", body).then((raw) =>
+        CreateFolderResponseSchema.parse(raw),
+      );
+    },
+
+    searchProjectFiles: async (projectId, query) => {
+      const project = await findProjectById(projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+      const body: SearchProjectFilesRequest = {
+        repoPath: project.repoPath,
+        query: query.q,
+        limit: query.limit,
+      };
+      return rpc("filesystem.search", body).then((raw) =>
+        SearchProjectFilesResponseSchema.parse(raw),
+      );
+    },
+
+    // ---- Editor --------------------------------------------------------
+
+    openInVSCode: (path, options = {}) => {
+      const body: OpenEditorRequest = { path, sshHost: options.sshHost };
+      return rpc("editor.open", body).then((raw) =>
+        OpenEditorResponseSchema.parse(raw),
+      );
+    },
+
+    // ---- Worktrees -----------------------------------------------------
+
+    ensureIssueWorktree: ensureIssueWorktreeImpl,
+
+    // ---- Issue diff / PR ------------------------------------------------
+
+    getIssueDiff: async (issueId) => {
+      const issue = await findIssueById(issueId);
+      if (!issue) throw ApiError.notFound("Issue not found");
+      const project = await findProjectById(issue.projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+      const body: GetDiffRequest = {
+        worktreePath: issueWorktreePath(project.repoPath, issue.key),
+      };
+      return rpc("git.diff", body).then((raw) =>
+        GetDiffResponseSchema.parse(raw),
+      );
+    },
+
+    createPullRequest: async (issueId, input) => {
+      const issue = await findIssueById(issueId);
+      if (!issue) throw ApiError.notFound("Issue not found");
+      const project = await findProjectById(issue.projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+
+      // Same pre-step the HTTP adapter does — the host needs the
+      // worktree before `gh pr create` will push.
+      await ensureIssueWorktreeImpl({
+        repoPath: project.repoPath,
+        issueKey: issue.key,
+      });
+
+      const body: CreatePullRequestRequest = {
+        worktreePath: issueWorktreePath(project.repoPath, issue.key),
+        branchName: issueBranchName(issue.key),
+        title: input.title,
+        body: input.body,
+        draft: input.draft,
+        base: input.base,
+      };
+      const result = await rpc("git.pr", body).then((raw) =>
+        CreatePullRequestResponseSchema.parse(raw),
+      );
+
+      // DB write stays on the web side — same boundary as http.ts.
+      await finalizePullRequest(issueId, result.url);
+      return result;
     },
   };
 }
