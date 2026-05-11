@@ -50,9 +50,11 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
     sessionId: row.sessionId,
     sessionStatus: row.sessionStatus,
     content: row.content,
+    data: row.data,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     actorType: row.actorType,
+    type: row.type,
     author,
   };
 }
@@ -113,15 +115,21 @@ export async function createAgentIssueComment(
   sessionId: string | null,
   content: string,
   parentId: string | null = null,
+  options: {
+    type?: "comment" | "agent_question_comment";
+    data?: string | null;
+  } = {},
 ): Promise<CommentDTO> {
   const inserted = await insertComment({
     issueId,
     actorType: "agent",
+    type: options.type ?? "comment",
     authorId: null,
     agentId,
     sessionId,
     parentId,
     content,
+    data: options.data ?? null,
   });
   const withAuthor = await findCommentWithAuthorById(inserted.id);
   if (!withAuthor) throw new Error("Agent comment vanished after insert");

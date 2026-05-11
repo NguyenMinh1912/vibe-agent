@@ -25,11 +25,13 @@ const SELECT_FIELDS = {
   id: comments.id,
   issueId: comments.issueId,
   actorType: comments.actorType,
+  type: comments.type,
   authorId: comments.authorId,
   agentId: comments.agentId,
   sessionId: comments.sessionId,
   parentId: comments.parentId,
   content: comments.content,
+  data: comments.data,
   createdAt: comments.createdAt,
   updatedAt: comments.updatedAt,
   userName: users.name,
@@ -43,11 +45,13 @@ type Row = {
   id: string;
   issueId: string;
   actorType: "user" | "agent";
+  type: "comment" | "agent_question_comment";
   authorId: string | null;
   agentId: string | null;
   sessionId: string | null;
   parentId: string | null;
   content: string;
+  data: string | null;
   createdAt: Date;
   updatedAt: Date;
   userName: string | null;
@@ -62,11 +66,13 @@ function toCommentWithAuthor(row: Row): CommentWithAuthor {
     id: row.id,
     issueId: row.issueId,
     actorType: row.actorType,
+    type: row.type,
     authorId: row.authorId,
     agentId: row.agentId,
     sessionId: row.sessionId,
     parentId: row.parentId,
     content: row.content,
+    data: row.data,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     user:

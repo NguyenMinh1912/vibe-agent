@@ -31,6 +31,17 @@ export function CommentsSection({ issueId }: Props) {
     return map;
   }, [comments]);
 
+  // First reply per parent — drives the locked / "answered" state on
+  // agent_question_comment renderings. Comments arrive ordered by
+  // createdAt so first-seen wins.
+  const firstReplyByParent = useMemo(() => {
+    const map = new Map<string, CommentDTO>();
+    for (const c of comments) {
+      if (c.parentId && !map.has(c.parentId)) map.set(c.parentId, c);
+    }
+    return map;
+  }, [comments]);
+
   const visibleComments = useMemo(() => {
     if (showAll || comments.length <= PAGE_SIZE) return comments;
     return comments.slice(-PAGE_SIZE);
@@ -80,6 +91,7 @@ export function CommentsSection({ issueId }: Props) {
                   parent={
                     comment.parentId ? byId.get(comment.parentId) : undefined
                   }
+                  firstReply={firstReplyByParent.get(comment.id)}
                   currentUserId={user.id}
                   isAdmin={isAdmin}
                   replying={replyingTo === comment.id}

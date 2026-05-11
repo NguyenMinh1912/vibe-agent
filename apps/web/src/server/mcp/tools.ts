@@ -464,12 +464,18 @@ const askUserQuestionTool: ToolDefinition = {
     const session = agentId
       ? await findLatestAgentSessionByAgent(input.issueId, agentId)
       : null;
+    // Markdown `content` is the fallback view for clients that don't
+    // know about agent_question_comment; the structured `data` payload
+    // drives the interactive picker in the issue-detail UI.
     const content = renderQuestionsComment(input.questions);
+    const data = JSON.stringify({ questions: input.questions });
     const comment = await createAgentIssueComment(
       input.issueId,
       agentId,
       session?.id ?? null,
       content,
+      null,
+      { type: "agent_question_comment", data },
     );
     const status = session
       ? "Question posted. End your turn — the user's reply to this comment will be forwarded back into this session as the next message."
