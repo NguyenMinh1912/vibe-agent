@@ -110,12 +110,13 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
       clearInterval(heartbeat);
       clearTimeout(helloTimeout);
       if (conn) {
-        // The registry's onClose hook removes us only if we're still
-        // the active connection (i.e. not superseded). DB update fires
-        // unconditionally — a fresh connection will overwrite it back
-        // to `connected` on its own hello.
-        const wasActive = registry.get(hostId) === conn;
-        if (wasActive) {
+        // Skip the DB write when we initiated the close ourselves —
+        // supersede already wrote `connected` for the replacement,
+        // token rotation parked the row at `awaiting_connection`, and
+        // `closeAll()` runs as the web process is exiting. Otherwise the
+        // host hung up (process exit, network drop, heartbeat timeout)
+        // and the DB still needs to flip to `disconnected`.
+        if (!conn.isClosedLocally) {
           void markHostDisconnected(hostId).catch((err) => {
             console.error(
               `[host-agent] failed to mark host ${hostId} disconnected:`,
