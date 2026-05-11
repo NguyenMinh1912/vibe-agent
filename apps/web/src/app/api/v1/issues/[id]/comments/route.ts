@@ -124,9 +124,8 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   // Wrap with `withHostContext` so the inner `startSession` (when a mention
   // creates a fresh session) reads the commenter's `active_host_id` via
   // `currentHostId()` and routes through that host's client. Without this
-  // it falls through to the legacy `HOST_SERVICE_URL` HTTP path and fails
-  // with "host service unreachable" whenever that env points at a host
-  // process that isn't running.
+  // the call falls through to the in-process HostClient and runs against
+  // the web app's local filesystem instead of the user's paired host.
   const mentionCtx = await getHostContextForUser(session.user.id);
   await withHostContext(mentionCtx, () =>
     triggerCommentMentions(id, comment.id, input.content, {

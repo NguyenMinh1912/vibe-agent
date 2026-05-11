@@ -124,6 +124,27 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
             err,
           );
         });
+        // The instrumentation-time reconciler usually loses the race
+        // against the host's dial-back, so its `reattachAgentRun` calls
+        // throw HostDisconnectedError and the still-running tmux ends
+        // up with no live consumer. Re-run reconcile here now that the
+        // registry slot is populated — the next RPC will land on this
+        // very WS. Dynamic import keeps the host-agent ↔ sessions
+        // import graph acyclic. Scoped to `hostId` so reconnects on
+        // one host don't disturb sessions pinned to another.
+        void (async () => {
+          try {
+            const { reconcileRunningSessions } = await import(
+              "@/server/sessions/agent"
+            );
+            await reconcileRunningSessions({ hostId });
+          } catch (err) {
+            console.error(
+              `[host-agent] reconcile on connect failed for host ${hostId}:`,
+              err,
+            );
+          }
+        })();
         return;
       }
 

@@ -40,7 +40,7 @@ export const globalTerminals = pgTable(
     // The host whose tmux is running this terminal's interactive
     // process. Null for terminals created before VIBE-87 (legacy
     // single-host installs) — those continue to attach via the
-    // in-process / `HOST_SERVICE_URL` path.
+    // in-process HostClient.
     hostId: uuid("host_id").references(() => hosts.id, {
       onDelete: "set null",
     }),

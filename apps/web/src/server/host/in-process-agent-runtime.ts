@@ -11,11 +11,11 @@ import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import { tmuxKillSession } from "@/server/sessions/tmux";
 
 /**
- * In-process mirror of `apps/host/src/agent/runtime.ts`. When
- * HOST_SERVICE_URL is unset, the web app's HostClient routes the
- * `runAgent` / `cancelAgentRun` / `reattachAgentRun` /
- * `listActiveAgentRuns` calls here so the same code paths run as in HTTP
- * mode — just without crossing the boundary.
+ * In-process mirror of `apps/host/src/agent/runtime.ts`. When no
+ * host is paired (or the call has no `hostId` context), the web app's
+ * HostClient routes `runAgent` / `cancelAgentRun` / `reattachAgentRun`
+ * / `listActiveAgentRuns` here so the same code paths run as on the
+ * agent-link — just without crossing the WS boundary.
  *
  * The streaming side is implemented separately in
  * `in-process-agent-run.ts` because it has its own

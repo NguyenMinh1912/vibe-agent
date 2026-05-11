@@ -78,60 +78,60 @@ the machine where you're running `pnpm dev`.
 
 Just run `pnpm dev`. The web app does everything itself.
 
-### Split: web + host service
+### Split: web + host agent
 
 Useful when you want to redeploy the web app without interrupting agent
 runs, or when the web tier and the tmux/claude tier should live in
 different containers.
 
+Pair the host first: in the web UI go to `/hosts`, click "Add host",
+and copy the minted `VIBE_HOST_KEY` (shown once). Drop it in
+`apps/host/.env`, then:
+
 ```bash
-# Terminal 1 — host service (auto-creates apps/host/.env from the example)
+# Terminal 1 — host agent (auto-creates apps/host/.env from the example)
 pnpm host:dev
 
 # Terminal 2 — web app
-# In apps/web/.env, set:
-#   HOST_SERVICE_URL=http://127.0.0.1:4000
-#   HOST_SERVICE_TOKEN=<same value as apps/host/.env>
 pnpm dev
 
-# Verify the boundary is wired
-curl http://localhost:3000/api/v1/host-status
+# Verify the link: the host's logs print `[host-agent] connected`,
+# and you can round-trip a health RPC:
+curl 'http://localhost:3000/api/v1/host-status?hostId=<host-id-from-/hosts>'
 ```
 
 ### Split: web + `npx vibe-agent` (installable CLI)
 
-Same as above, but the host service is invoked through its CLI surface
-instead of `pnpm host:dev`. Useful when the user running the agent
-isn't the same person developing the web app — once `vibe-agent` is
-published to npm, they get a one-line install:
+Same as above, but the host is invoked through its CLI surface instead
+of `pnpm host:dev`. Useful when the user running the agent isn't the
+same person developing the web app — once `vibe-agent` is published to
+npm, they get a one-line install:
 
 ```bash
 # Anywhere with Node 20+
-npx vibe-agent --token <CONNECT_TOKEN> --app-url http://localhost:3000
+npx vibe-agent --api-key <VIBE_HOST_KEY> --app-url http://localhost:3000
 
 # Or from inside the workspace, before publish:
 pnpm host:build
-node apps/host/dist/cli.js --token <CONNECT_TOKEN> --app-url http://localhost:3000
+node apps/host/dist/cli.js --api-key <VIBE_HOST_KEY> --app-url http://localhost:3000
 
 # Available flags
-#   --token <token>      shared secret (matches web HOST_SERVICE_TOKEN)
-#   --app-url <url>      web app base URL events are pushed to
-#   --port <port>        bind port (default 4000)
-#   --db-path <path>     SQLite file (default ./data/host.db)
+#   --api-key <key>     per-host key minted in the /hosts UI
+#   --app-url <url>     web app base URL events are pushed to
+#   --db-path <path>    SQLite file (default ./data/host.db)
 #   --help, --version
 ```
 
 The CLI takes the same env vars as the long-form service
-(`HOST_SERVICE_TOKEN`, `APP_URL`, `PORT`, `HOST_DB_PATH`) — flags
-override env when both are present. `apps/host/.env` is auto-created
-from `.env.example` on first `pnpm host:dev`, so the dev path doesn't
-need flags.
+(`VIBE_HOST_KEY`, `APP_URL`, `HOST_DB_PATH`) — flags override env when
+both are present. `apps/host/.env` is auto-created from `.env.example`
+on first `pnpm host:dev`.
 
-When `HOST_SERVICE_URL` is set, every host-touching call (filesystem,
-worktrees, sessions, agents, terminals, git/gh, editor) crosses to
-`apps/host` over HTTP/WS. With it unset, the same calls run in-process.
-Both modes use the same code paths in `apps/web/src/server/...`; the
-difference is the `HostClient` instance returned by `getHostClient()`.
+The host dials the web app over a single WS (`/api/v1/host-agent`) for
+RPC and posts agent events back to `/api/v1/internal/agent-events/ingest`
+through the same key. There is no inbound HTTP port on the host. When
+no host is paired, every host-touching call (filesystem, worktrees,
+sessions, agents, terminals, git/gh, editor) runs in-process.
 
 ---
 
@@ -211,7 +211,7 @@ you split deployments.
   `CLAUDE_BIN=/path/to/claude` if it isn't on `PATH`.
 - **`gh` errors when creating a PR** — run `gh auth login` once on the
   machine that hosts the agent.
-- **`HOST_SERVICE_URL is set but HOST_SERVICE_TOKEN is missing`** — the
-  web app refuses to call the host service unauthenticated. Either set
-  the token in both `.env` files, or unset `HOST_SERVICE_URL` to fall
-  back to in-process.
+- **`host <id> disconnected: ws not open`** — the host agent isn't
+  currently dialed in. Confirm `pnpm host:dev` is running, `VIBE_HOST_KEY`
+  matches the value in the web's `/hosts` row, and `APP_URL` (or
+  `VIBE_WEB_URL`) points at the running web app.

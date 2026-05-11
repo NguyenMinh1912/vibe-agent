@@ -19,7 +19,11 @@ import {
   subscribeUserNotifications,
 } from "@/server/notifications";
 import { getSessionById } from "@/server/sessions/session.service";
-import { getHostClient } from "@/server/host";
+import {
+  getHostContextForSession,
+  getHostContextForUser,
+  withHostContext,
+} from "@/server/host";
 
 import type { StreamKind, StreamParams } from "@/lib/ws/protocol";
 
@@ -69,36 +73,42 @@ const handlers: {
     // live events that arrive after the subscription is established. The
     // client de-duplicates by `seq` so an event persisted between the REST
     // fetch and this subscribe is harmless.
-    const host = getHostClient();
-    const session = await getSessionById(sessionId);
+    const ctx = await getHostContextForSession(sessionId);
+    await withHostContext(ctx, async () => {
+      const host = ctx.client;
+      const session = await getSessionById(sessionId);
 
-    const liveStatus = host.isAgentRunning(sessionId)
-      ? "running"
-      : session.agentRunStatus;
-    e.emit({
-      id: `run-status-init-${Date.now()}`,
-      seq: -1,
-      event: { type: "run_status", status: liveStatus, exitCode: null },
-      createdAt: new Date().toISOString(),
+      const liveStatus = host.isAgentRunning(sessionId)
+        ? "running"
+        : session.agentRunStatus;
+      e.emit({
+        id: `run-status-init-${Date.now()}`,
+        seq: -1,
+        event: { type: "run_status", status: liveStatus, exitCode: null },
+        createdAt: new Date().toISOString(),
+      });
+
+      const unsubscribe = host.subscribeAgent(sessionId, (ev) => e.emit(ev));
+      e.signal.addEventListener("abort", unsubscribe);
     });
-
-    const unsubscribe = host.subscribeAgent(sessionId, (ev) => e.emit(ev));
-    e.signal.addEventListener("abort", unsubscribe);
   },
 
   "session-terminal-output": async ({ sessionId }, e) => {
-    const stream = await getHostClient().streamSessionOutput(
-      sessionId,
-      e.signal,
+    const ctx = await getHostContextForSession(sessionId);
+    const stream = await withHostContext(ctx, () =>
+      ctx.client.streamSessionOutput(sessionId, e.signal),
     );
     await pumpSseStream(stream, e);
   },
 
   "global-terminal-output": async ({ terminalId }, e) => {
-    const stream = await getHostClient().streamGlobalTerminalOutput(
-      terminalId,
-      e.session.user.id,
-      e.signal,
+    const ctx = await getHostContextForUser(e.session.user.id);
+    const stream = await withHostContext(ctx, () =>
+      ctx.client.streamGlobalTerminalOutput(
+        terminalId,
+        e.session.user.id,
+        e.signal,
+      ),
     );
     await pumpSseStream(stream, e);
   },

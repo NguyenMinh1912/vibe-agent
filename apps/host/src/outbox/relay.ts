@@ -24,8 +24,13 @@ import {
 export type RelayConfig = {
   /** e.g. http://127.0.0.1:3000. The relay POSTs to <url>/api/v1/internal/agent-events/ingest. */
   webBaseUrl: string;
-  /** Shared secret matching HOST_SERVICE_TOKEN on the web side. */
-  token: string;
+  /**
+   * This host's API key — the plaintext `VIBE_HOST_KEY` secret that
+   * authenticates the agent-link WS handshake. The web ingest endpoint
+   * hashes it and looks up the host row, so events are attributed to
+   * exactly the calling host.
+   */
+  apiKey: string;
   /** Max events per POST. Receiver caps the schema at 500 too. */
   batchSize?: number;
   /** Tick interval in ms when the outbox is empty. */
@@ -65,7 +70,7 @@ export function startOutboxRelay(config: RelayConfig): RelayHandle {
       const due = listDueOutboxEntries(batchSize);
       pending = due.length;
       if (pending > 0) {
-        await deliver(url, config.token, due);
+        await deliver(url, config.apiKey, due);
       }
     } catch (err) {
       // Errors inside listDueOutboxEntries / deliver shouldn't kill the
@@ -104,7 +109,7 @@ export function startOutboxRelay(config: RelayConfig): RelayHandle {
 
 async function deliver(
   url: string,
-  token: string,
+  apiKey: string,
   entries: ReturnType<typeof listDueOutboxEntries>,
 ): Promise<void> {
   const batch: AgentEventIngestEntry[] = entries.map((entry) => ({
@@ -122,7 +127,7 @@ async function deliver(
     res = await fetch(url, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${token}`,
+        authorization: `Bearer ${apiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ batch }),

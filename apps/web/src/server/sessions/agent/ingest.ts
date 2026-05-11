@@ -1,8 +1,14 @@
 import "server-only";
 
 import type { AgentEventIngestEntry } from "@vibe/host-protocol";
+import { inArray } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
+import { db } from "@/lib/db";
+import { sessions } from "@/lib/db/schema/sessions";
+import { findHostByTokenHash } from "@/server/host-agent/repository";
+import { hashHostKey } from "@/server/host-agent/token";
+
 import {
   insertAgentEvent,
   nextAgentSeq,
@@ -65,7 +71,28 @@ function pickTodoFromAssistantEvent(rawEvent: unknown): string | null | undefine
  */
 export async function ingestAgentEvents(
   batch: AgentEventIngestEntry[],
+  authHostId: string,
 ): Promise<{ accepted: string[] }> {
+  // Verify every sessionId in the batch is owned by the authenticated
+  // host. A compromised host's key must not be able to inject events
+  // for sessions on other hosts. Unknown sessionIds are tolerated —
+  // they'll FK-fail on insert and get acked anyway (the host's outbox
+  // is allowed to forget them).
+  const uniqueSessionIds = Array.from(new Set(batch.map((e) => e.sessionId)));
+  if (uniqueSessionIds.length > 0) {
+    const owned = await db
+      .select({ id: sessions.id, hostId: sessions.hostId })
+      .from(sessions)
+      .where(inArray(sessions.id, uniqueSessionIds));
+    const foreign = owned.filter(
+      (row) => row.hostId != null && row.hostId !== authHostId,
+    );
+    if (foreign.length > 0) {
+      throw ApiError.forbidden(
+        `host ${authHostId} cannot ingest events for sessions on another host`,
+      );
+    }
+  }
   const bus = getAgentBus();
   const store = getAgentStore();
   // touch store so its singleton is constructed; the ingest path doesn't
@@ -143,16 +170,26 @@ export async function ingestAgentEvents(
   return { accepted };
 }
 
-export function assertHostIngestAuthorized(req: Request): void {
-  const expected = process.env.HOST_SERVICE_TOKEN?.trim();
-  if (!expected) {
-    throw ApiError.internal(
-      "HOST_SERVICE_TOKEN is not configured — ingest endpoint is disabled",
-    );
-  }
+/**
+ * Authenticate an inbound ingest request against the per-host API key
+ * (the same secret used for the agent-link WS handshake). Returns the
+ * authenticated hostId. Callers should pass this through to
+ * {@link ingestAgentEvents} so each batch is gated to sessions that
+ * actually belong to the calling host.
+ */
+export async function authenticateHostIngest(req: Request): Promise<string> {
   const header = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
-  if (!match || match[1] !== expected) {
+  if (!match) {
+    throw ApiError.unauthorized("missing host bearer token");
+  }
+  const plaintext = match[1].trim();
+  if (!plaintext) {
+    throw ApiError.unauthorized("missing host bearer token");
+  }
+  const host = await findHostByTokenHash(hashHostKey(plaintext));
+  if (!host) {
     throw ApiError.unauthorized("invalid host bearer token");
   }
+  return host.id;
 }

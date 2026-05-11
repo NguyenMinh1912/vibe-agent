@@ -2,15 +2,16 @@ import { AgentEventIngestRequestSchema } from "@vibe/host-protocol";
 
 import { handler, ok, parseJson } from "@/lib/api";
 import {
-  assertHostIngestAuthorized,
+  authenticateHostIngest,
   ingestAgentEvents,
 } from "@/server/sessions/agent/ingest";
 
 /**
  * Internal-only endpoint hit by the host service's outbox relay. Auth
- * is the same shared HOST_SERVICE_TOKEN that the web side uses to call
- * host endpoints; the path is prefixed with `internal` so it's clearly
- * not user-facing and gets no session/cookie middleware.
+ * is the host's per-machine API key (the same `VIBE_HOST_KEY` secret
+ * used for the agent-link WS handshake); the path is prefixed with
+ * `internal` so it's clearly not user-facing and gets no session
+ * cookie middleware.
  *
  * Body: `{ batch: [{ eventId, sessionId, seq, payload, ndjsonOffset, createdAt }] }`
  * Response: `{ accepted: [eventId, ...] }` — relay treats those as
@@ -18,8 +19,8 @@ import {
  * be retried.
  */
 export const POST = handler(async (req) => {
-  assertHostIngestAuthorized(req);
+  const hostId = await authenticateHostIngest(req);
   const input = await parseJson(req, AgentEventIngestRequestSchema);
-  const result = await ingestAgentEvents(input.batch);
+  const result = await ingestAgentEvents(input.batch, hostId);
   return ok(result);
 });

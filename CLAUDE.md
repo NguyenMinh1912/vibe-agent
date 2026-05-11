@@ -121,33 +121,32 @@ apps/
 
 ```
 DATABASE_URL=postgresql://...
-
-# Optional, Phase 1+. When set, host-touching calls cross to the separate
-# host service over HTTP instead of running in-process.
-HOST_SERVICE_URL=http://127.0.0.1:4000
-HOST_SERVICE_TOKEN=<shared secret, must match apps/host>
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
 in project settings), placed in a sibling directory `<repoPath>.worktrees/`.
 
-### Running the host service in dev
+### Running the host agent in dev
 
-The host service is a separate process. To run it alongside the web app:
+The host runs in-process by default — `pnpm dev` is the simplest setup
+and needs no extra env. To run a separate host process:
 
 ```bash
-# Terminal 1: host service (auto-creates apps/host/.env from .env.example)
-pnpm host:dev
+# 1. In the web UI, go to /hosts and click "Add host" to mint a
+#    `VIBE_HOST_KEY` for the host you're about to start. Copy the
+#    plaintext (shown once).
+# 2. Drop the key into apps/host/.env (the example file is copied
+#    on first run if .env is missing).
+# 3. Start each side in its own terminal:
+pnpm host:dev   # Terminal 1
+pnpm dev        # Terminal 2
 
-# Terminal 2: web app — only needed if you want HTTP boundary instead of
-# in-process. Set both env vars in apps/web/.env first:
-#   HOST_SERVICE_URL=http://127.0.0.1:4000
-#   HOST_SERVICE_TOKEN=<same as apps/host/.env>
-pnpm dev
-
-# Verify the boundary:
-curl http://localhost:3000/api/v1/host-status
+# Verify the link: the host's logs show `[host-agent] connected`,
+# and:
+curl 'http://localhost:3000/api/v1/host-status?hostId=<host-id-from-/hosts>'
 ```
 
-When `HOST_SERVICE_URL` is unset, calls stay in-process and the host
-service can be left off.
+The host dials the web app over WS (`/api/v1/host-agent`) and posts
+agent events back to `/api/v1/internal/agent-events/ingest`. Both use
+the same `VIBE_HOST_KEY`. There is no inbound HTTP boundary on the
+host side.

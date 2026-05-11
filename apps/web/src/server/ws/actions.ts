@@ -1,7 +1,11 @@
 import "server-only";
 
 import type { ActionKind, ActionParams } from "@/lib/ws/protocol";
-import { getHostClient } from "@/server/host";
+import {
+  getHostContextForSession,
+  getHostContextForUser,
+  withHostContext,
+} from "@/server/host";
 
 import type { ActionContext } from "./registry";
 
@@ -14,26 +18,30 @@ const handlers: {
   [K in ActionKind]: ActionHandler<ActionParams[K], unknown>;
 } = {
   "session-terminal-input": async ({ sessionId, data }) => {
-    await getHostClient().sendInput(sessionId, data);
+    const ctx = await getHostContextForSession(sessionId);
+    await withHostContext(ctx, () => ctx.client.sendInput(sessionId, data));
     return null;
   },
 
   "global-terminal-input": async ({ terminalId, data }, { session }) => {
-    await getHostClient().sendGlobalTerminalInput(
-      terminalId,
-      session.user.id,
-      data,
+    const ctx = await getHostContextForUser(session.user.id);
+    await withHostContext(ctx, () =>
+      ctx.client.sendGlobalTerminalInput(terminalId, session.user.id, data),
     );
     return null;
   },
 
   "agent-send-message": async ({ sessionId, prompt, model, mode }) => {
-    await getHostClient().sendAgentMessage(sessionId, { prompt, model, mode });
+    const ctx = await getHostContextForSession(sessionId);
+    await withHostContext(ctx, () =>
+      ctx.client.sendAgentMessage(sessionId, { prompt, model, mode }),
+    );
     return null;
   },
 
   "agent-cancel-run": async ({ sessionId }) => {
-    await getHostClient().cancelAgentRun(sessionId);
+    const ctx = await getHostContextForSession(sessionId);
+    await withHostContext(ctx, () => ctx.client.cancelAgentRun(sessionId));
     return null;
   },
 };

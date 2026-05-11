@@ -7,7 +7,6 @@ import { sessions } from "@/lib/db/schema/sessions";
 import { findUserById } from "@/server/auth/user.repository";
 
 import { currentHostClient, type HostContext } from "./context";
-import { createHttpHostClient } from "./http";
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
 import { createWsRpcHostClient } from "./ws-rpc";
@@ -21,7 +20,6 @@ export {
   withHostContext,
 } from "./context";
 
-let cached: HostClient | null = null;
 const wsRpcByHost = new Map<string, HostClient>();
 
 /**
@@ -35,8 +33,9 @@ const wsRpcByHost = new Map<string, HostClient>();
  *    handler) — return whatever client the request owner picked.
  *    Lets services like session.service stay signature-clean while
  *    still routing to the user's selected host.
- * 3. `HOST_SERVICE_URL` env — legacy cross-process HTTP path.
- * 4. In-process — direct delegation to `src/server/*` modules.
+ * 3. In-process — direct delegation to `src/server/*` modules.
+ *    Used in dev when web and host are co-located in the same node
+ *    process; the agent-link is the only cross-process transport.
  */
 export function getHostClient(hostId?: string | null): HostClient {
   if (hostId) {
@@ -51,24 +50,7 @@ export function getHostClient(hostId?: string | null): HostClient {
   const ambient = currentHostClient();
   if (ambient) return ambient;
 
-  if (cached) return cached;
-
-  const url = process.env.HOST_SERVICE_URL?.trim();
-  if (!url) {
-    cached = inProcessHostClient;
-    return cached;
-  }
-
-  const token = process.env.HOST_SERVICE_TOKEN?.trim();
-  if (!token) {
-    throw new Error(
-      "HOST_SERVICE_URL is set but HOST_SERVICE_TOKEN is missing — refusing " +
-        "to call the host service unauthenticated",
-    );
-  }
-
-  cached = createHttpHostClient({ baseUrl: url, token });
-  return cached;
+  return inProcessHostClient;
 }
 
 /**

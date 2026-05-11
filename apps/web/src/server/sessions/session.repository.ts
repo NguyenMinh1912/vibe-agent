@@ -105,11 +105,16 @@ export async function deleteSession(id: string): Promise<boolean> {
 
 export async function findSessionsByAgentRunStatus(
   status: Session["agentRunStatus"],
+  hostId?: string | null,
 ): Promise<Session[]> {
-  return db
-    .select()
-    .from(sessions)
-    .where(eq(sessions.agentRunStatus, status));
+  const where =
+    hostId == null
+      ? eq(sessions.agentRunStatus, status)
+      : and(
+          eq(sessions.agentRunStatus, status),
+          eq(sessions.hostId, hostId),
+        );
+  return db.select().from(sessions).where(where);
 }
 
 export async function listAllSessions(): Promise<

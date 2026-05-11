@@ -1,12 +1,13 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { DocsWorkspace } from "@/components/features/docs/docs-workspace";
 import type { EditContext } from "@/components/features/docs/types";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { ProjectKeyField } from "@/lib/validations/project-schema";
+import { getCurrentUser } from "@/server/auth";
 import { readProjectDocs } from "@/server/docs";
 import { listProjectDocPages } from "@/server/documents";
-import { getHostClient } from "@/server/host";
+import { getHostContextForUser, withHostContext } from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectByKey } from "@/server/projects";
 
@@ -20,6 +21,9 @@ export default async function ProjectDocsPage({
   const resolved = await params;
   const parsed = ProjectKeyField.safeParse(resolved.projectKey);
   if (!parsed.success) notFound();
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
   let project;
   try {
@@ -45,10 +49,13 @@ export default async function ProjectDocsPage({
     try {
       const issue = await getIssueById(editIssueId);
       if (issue.projectId !== project.id) notFound();
-      worktreePath = await getHostClient().ensureIssueWorktree({
-        repoPath: project.repoPath,
-        issueKey: issue.key,
-      });
+      const ctx = await getHostContextForUser(user.id);
+      worktreePath = await withHostContext(ctx, () =>
+        ctx.client.ensureIssueWorktree({
+          repoPath: project.repoPath,
+          issueKey: issue.key,
+        }),
+      );
       edit = {
         issueId: issue.id,
         issueKey: issue.key,

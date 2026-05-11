@@ -1,11 +1,16 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ProjectPullRequestsPanel } from "@/components/features/pull-requests/project-pull-requests-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getHostClient } from "@/server/host";
+import { getCurrentUser } from "@/server/auth";
+import {
+  getHostClient,
+  getHostContextForUser,
+  withHostContext,
+} from "@/server/host";
 import { getProjectById } from "@/server/projects";
 
 const PAGE_SIZE = 20;
@@ -18,6 +23,9 @@ export default async function ProjectPullRequestsPage({
   const resolved = await params;
   const parsed = IdSchema.safeParse(resolved);
   if (!parsed.success) notFound();
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
   let project;
   try {
@@ -34,11 +42,14 @@ export default async function ProjectPullRequestsPage({
   let initialError: string | null = null;
   if (project.github.connected) {
     try {
-      const result = await getHostClient().listProjectPullRequests(project.id, {
-        page: 1,
-        pageSize: PAGE_SIZE,
-        state: "open",
-      });
+      const ctx = await getHostContextForUser(user.id);
+      const result = await withHostContext(ctx, () =>
+        ctx.client.listProjectPullRequests(project.id, {
+          page: 1,
+          pageSize: PAGE_SIZE,
+          state: "open",
+        }),
+      );
       initialItems = result.items;
       initialTotal = result.total;
     } catch (err) {

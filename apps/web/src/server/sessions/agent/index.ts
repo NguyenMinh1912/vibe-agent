@@ -59,6 +59,8 @@ export function sendAgentMessage(
   return getAgentRunner().start(sessionId, input);
 }
 
-export function reconcileRunningSessions(): Promise<void> {
-  return reconcileWithDeps({ runner: getAgentRunner() });
+export function reconcileRunningSessions(opts: {
+  hostId?: string | null;
+} = {}): Promise<void> {
+  return reconcileWithDeps({ runner: getAgentRunner(), hostId: opts.hostId });
 }
