@@ -34,7 +34,11 @@ import {
   listAgents,
   updateAgent,
 } from "@/server/agents";
-import { createIssueComment, listIssueComments } from "@/server/comments";
+import {
+  createAgentIssueComment,
+  createIssueComment,
+  listIssueComments,
+} from "@/server/comments";
 import {
   createDocument,
   getDocumentById,
@@ -43,6 +47,7 @@ import {
 } from "@/server/documents";
 import { createIssue, getIssueById } from "@/server/issues";
 import { getProjectByKey, listProjects } from "@/server/projects";
+import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
 import { RpcError, RpcErrorCode } from "./protocol";
 
@@ -338,6 +343,141 @@ const addIssueCommentTool: ToolDefinition = {
       content: [
         { type: "text", text: `Posted comment ${comment.id}` },
         { type: "text", text: JSON.stringify(comment, null, 2) },
+      ],
+    };
+  },
+};
+
+const AskUserQuestionOption = z.object({
+  label: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(500).optional(),
+});
+
+const AskUserQuestionItem = z.object({
+  question: z.string().trim().min(1).max(1000),
+  header: z.string().trim().min(1).max(12),
+  multiSelect: z.boolean(),
+  options: z.array(AskUserQuestionOption).min(2).max(4),
+});
+
+const AskUserQuestionArgs = z.object({
+  issueId: z.string().uuid({ message: "issueId must be a UUID" }),
+  questions: z.array(AskUserQuestionItem).min(1).max(4),
+});
+
+type AskUserQuestionItemT = z.infer<typeof AskUserQuestionItem>;
+
+function renderQuestionBlock(item: AskUserQuestionItemT, idx: number, total: number): string {
+  const heading = total > 1 ? `**Q${idx + 1}: ${item.header}** — ${item.question}` : `**${item.header}** — ${item.question}`;
+  const modeNote = item.multiSelect ? "_Select one or more._" : "_Select one._";
+  const opts = item.options
+    .map((o) => (o.description ? `- **${o.label}** — ${o.description}` : `- **${o.label}**`))
+    .join("\n");
+  return `${heading}\n${modeNote}\n${opts}`;
+}
+
+function renderQuestionsComment(items: AskUserQuestionItemT[]): string {
+  const body = items
+    .map((item, idx) => renderQuestionBlock(item, idx, items.length))
+    .join("\n\n");
+  return `${body}\n\n_Reply to this comment with your answer; the agent will pick up the reply when its current turn ends._`;
+}
+
+const askUserQuestionTool: ToolDefinition = {
+  name: "ask_user_question",
+  description:
+    "Ask the user one to four multiple-choice questions by posting them as a comment on the issue. The agent should end its turn after calling this; the user's reply to the comment is forwarded back into this Claude Code session so the next turn can read the answer. Use this when you genuinely need user input to proceed and cannot make the decision yourself.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["issueId", "questions"],
+    properties: {
+      issueId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the issue the question pertains to.",
+      },
+      questions: {
+        type: "array",
+        minItems: 1,
+        maxItems: 4,
+        description: "1-4 questions to ask in a single comment.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["question", "header", "multiSelect", "options"],
+          properties: {
+            question: {
+              type: "string",
+              minLength: 1,
+              maxLength: 1000,
+              description: "The complete question to ask the user.",
+            },
+            header: {
+              type: "string",
+              minLength: 1,
+              maxLength: 12,
+              description: "Short label/chip for this question (max 12 chars).",
+            },
+            multiSelect: {
+              type: "boolean",
+              description:
+                "True if multiple options may be chosen; false for a single choice.",
+            },
+            options: {
+              type: "array",
+              minItems: 2,
+              maxItems: 4,
+              description: "2-4 mutually-exclusive (or combinable, if multiSelect) options.",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["label"],
+                properties: {
+                  label: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 80,
+                    description: "Short display text for the option.",
+                  },
+                  description: {
+                    type: "string",
+                    maxLength: 500,
+                    description: "Optional explanation of what this option means.",
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  async handler(actor, rawArgs) {
+    const input = parseArgs("ask_user_question", AskUserQuestionArgs, rawArgs);
+    // Tie the comment to the calling agent's most recent session on this
+    // issue so the existing reply-forwarding flow routes the user's
+    // answer back into that Claude Code run. User-bound keys (no agent)
+    // post a sessionless comment — the question is still visible, but
+    // replies won't auto-forward.
+    const agentId = actor.agent?.id ?? null;
+    const session = agentId
+      ? await findLatestAgentSessionByAgent(input.issueId, agentId)
+      : null;
+    const content = renderQuestionsComment(input.questions);
+    const comment = await createAgentIssueComment(
+      input.issueId,
+      agentId,
+      session?.id ?? null,
+      content,
+    );
+    const status = session
+      ? "Question posted. End your turn — the user's reply to this comment will be forwarded back into this session as the next message."
+      : "Question posted. No active agent session is linked, so the user's reply will not auto-forward; check the comment thread for the answer.";
+    return {
+      content: [
+        { type: "text", text: status },
+        { type: "text", text: JSON.stringify({ commentId: comment.id, sessionId: session?.id ?? null }, null, 2) },
       ],
     };
   },
@@ -757,6 +897,7 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   createIssueTool,
   getIssueCommentsTool,
   addIssueCommentTool,
+  askUserQuestionTool,
   listIssueDocsTool,
   getIssueDocTool,
   createIssueDocTool,
