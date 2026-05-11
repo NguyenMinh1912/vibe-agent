@@ -11,6 +11,7 @@ import {
   findHostByTokenHash,
   markHostConnected,
   markHostDisconnected,
+  markHostSeen,
 } from "./repository";
 import { getHostConnectionRegistry } from "./registry";
 
@@ -54,8 +55,24 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
     }, 10_000);
 
     let alive = true;
+    // Debounce `last_seen_at` writes so the per-host pong storm (one
+    // every 15s) doesn't translate into an UPDATE every 15s. One write
+    // per minute is plenty for the "last seen X ago" UI hint and keeps
+    // the row from becoming a hot spot.
+    let lastSeenWriteAt = 0;
+    const LAST_SEEN_MIN_INTERVAL_MS = 60_000;
     ws.on("pong", () => {
       alive = true;
+      if (!conn) return;
+      const now = Date.now();
+      if (now - lastSeenWriteAt < LAST_SEEN_MIN_INTERVAL_MS) return;
+      lastSeenWriteAt = now;
+      void markHostSeen(hostId).catch((err) => {
+        console.error(
+          `[host-agent] failed to bump last_seen_at for host ${hostId}:`,
+          err,
+        );
+      });
     });
     const heartbeat = setInterval(() => {
       if (!alive) {
