@@ -7,6 +7,7 @@ import {
   Cpu,
   Home,
   Search,
+  Server,
   Star,
   Terminal,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { HostDTO } from "@/lib/validations/host-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import {
@@ -26,6 +28,7 @@ import {
   SidebarLink,
   type SidebarNavItem,
 } from "./sidebar-link";
+import { SidebarHostSelector } from "./sidebar-host-selector";
 import { SidebarUser } from "./sidebar-user";
 import { SidebarWorkspace } from "./sidebar-workspace";
 import { SidebarWorkspaceSection } from "./sidebar-workspace-section";
@@ -36,6 +39,7 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/sessions", label: "Sessions", icon: Terminal },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/ai-providers", label: "AI Providers", icon: Cpu },
+  { href: "/hosts", label: "Hosts", icon: Server },
 ];
 
 const favorites: SidebarNavItem[] = [
@@ -44,9 +48,13 @@ const favorites: SidebarNavItem[] = [
 
 export function SidebarContent({
   projects,
+  hosts,
+  activeHostId,
   collapsed = false,
 }: {
   projects: ProjectDTO[];
+  hosts: HostDTO[];
+  activeHostId: string | null;
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
@@ -55,6 +63,14 @@ export function SidebarContent({
     <>
       <div className={cn("pt-3", collapsed ? "px-2" : "px-3")}>
         <SidebarWorkspace collapsed={collapsed} />
+      </div>
+
+      <div className={cn("pt-2", collapsed ? "px-2" : "px-3")}>
+        <SidebarHostSelector
+          hosts={hosts}
+          activeHostId={activeHostId}
+          collapsed={collapsed}
+        />
       </div>
 
       <div className={cn("pt-3", collapsed ? "px-2" : "px-3")}>

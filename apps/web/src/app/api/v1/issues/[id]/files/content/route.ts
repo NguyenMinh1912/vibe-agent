@@ -11,42 +11,49 @@ import {
   WorktreeFileQuerySchema,
   WorktreeFileWriteSchema,
 } from "@/lib/validations/editor-schema";
-import { getHostClient } from "@/server/host";
+import {
+  type HostClient,
+  getHostClientForUser,
+  withHostClient,
+} from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
-async function resolveWorktree(issueId: string) {
+async function resolveWorktree(host: HostClient, issueId: string) {
   const issue = await getIssueById(issueId);
   const project = await getProjectById(issue.projectId);
-  return getHostClient().ensureIssueWorktree({
+  return host.ensureIssueWorktree({
     repoPath: project.repoPath,
     issueKey: issue.key,
   });
 }
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
   const { path: relPath } = parseQuery(req, WorktreeFileQuerySchema);
 
-  const worktreePath = await resolveWorktree(issueId);
-  const file = await getHostClient().readWorktreeFile({
-    worktreePath,
-    relPath,
+  const host = await getHostClientForUser(auth.user.id);
+  const file = await withHostClient(host, async () => {
+    const worktreePath = await resolveWorktree(host, issueId);
+    return host.readWorktreeFile({ worktreePath, relPath });
   });
   return ok(file);
 });
 
 export const PUT = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, WorktreeFileWriteSchema);
 
-  const worktreePath = await resolveWorktree(issueId);
-  const file = await getHostClient().writeWorktreeFile({
-    worktreePath,
-    relPath: input.path,
-    content: input.content,
+  const host = await getHostClientForUser(auth.user.id);
+  const file = await withHostClient(host, async () => {
+    const worktreePath = await resolveWorktree(host, issueId);
+    return host.writeWorktreeFile({
+      worktreePath,
+      relPath: input.path,
+      content: input.content,
+    });
   });
   return ok(file);
 });

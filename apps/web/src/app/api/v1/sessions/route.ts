@@ -10,25 +10,37 @@ import {
   CreateSessionSchema,
   ListSessionsQuerySchema,
 } from "@/lib/validations/session-schema";
-import { getHostClient } from "@/server/host";
+import {
+  getHostClientForUser,
+  getHostContextForUser,
+  withHostClient,
+  withHostContext,
+} from "@/server/host";
 
 export const GET = handler(async (req) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const url = new URL(req.url);
   const issueId = url.searchParams.get("issueId");
-  const host = getHostClient();
+  const host = await getHostClientForUser(auth.user.id);
   if (issueId) {
     const q = parseQuery(req, ListSessionsQuerySchema);
-    const items = await host.listSessionsByIssue(q.issueId);
+    const items = await withHostClient(host, () =>
+      host.listSessionsByIssue(q.issueId),
+    );
     return ok(items);
   }
-  const items = await host.listAllSessions();
+  const items = await withHostClient(host, () => host.listAllSessions());
   return ok(items);
 });
 
 export const POST = handler(async (req) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const input = await parseJson(req, CreateSessionSchema);
-  const session = await getHostClient().startSession(input);
-  return created(session);
+  // `withHostContext` (not the plain `withHostClient`) so the service
+  // can read `currentHostId()` and stamp `sessions.host_id` on the
+  // new row. Every later operation on this session routes back to the
+  // same host via `getHostClientForSession`.
+  const ctx = await getHostContextForUser(session.user.id);
+  const result = await withHostContext(ctx, () => ctx.client.startSession(input));
+  return created(result);
 });

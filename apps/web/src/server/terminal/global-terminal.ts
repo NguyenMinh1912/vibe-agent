@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { globalTerminals } from "@/lib/db/schema";
+import { currentHostId } from "@/server/host/context";
 import {
   tmuxBootstrap,
   tmuxHasSession,
@@ -109,10 +110,24 @@ async function loadTerminal(
 export async function listGlobalTerminals(
   userId: string,
 ): Promise<GlobalTerminalDTO[]> {
+  // Each terminal is tied to the host its tmux session lives on
+  // (`global_terminals.host_id`). When the user has a host selected
+  // we only surface terminals that belong to it — otherwise the panel
+  // would lie about reality since attaching to a tmux on another
+  // machine is impossible. With no selection, show legacy terminals
+  // whose host_id is null so existing single-host installs aren't
+  // affected.
+  const ambientHostId = currentHostId();
+  const hostFilter = ambientHostId
+    ? eq(globalTerminals.hostId, ambientHostId)
+    : undefined;
+  const where = hostFilter
+    ? and(eq(globalTerminals.userId, userId), hostFilter)
+    : eq(globalTerminals.userId, userId);
   const rows = await db
     .select()
     .from(globalTerminals)
-    .where(eq(globalTerminals.userId, userId))
+    .where(where)
     .orderBy(globalTerminals.createdAt);
   return rows.map(toDTO);
 }
@@ -124,6 +139,11 @@ export async function createGlobalTerminal(
   const cwd = input.cwd?.trim() || homedir();
   const title = input.title?.trim() || "Terminal";
 
+  // Stamp the host this terminal is bound to. `currentHostId()` is
+  // set by the route's `withHostContext` wrapper. Operations against
+  // this row (delete, attach, send-input, stream) need the host id
+  // later to know which machine's tmux owns the session.
+  const hostId = currentHostId() ?? null;
   // Insert first to claim a UUID and reserve a unique tmux name.
   const [row] = await db
     .insert(globalTerminals)
@@ -131,6 +151,7 @@ export async function createGlobalTerminal(
       userId,
       title,
       cwd,
+      hostId,
       // Placeholder; replaced below once we know the row id.
       tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     })

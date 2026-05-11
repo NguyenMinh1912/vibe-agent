@@ -30,6 +30,8 @@ export type PublicUser = {
   email: string;
   name: string;
   role: "admin" | "member";
+  /** Currently-selected host id, or null when the user has no selection. */
+  activeHostId: string | null;
 };
 
 export type AuthResponse = {

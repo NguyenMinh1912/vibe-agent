@@ -13,6 +13,7 @@ import { NotificationBell } from "@/components/features/notifications/notificati
 import { useGlobalTerminal } from "@/components/features/terminal/global-terminal-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { HostDTO } from "@/lib/validations/host-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { MobileNav } from "./mobile-nav";
@@ -33,7 +34,15 @@ function deriveTitle(pathname: string) {
   return titles[base] ?? segment.charAt(0).toUpperCase() + segment.slice(1);
 }
 
-export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
+export function AppHeader({
+  projects,
+  hosts,
+  activeHostId,
+}: {
+  projects: ProjectDTO[];
+  hosts: HostDTO[];
+  activeHostId: string | null;
+}) {
   const pathname = usePathname();
   const title = deriveTitle(pathname);
   const { toggle: toggleTerminal, isOpen: terminalOpen } = useGlobalTerminal();
@@ -49,7 +58,11 @@ export function AppHeader({ projects }: { projects: ProjectDTO[] }) {
       )}
     >
       <div className="flex items-center gap-2 text-sm font-medium">
-        <MobileNav projects={projects} />
+        <MobileNav
+          projects={projects}
+          hosts={hosts}
+          activeHostId={activeHostId}
+        />
         <Button
           variant="ghost"
           size="icon-sm"

@@ -6,25 +6,32 @@ import {
   requireSession,
 } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-  const session = await getHostClient().findActivePreviewSession(issueId);
+  const host = await getHostClientForUser(auth.user.id);
+  const session = await withHostClient(host, () =>
+    host.findActivePreviewSession(issueId),
+  );
   return ok(session);
 });
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-  const session = await getHostClient().startOrRestartPreviewSession(issueId);
+  const host = await getHostClientForUser(auth.user.id);
+  const session = await withHostClient(host, () =>
+    host.startOrRestartPreviewSession(issueId),
+  );
   return ok(session);
 });
 
 export const DELETE = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
-  await getHostClient().stopPreviewSession(issueId);
+  const host = await getHostClientForUser(auth.user.id);
+  await withHostClient(host, () => host.stopPreviewSession(issueId));
   return noContent();
 });

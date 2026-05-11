@@ -4,7 +4,7 @@ import {
   ListAgentEventsQuerySchema,
   type AgentEventsPageDTO,
 } from "@/lib/validations/session-schema";
-import { getHostClient } from "@/server/host";
+import { getHostClientForSession, withHostClient } from "@/server/host";
 import { getSessionById } from "@/server/sessions/session.service";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
@@ -12,15 +12,20 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
   const { id } = parseParams(await ctx.params, IdSchema);
   const { limit, beforeSeq } = parseQuery(req, ListAgentEventsQuerySchema);
 
-  const host = getHostClient();
-  const [{ events, hasMore }, session] = await Promise.all([
-    host.getAgentHistoryPage(id, limit, beforeSeq),
-    getSessionById(id),
-  ]);
-
-  // Surface the live run status so the client can render the badge
-  // without a separate round-trip on the initial page load.
-  const runStatus = host.isAgentRunning(id) ? "running" : session.agentRunStatus;
-  const payload: AgentEventsPageDTO = { events, hasMore, runStatus };
+  // History + run-status are read out of the host that owns this
+  // session's agent runtime. `isAgentRunning` would be wrong against
+  // any other host — its in-process registry only sees runs on that
+  // process.
+  const host = await getHostClientForSession(id);
+  const payload = await withHostClient(host, async (): Promise<AgentEventsPageDTO> => {
+    const [{ events, hasMore }, session] = await Promise.all([
+      host.getAgentHistoryPage(id, limit, beforeSeq),
+      getSessionById(id),
+    ]);
+    const runStatus = host.isAgentRunning(id)
+      ? "running"
+      : session.agentRunStatus;
+    return { events, hasMore, runStatus };
+  });
   return ok(payload);
 });

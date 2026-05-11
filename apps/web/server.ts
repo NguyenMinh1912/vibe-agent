@@ -18,6 +18,10 @@ import { parse } from "node:url";
 
 import next from "next";
 
+import {
+  attachHostAgentServer,
+  registerHostAgentShutdownHook,
+} from "@/server/host-agent/server";
 import { attachBrowserStream } from "@/server/ws/server";
 // Eagerly wire the cross-cutting notification listener at boot. Without
 // this, the listener would only start after some other module first
@@ -35,6 +39,7 @@ const port =
     : Number.parseInt(process.env.PORT ?? "3000", 10);
 
 const STREAM_PATH = "/api/v1/ws";
+const HOST_AGENT_PATH = "/api/v1/host-agent/socket";
 
 async function main(): Promise<void> {
   const app = next({ dev, hostname, port });
@@ -47,6 +52,8 @@ async function main(): Promise<void> {
   });
 
   const browserStream = attachBrowserStream({ path: STREAM_PATH });
+  const hostAgentStream = attachHostAgentServer({ path: HOST_AGENT_PATH });
+  registerHostAgentShutdownHook();
 
   // Next.js auto-attaches its own `upgrade` listener on first request to
   // drive HMR. We can't simply add our own listener too: once our listener
@@ -65,6 +72,10 @@ async function main(): Promise<void> {
         browserStream.handleUpgrade(req, socket, head);
         return true;
       }
+      if (pathname === HOST_AGENT_PATH) {
+        hostAgentStream.handleUpgrade(req, socket, head);
+        return true;
+      }
     }
     return (originalEmit as (...a: unknown[]) => boolean)(event, ...args);
   } as ServerEmit;
@@ -72,7 +83,7 @@ async function main(): Promise<void> {
 
   server.listen(port, hostname, () => {
     console.log(
-      `> Ready on http://${hostname}:${port}  (browser stream at ${STREAM_PATH})`,
+      `> Ready on http://${hostname}:${port}  (browser stream at ${STREAM_PATH}, host-agent at ${HOST_AGENT_PATH})`,
     );
   });
 }

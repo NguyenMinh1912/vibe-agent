@@ -1,4 +1,5 @@
 export * from "./users";
+export * from "./hosts";
 export * from "./projects";
 export * from "./issue-types";
 export * from "./issue-views";

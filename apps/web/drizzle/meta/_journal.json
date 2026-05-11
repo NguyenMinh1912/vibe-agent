@@ -295,6 +295,20 @@
       "when": 1778336192147,
       "tag": "0041_phase_d_event_id_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1778473513796,
+      "tag": "0042_aspiring_mandroid",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1778479671433,
+      "tag": "0043_volatile_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

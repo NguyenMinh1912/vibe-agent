@@ -73,6 +73,15 @@ export {
   updateAiProviderRequest,
 } from "./ai-providers";
 export {
+  createHostRequest,
+  deleteHostRequest,
+  getHostRequest,
+  listHostsRequest,
+  rotateHostTokenRequest,
+  setActiveHostRequest,
+  updateHostRequest,
+} from "./hosts";
+export {
   createGlobalTerminalRequest,
   deleteGlobalTerminalRequest,
   listGlobalTerminalsRequest,

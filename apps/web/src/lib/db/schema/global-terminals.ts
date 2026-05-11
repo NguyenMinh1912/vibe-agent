@@ -7,6 +7,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { hosts } from "./hosts";
 import { projects } from "./projects";
 import { users } from "./users";
 
@@ -36,6 +37,13 @@ export const globalTerminals = pgTable(
       () => projects.id,
       { onDelete: "cascade" },
     ),
+    // The host whose tmux is running this terminal's interactive
+    // process. Null for terminals created before VIBE-87 (legacy
+    // single-host installs) — those continue to attach via the
+    // in-process / `HOST_SERVICE_URL` path.
+    hostId: uuid("host_id").references(() => hosts.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

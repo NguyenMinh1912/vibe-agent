@@ -29,6 +29,7 @@ import {
   reattachAgentRun,
   startAgentRun,
 } from "./agent/runtime";
+import { startAgentClient } from "./agent-client";
 import { bearerAuth } from "./auth";
 import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import { getDiff } from "./diff";
@@ -134,8 +135,36 @@ export async function startHostService(
     );
   }
 
+  // VIBE-87 agent link. When the operator has paired this host with a
+  // web app via the `/hosts` UI, the generated API key lives in
+  // VIBE_HOST_KEY and we dial that web app to receive RPC calls. This
+  // is additive — the legacy inbound HTTP server above stays up, so any
+  // call site that still uses `HOST_SERVICE_URL` keeps working until M2
+  // ports the remaining RPCs onto the agent link. The web URL falls
+  // back to APP_URL so a single env var configures both the outbox
+  // relay and the agent link in the common case.
+  let agentClientHandle: { stop: () => void } | null = null;
+  const agentWebUrl = (
+    process.env.VIBE_WEB_URL ?? webBaseUrl
+  )?.trim();
+  const agentApiKey = process.env.VIBE_HOST_KEY?.trim();
+  if (agentWebUrl && agentApiKey) {
+    agentClientHandle = startAgentClient({
+      webUrl: agentWebUrl,
+      apiKey: agentApiKey,
+    });
+    console.log(`[host] agent link -> ${agentWebUrl}`);
+  }
+
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     console.log(`[host] received ${signal}, shutting down`);
+    if (agentClientHandle) {
+      try {
+        agentClientHandle.stop();
+      } catch (err) {
+        console.error("[host] error stopping agent client:", err);
+      }
+    }
     if (relayHandle) {
       try {
         await relayHandle.stop();
@@ -156,6 +185,13 @@ export async function startHostService(
   return {
     port,
     async stop() {
+      if (agentClientHandle) {
+        try {
+          agentClientHandle.stop();
+        } catch {
+          // best-effort
+        }
+      }
       if (relayHandle) {
         try {
           await relayHandle.stop();
