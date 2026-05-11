@@ -309,6 +309,13 @@
       "when": 1778479671433,
       "tag": "0043_volatile_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1778497779382,
+      "tag": "0044_fresh_sheva_callister",
+      "breakpoints": true
     }
   ]
 }

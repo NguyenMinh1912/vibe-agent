@@ -23,6 +23,11 @@ export type UpdateCommentInput = z.infer<typeof UpdateCommentSchema>;
 
 export type CommentActorType = "user" | "agent";
 
+// Discriminator for renderer-side behavior. Default plain comments use
+// "comment"; specialised payload types (like agent_question_comment)
+// signal the UI to swap in an interactive widget driven by `data`.
+export type CommentType = "comment" | "agent_question_comment";
+
 export type CommentAuthorDTO = {
   type: CommentActorType;
   id: string;
@@ -43,8 +48,12 @@ export type CommentDTO = {
   // time. Null when there is no session or its row was deleted.
   sessionStatus: AgentRunStatus | null;
   content: string;
+  // Optional JSON-encoded payload whose shape depends on `type`. The
+  // server stores it as text; clients JSON.parse defensively.
+  data: string | null;
   createdAt: string;
   updatedAt: string;
   actorType: CommentActorType;
+  type: CommentType;
   author: CommentAuthorDTO;
 };

@@ -51,6 +51,7 @@ const STATUS_BADGE: Record<
   cancelled: { label: "Cancelled", variant: "muted", Icon: OctagonX },
 };
 
+import { AgentQuestionComment } from "./agent-question-comment";
 import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
 
@@ -67,6 +68,10 @@ function snippet(text: string, max = 80): string {
 type Props = {
   comment: CommentDTO;
   parent?: CommentDTO;
+  // First existing reply to this comment, if any. Drives the
+  // already-answered state of agent_question_comment renderings so the
+  // picker locks once a reply has been posted.
+  firstReply?: CommentDTO;
   currentUserId: string;
   isAdmin: boolean;
   replying: boolean;
@@ -83,6 +88,7 @@ type Props = {
 export function CommentItem({
   comment,
   parent,
+  firstReply,
   currentUserId,
   isAdmin,
   replying,
@@ -98,9 +104,12 @@ export function CommentItem({
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const isAgent = comment.actorType === "agent";
+  const isQuestion = comment.type === "agent_question_comment";
   const isAuthor = !isAgent && comment.author.id === currentUserId;
-  const canEdit = isAuthor;
-  const canDelete = isAuthor || isAdmin;
+  // Lock editing/deletion on agent-question comments — they carry
+  // structured `data` the UI relies on and have no useful edit flow.
+  const canEdit = isAuthor && !isQuestion;
+  const canDelete = (isAuthor || isAdmin) && !isQuestion;
   const edited = comment.updatedAt !== comment.createdAt;
 
   async function handleCopy() {
@@ -262,6 +271,26 @@ export function CommentItem({
                 return ok;
               }}
               onCancel={() => setEditing(false)}
+            />
+          ) : isQuestion ? (
+            <AgentQuestionComment
+              data={comment.data}
+              fallback={<CommentContent content={comment.content} />}
+              existingReply={
+                firstReply
+                  ? {
+                      id: firstReply.id,
+                      content: firstReply.content,
+                      createdAt: firstReply.createdAt,
+                    }
+                  : null
+              }
+              // The POST /comments handler rejects replies-to-agent while
+              // the linked session is still running, so disable submit in
+              // that case rather than surfacing a 409 to the user.
+              disabled={comment.sessionStatus === "running"}
+              busy={busy}
+              onSubmit={onSubmitReply}
             />
           ) : (
             <CommentContent content={comment.content} />
