@@ -1,7 +1,7 @@
 import { handler, ok, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { readProjectDocs } from "@/server/docs";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -9,16 +9,23 @@ import { getProjectById } from "@/server/projects";
 // exist yet (first edit on this issue) it is created on the fly so the
 // browser sees the same docs the agent will edit.
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
 
   const issue = await getIssueById(issueId);
   const project = await getProjectById(issue.projectId);
-  const worktreePath = await getHostClient().ensureIssueWorktree({
-    repoPath: project.repoPath,
-    issueKey: issue.key,
-  });
+  const host = await getHostClientForUser(auth.user.id);
+  const worktreePath = await withHostClient(host, () =>
+    host.ensureIssueWorktree({
+      repoPath: project.repoPath,
+      issueKey: issue.key,
+    }),
+  );
 
+  // readProjectDocs reads from the worktree filesystem; today that's
+  // always the web's local FS (in-process). When `worktreePath`
+  // refers to a remote host, the docs reader will need its own host
+  // RPC port — tracked separately, out of scope for VIBE-87.
   const pages = await readProjectDocs(worktreePath);
   return ok(pages);
 });

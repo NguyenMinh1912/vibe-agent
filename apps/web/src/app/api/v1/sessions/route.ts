@@ -10,23 +10,21 @@ import {
   CreateSessionSchema,
   ListSessionsQuerySchema,
 } from "@/lib/validations/session-schema";
-import {
-  getHostClient,
-  getHostClientForUser,
-  withHostClient,
-} from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 
 export const GET = handler(async (req) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const url = new URL(req.url);
   const issueId = url.searchParams.get("issueId");
-  const host = getHostClient();
+  const host = await getHostClientForUser(auth.user.id);
   if (issueId) {
     const q = parseQuery(req, ListSessionsQuerySchema);
-    const items = await host.listSessionsByIssue(q.issueId);
+    const items = await withHostClient(host, () =>
+      host.listSessionsByIssue(q.issueId),
+    );
     return ok(items);
   }
-  const items = await host.listAllSessions();
+  const items = await withHostClient(host, () => host.listAllSessions());
   return ok(items);
 });
 

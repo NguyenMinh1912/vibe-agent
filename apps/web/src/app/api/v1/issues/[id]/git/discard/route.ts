@@ -7,12 +7,13 @@ import {
 } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { ScmPathsSchema } from "@/lib/validations/scm-schema";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
   const { paths } = await parseJson(req, ScmPathsSchema);
-  await getHostClient().scmDiscardChanges(id, paths);
+  const host = await getHostClientForUser(auth.user.id);
+  await withHostClient(host, () => host.scmDiscardChanges(id, paths));
   return noContent();
 });

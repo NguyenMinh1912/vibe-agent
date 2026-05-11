@@ -17,7 +17,7 @@ import {
   triggerCommentMentions,
 } from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 import { findSessionById } from "@/server/sessions/session.repository";
 
 const SESSION_GONE_NOTICE =
@@ -34,6 +34,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, CreateCommentSchema);
+  const host = await getHostClientForUser(session.user.id);
 
   // Decide what to do once the reply is posted: forward it into the
   // agent's Claude Code session, or post an explanatory notice when the
@@ -54,7 +55,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
           sessionGoneParentId = parent.id;
         } else if (
           target.agentRunStatus === "running" ||
-          getHostClient().isAgentRunning(target.id)
+          host.isAgentRunning(target.id)
         ) {
           throw ApiError.conflict(
             "Agent is currently running — wait for it to finish before replying",
@@ -71,9 +72,11 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
 
   if (forwardSessionId) {
     try {
-      await getHostClient().sendAgentMessage(forwardSessionId, {
-        prompt: input.content,
-      });
+      await withHostClient(host, () =>
+        host.sendAgentMessage(forwardSessionId, {
+          prompt: input.content,
+        }),
+      );
       await postAgentProcessingAck(
         id,
         comment.id,

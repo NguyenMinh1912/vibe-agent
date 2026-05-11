@@ -1,10 +1,11 @@
 import { handler, noContent, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
-  await getHostClient().resumeAgentInTerminal(id);
+  const host = await getHostClientForUser(auth.user.id);
+  await withHostClient(host, () => host.resumeAgentInTerminal(id));
   return noContent();
 });

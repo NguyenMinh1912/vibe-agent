@@ -1,7 +1,7 @@
 import { handler, ok, parseJson, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { DocFileWriteSchema } from "@/lib/validations/docs-schema";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -10,21 +10,23 @@ import { getProjectById } from "@/server/projects";
 // `DocFileWriteSchema` and re-validated by `writeWorktreeFile`'s
 // `resolveSafe` so the worktree root cannot be escaped.
 export const PUT = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, DocFileWriteSchema);
 
   const issue = await getIssueById(issueId);
   const project = await getProjectById(issue.projectId);
-  const worktreePath = await getHostClient().ensureIssueWorktree({
-    repoPath: project.repoPath,
-    issueKey: issue.key,
-  });
-
-  const file = await getHostClient().writeWorktreeFile({
-    worktreePath,
-    relPath: input.mdPath,
-    content: input.content,
+  const host = await getHostClientForUser(auth.user.id);
+  const file = await withHostClient(host, async () => {
+    const worktreePath = await host.ensureIssueWorktree({
+      repoPath: project.repoPath,
+      issueKey: issue.key,
+    });
+    return host.writeWorktreeFile({
+      worktreePath,
+      relPath: input.mdPath,
+      content: input.content,
+    });
   });
   return ok(file);
 });
