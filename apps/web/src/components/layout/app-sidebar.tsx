@@ -1,12 +1,21 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import type { HostDTO } from "@/lib/validations/host-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { SidebarContent } from "./sidebar-content";
 import { useSidebar } from "./sidebar-provider";
 
-export function AppSidebar({ projects }: { projects: ProjectDTO[] }) {
+export function AppSidebar({
+  projects,
+  hosts,
+  activeHostId,
+}: {
+  projects: ProjectDTO[];
+  hosts: HostDTO[];
+  activeHostId: string | null;
+}) {
   const { collapsed } = useSidebar();
 
   return (
@@ -17,7 +26,12 @@ export function AppSidebar({ projects }: { projects: ProjectDTO[] }) {
         collapsed ? "md:w-14" : "md:w-60",
       )}
     >
-      <SidebarContent projects={projects} collapsed={collapsed} />
+      <SidebarContent
+        projects={projects}
+        hosts={hosts}
+        activeHostId={activeHostId}
+        collapsed={collapsed}
+      />
     </aside>
   );
 }

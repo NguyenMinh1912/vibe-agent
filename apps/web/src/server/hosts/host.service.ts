@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
-import { hosts, type Host } from "@/lib/db/schema/hosts";
+import { type Host } from "@/lib/db/schema/hosts";
 import { users } from "@/lib/db/schema/users";
 import type {
   CreatedHostKeyDTO,

@@ -10,6 +10,7 @@ import { KeyboardShortcutsProvider } from "@/components/layout/keyboard-shortcut
 import { SidebarProvider } from "@/components/layout/sidebar-provider";
 import { ThemedToaster } from "@/components/layout/themed-toaster";
 import { getCurrentUser } from "@/server/auth";
+import { listHostsForUser } from "@/server/hosts";
 import { listProjects } from "@/server/projects";
 
 export default async function AppLayout({
@@ -20,7 +21,10 @@ export default async function AppLayout({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { items: projects } = await listProjects({ page: 1, pageSize: 50 });
+  const [{ items: projects }, hosts] = await Promise.all([
+    listProjects({ page: 1, pageSize: 50 }),
+    listHostsForUser(user.id),
+  ]);
 
   return (
     <AuthProvider initialUser={user}>
@@ -29,9 +33,17 @@ export default async function AppLayout({
           <GlobalTerminalProvider>
             <GlobalShortcuts />
             <div className="flex min-h-screen">
-              <AppSidebar projects={projects} />
+              <AppSidebar
+                projects={projects}
+                hosts={hosts}
+                activeHostId={user.activeHostId}
+              />
               <div className="flex min-w-0 flex-1 flex-col">
-                <AppHeader projects={projects} />
+                <AppHeader
+                  projects={projects}
+                  hosts={hosts}
+                  activeHostId={user.activeHostId}
+                />
                 <main className="flex-1 overflow-y-auto">{children}</main>
               </div>
             </div>

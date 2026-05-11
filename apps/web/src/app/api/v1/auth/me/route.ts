@@ -11,6 +11,7 @@ export const GET = handler(async (req) => {
       email: user.email,
       name: user.name,
       role: user.role,
+      activeHostId: user.activeHostId ?? null,
     },
   });
 });
