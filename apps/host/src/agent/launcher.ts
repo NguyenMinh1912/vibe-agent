@@ -92,6 +92,10 @@ export async function launchAgent(
       ` --strict-mcp-config`;
   }
 
+  // Headless `claude -p` has no UI to answer AskUserQuestion, so the
+  // model's call errors out and the run dies. Tell Claude the tool is
+  // unavailable so it picks another path (making a decision itself or
+  // posting a comment via the MCP add_issue_comment tool).
   const script =
     `#!/bin/bash\n` +
     `${envPrefix}${claudeBin} \\\n` +
@@ -99,7 +103,8 @@ export async function launchAgent(
     `  --output-format stream-json \\\n` +
     `  --verbose \\\n` +
     `  --model ${modelQ} \\\n` +
-    `  --permission-mode ${modeQ}${resumeArg}${mcpArg} \\\n` +
+    `  --permission-mode ${modeQ} \\\n` +
+    `  --disallowedTools AskUserQuestion${resumeArg}${mcpArg} \\\n` +
     `  > ${ndjsonQ} 2> ${errQ}\n` +
     `echo $? > ${exitQ}\n`;
 
