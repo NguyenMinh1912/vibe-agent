@@ -56,3 +56,16 @@ export async function markHostDisconnected(hostId: string): Promise<void> {
     .set({ status: "disconnected", updatedAt: now })
     .where(eq(hosts.id, hostId));
 }
+
+/**
+ * Bump `last_seen_at` without touching status. Called from the WS pong
+ * handler (debounced) so a long-lived connection keeps its "last seen"
+ * timestamp fresh — otherwise the UI would show whatever value was
+ * stamped at connect time, even hours later.
+ */
+export async function markHostSeen(hostId: string): Promise<void> {
+  await db
+    .update(hosts)
+    .set({ lastSeenAt: new Date() })
+    .where(eq(hosts.id, hostId));
+}

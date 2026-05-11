@@ -156,7 +156,7 @@ export function HostList({ hosts }: { hosts: HostDTO[] }) {
                       )}
                     />
                     <span>{STATUS_LABEL[host.status]}</span>
-                    {lastSeen && host.status !== "connected" ? (
+                    {lastSeen ? (
                       <span className="text-muted-foreground/70">
                         · last seen {lastSeen}
                       </span>

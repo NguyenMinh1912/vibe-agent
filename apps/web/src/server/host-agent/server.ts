@@ -11,6 +11,7 @@ import {
   findHostByTokenHash,
   markHostConnected,
   markHostDisconnected,
+  markHostSeen,
 } from "./repository";
 import { getHostConnectionRegistry } from "./registry";
 
@@ -53,16 +54,39 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
       }
     }, 10_000);
 
-    let alive = true;
+    // Three-strikes liveness: ping every 15s, terminate after three
+    // consecutive missed pongs (~45s of silence). The previous one-strike
+    // rule was too sensitive to transient network blips — a single GC
+    // pause or wifi hiccup on the host side was enough to kill an
+    // otherwise healthy connection. Termination still flows through the
+    // `close` handler → `markHostDisconnected` (VIBE-90), so detection of
+    // truly dead hosts arrives within ~45s of the last good pong.
+    let missedPongs = 0;
+    const MAX_MISSED_PONGS = 3;
+    // Debounce `last_seen_at` writes so the 15s pong cadence doesn't
+    // translate into an UPDATE every 15s. One write per minute is plenty
+    // for the "last seen X ago" UI hint and keeps the row cool.
+    let lastSeenWriteAt = 0;
+    const LAST_SEEN_MIN_INTERVAL_MS = 60_000;
     ws.on("pong", () => {
-      alive = true;
+      missedPongs = 0;
+      if (!conn) return;
+      const now = Date.now();
+      if (now - lastSeenWriteAt < LAST_SEEN_MIN_INTERVAL_MS) return;
+      lastSeenWriteAt = now;
+      void markHostSeen(hostId).catch((err) => {
+        console.error(
+          `[host-agent] failed to bump last_seen_at for host ${hostId}:`,
+          err,
+        );
+      });
     });
     const heartbeat = setInterval(() => {
-      if (!alive) {
+      if (missedPongs >= MAX_MISSED_PONGS) {
         ws.terminate();
         return;
       }
-      alive = false;
+      missedPongs += 1;
       try {
         ws.ping();
       } catch {
