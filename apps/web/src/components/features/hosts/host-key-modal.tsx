@@ -111,7 +111,7 @@ export function HostKeyModal({
               Setup snippet
             </p>
             <div className="relative rounded-md border border-border/60 bg-muted/30">
-              <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed">
+              <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-relaxed">
                 {snippet}
               </pre>
               <Button
