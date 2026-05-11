@@ -203,6 +203,10 @@ async function dispatchToAgent(args: {
       user_message: templateMatch.rest,
       project_id: project?.id ?? "",
       project_name: project?.name ?? "",
+      agent_id: agent.id,
+      agent_name: agent.name,
+      agent_model: agent.model,
+      agent_execution_mode: agent.executionMode,
     });
     await sendAgentMessage(existing.id, { prompt });
     await handlers.postAck(agent.id, existing.id);

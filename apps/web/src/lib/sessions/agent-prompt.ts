@@ -12,6 +12,10 @@ export const PROMPT_VARIABLES = [
   "user_message",
   "project_id",
   "project_name",
+  "agent_id",
+  "agent_name",
+  "agent_model",
+  "agent_execution_mode",
 ] as const;
 export type PromptVariable = (typeof PROMPT_VARIABLES)[number];
 
@@ -23,6 +27,10 @@ export interface PromptContext {
   user_message: string;
   project_id: string;
   project_name: string;
+  agent_id: string;
+  agent_name: string;
+  agent_model: string;
+  agent_execution_mode: string;
 }
 
 export function buildAgentPrompt(

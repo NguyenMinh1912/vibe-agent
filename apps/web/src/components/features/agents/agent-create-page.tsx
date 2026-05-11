@@ -313,7 +313,10 @@ export function AgentCreatePage({ providers }: Props) {
           Variables: <code>{"{{title}}"}</code>,{" "}
           <code>{"{{description}}"}</code>, <code>{"{{issue_id}}"}</code>,{" "}
           <code>{"{{issue_key}}"}</code>, <code>{"{{user_message}}"}</code>,{" "}
-          <code>{"{{project_id}}"}</code>, <code>{"{{project_name}}"}</code>.
+          <code>{"{{project_id}}"}</code>, <code>{"{{project_name}}"}</code>,{" "}
+          <code>{"{{agent_id}}"}</code>, <code>{"{{agent_name}}"}</code>,{" "}
+          <code>{"{{agent_model}}"}</code>,{" "}
+          <code>{"{{agent_execution_mode}}"}</code>.
         </p>
       </div>
 

@@ -145,6 +145,10 @@ export async function startSession(
         user_message: "",
         project_id: project.id,
         project_name: project.name,
+        agent_id: agent.id,
+        agent_name: agent.name,
+        agent_model: agent.model,
+        agent_execution_mode: agent.executionMode,
       });
       await sendAgentMessage(created.id, {
         prompt,
