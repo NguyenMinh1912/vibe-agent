@@ -20,7 +20,9 @@ import { findCommentById } from "@/server/comments/comment.repository";
 import {
   getHostClient,
   getHostClientForSession,
+  getHostContextForUser,
   withHostClient,
+  withHostContext,
 } from "@/server/host";
 import { findSessionById } from "@/server/sessions/session.repository";
 
@@ -118,11 +120,21 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   // session sends (or new sessions). We skip whichever session was already
   // handled by the parent-reply forward above so the same agent doesn't
   // receive the message twice.
-  await triggerCommentMentions(id, comment.id, input.content, {
-    skipSessionIds: forwardSessionId
-      ? new Set([forwardSessionId])
-      : undefined,
-  });
+  //
+  // Wrap with `withHostContext` so the inner `startSession` (when a mention
+  // creates a fresh session) reads the commenter's `active_host_id` via
+  // `currentHostId()` and routes through that host's client. Without this
+  // it falls through to the legacy `HOST_SERVICE_URL` HTTP path and fails
+  // with "host service unreachable" whenever that env points at a host
+  // process that isn't running.
+  const mentionCtx = await getHostContextForUser(session.user.id);
+  await withHostContext(mentionCtx, () =>
+    triggerCommentMentions(id, comment.id, input.content, {
+      skipSessionIds: forwardSessionId
+        ? new Set([forwardSessionId])
+        : undefined,
+    }),
+  );
 
   return created(comment);
 });

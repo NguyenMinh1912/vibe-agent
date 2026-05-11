@@ -427,11 +427,27 @@ class InMemoryHostConnectionRegistry {
   }
 }
 
-let registry: InMemoryHostConnectionRegistry | null = null;
+// Pin the registry to `globalThis` so it survives across module
+// duplication. In dev, the custom server (`apps/web/server.ts`, loaded
+// by tsx) and Next.js's compiled route bundles use separate module
+// resolvers — without this, each gets its own `registry` instance,
+// the WS server populates one map while RPC routes look up another,
+// and every call fails with "Host is not connected" even though the
+// host's WebSocket is actually live. Production single-loader builds
+// don't hit this, but the global cache costs nothing there.
+const REGISTRY_SYMBOL = Symbol.for(
+  "vibe.host-agent.connectionRegistry",
+);
+type GlobalWithRegistry = {
+  [REGISTRY_SYMBOL]?: InMemoryHostConnectionRegistry;
+};
 
 export function getHostConnectionRegistry(): InMemoryHostConnectionRegistry {
-  if (!registry) registry = new InMemoryHostConnectionRegistry();
-  return registry;
+  const g = globalThis as GlobalWithRegistry;
+  if (!g[REGISTRY_SYMBOL]) {
+    g[REGISTRY_SYMBOL] = new InMemoryHostConnectionRegistry();
+  }
+  return g[REGISTRY_SYMBOL];
 }
 
 export { PROTOCOL_VERSION };

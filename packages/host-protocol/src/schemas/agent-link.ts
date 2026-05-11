@@ -120,7 +120,15 @@ export const AgentRpcResultFrameSchema = z.discriminatedUnion("ok", [
 ]);
 export type AgentRpcResultFrame = z.infer<typeof AgentRpcResultFrameSchema>;
 
-export const AgentLinkServerFrameSchema = z.discriminatedUnion("type", [
+// `z.union` rather than `z.discriminatedUnion` because the two
+// `AgentRpcResultFrameSchema` options share `type: "rpc-result"`
+// (they're discriminated internally on `ok`). Zod 4 throws
+// "Duplicate discriminator value" if we splat them into an outer
+// `discriminatedUnion("type", …)`, and we don't want to flatten
+// rpc-result into a single loose object since callers rely on the
+// `ok`-narrowed shape. TS still narrows by `f.type` because every
+// member has a literal discriminator.
+export const AgentLinkServerFrameSchema = z.union([
   AgentHelloFrameSchema,
   ...AgentRpcResultFrameSchema.options,
   AgentStreamChunkFrameSchema,
