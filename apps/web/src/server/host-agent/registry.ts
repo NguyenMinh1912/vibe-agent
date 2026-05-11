@@ -84,6 +84,17 @@ export class OpenHostConnection {
     return !this.closed && this.ws.readyState === WebSocket.OPEN;
   }
 
+  /**
+   * True once `close()` has been called on this instance — i.e. the
+   * disconnect was initiated locally (supersede, token revoke, server
+   * shutdown). Remote-initiated WS closes leave this `false` until the
+   * close handler calls `close()` itself, so it's the correct signal for
+   * "do we still owe a `markHostDisconnected` DB write?".
+   */
+  get isClosedLocally(): boolean {
+    return this.closed;
+  }
+
   async callRpc<T = unknown>(
     method: string,
     params?: unknown,
