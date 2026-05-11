@@ -29,6 +29,7 @@ export const sessionRunFinishedRule: NotificationRule<SessionEvent> = async (
       issueId,
       issueKey: issue?.key,
       issueTitle: issue?.title,
+      issueKind: issue?.kind,
       sessionId,
       snippet: commentBody ? commentBody.trim().slice(0, 200) : undefined,
     },

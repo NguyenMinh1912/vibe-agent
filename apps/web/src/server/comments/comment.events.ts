@@ -10,6 +10,10 @@ export type CommentCreatedContext = {
   projectId: string;
   issueKey: string;
   issueTitle: string;
+  // Lets the notification layer pick the right deep link without
+  // re-fetching the issue (conversations open the chat page, regular
+  // issues open the issue detail page).
+  issueKind: "issue" | "conversation";
   // True for the lightweight "Got it — processing…" agent placeholder.
   // Notification rules use this to skip pinging users for filler comments.
   isProcessingAck: boolean;
