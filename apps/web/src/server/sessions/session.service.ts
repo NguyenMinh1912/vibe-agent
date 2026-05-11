@@ -8,7 +8,7 @@ import type {
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
 import { getAgentById } from "@/server/agents/agent.service";
-import { getHostClient } from "@/server/host";
+import { currentHostId, getHostClient } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
@@ -78,10 +78,18 @@ export async function startSession(
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
 
+  // Stamp the host the session is bound to at creation time so every
+  // later operation on it (cancel, stop, sendInput, agent events,
+  // resume-terminal, comment reply forwarding) can route back to that
+  // same machine — switching `users.active_host_id` does NOT migrate a
+  // running session. `currentHostId()` is set by the route's
+  // `withHostContext` wrapper and is null on the legacy in-process path.
+  const ambientHostId = currentHostId();
   const created = await insertSession({
     issueId: issue.id,
     kind,
     status: "pending",
+    hostId: ambientHostId ?? null,
   });
 
   // All sessions for an issue share a single worktree + branch.
@@ -195,11 +203,17 @@ export async function startOrRestartPreviewSession(
   const command = `exec "\${SHELL:-bash}" -lc '${escaped.replace(/'/g, "'\\''")}'`;
 
   const existing = await findPreviewSessionByIssue(issueId);
+  // Same rationale as `startSession`: stamp the host this preview is
+  // bound to so stop/restart route to the right machine. A restart
+  // of an existing preview keeps the original host_id even if the
+  // user has since switched their active host.
+  const ambientHostId = currentHostId();
   const sessionRow =
     existing ?? (await insertSession({
       issueId: issue.id,
       kind: "preview",
       status: "pending",
+      hostId: ambientHostId ?? null,
     }));
 
   // All sessions for an issue (including preview) share one worktree.

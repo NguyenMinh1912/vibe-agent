@@ -17,7 +17,11 @@ import {
   triggerCommentMentions,
 } from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
-import { getHostClientForUser, withHostClient } from "@/server/host";
+import {
+  getHostClient,
+  getHostClientForSession,
+  withHostClient,
+} from "@/server/host";
 import { findSessionById } from "@/server/sessions/session.repository";
 
 const SESSION_GONE_NOTICE =
@@ -34,7 +38,6 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, CreateCommentSchema);
-  const host = await getHostClientForUser(session.user.id);
 
   // Decide what to do once the reply is posted: forward it into the
   // agent's Claude Code session, or post an explanatory notice when the
@@ -53,14 +56,20 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
           // FK is ON DELETE SET NULL so this normally can't happen, but
           // guard against races by treating it the same as a null id.
           sessionGoneParentId = parent.id;
-        } else if (
-          target.agentRunStatus === "running" ||
-          host.isAgentRunning(target.id)
-        ) {
-          throw ApiError.conflict(
-            "Agent is currently running — wait for it to finish before replying",
-          );
         } else {
+          // `isAgentRunning` only reflects state on the host that owns
+          // the run — the user's currently-active host would lie if
+          // they've switched since the session started. Route this
+          // check (and the forward below) by the session's bound host.
+          const sessionHost = getHostClient(target.hostId ?? null);
+          const liveRun = await withHostClient(sessionHost, () =>
+            sessionHost.isAgentRunning(target.id),
+          );
+          if (target.agentRunStatus === "running" || liveRun) {
+            throw ApiError.conflict(
+              "Agent is currently running — wait for it to finish before replying",
+            );
+          }
           forwardSessionId = target.id;
           forwardAgentId = parent.agentId ?? target.agentId ?? null;
         }
@@ -72,8 +81,11 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
 
   if (forwardSessionId) {
     try {
-      await withHostClient(host, () =>
-        host.sendAgentMessage(forwardSessionId, {
+      // sendAgentMessage drives the tmux + claude session on the host
+      // that started it — never the replying user's active host.
+      const sessionHost = await getHostClientForSession(forwardSessionId);
+      await withHostClient(sessionHost, () =>
+        sessionHost.sendAgentMessage(forwardSessionId, {
           prompt: input.content,
         }),
       );

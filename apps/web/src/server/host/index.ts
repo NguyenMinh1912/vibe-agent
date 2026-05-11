@@ -1,15 +1,25 @@
 import "server-only";
 
+import { eq } from "drizzle-orm";
+
+import { db } from "@/lib/db";
+import { sessions } from "@/lib/db/schema/sessions";
 import { findUserById } from "@/server/auth/user.repository";
 
-import { currentHostClient } from "./context";
+import { currentHostClient, type HostContext } from "./context";
 import { createHttpHostClient } from "./http";
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
 import { createWsRpcHostClient } from "./ws-rpc";
 
 export type { HostClient } from "./protocol";
-export { currentHostClient, withHostClient } from "./context";
+export type { HostContext } from "./context";
+export {
+  currentHostClient,
+  currentHostId,
+  withHostClient,
+  withHostContext,
+} from "./context";
 
 let cached: HostClient | null = null;
 const wsRpcByHost = new Map<string, HostClient>();
@@ -21,7 +31,7 @@ const wsRpcByHost = new Map<string, HostClient>();
  * 1. Explicit `hostId` argument — route through the agent's WebSocket
  *    for that host. Methods not yet ported to WS-RPC fall through to
  *    the in-process impl, so a partially-ported host stays usable.
- * 2. AsyncLocalStorage scope (set by `withHostClient` in a route
+ * 2. AsyncLocalStorage scope (set by `withHostContext` in a route
  *    handler) — return whatever client the request owner picked.
  *    Lets services like session.service stay signature-clean while
  *    still routing to the user's selected host.
@@ -75,6 +85,60 @@ export function getHostClient(hostId?: string | null): HostClient {
 export async function getHostClientForUser(
   userId: string,
 ): Promise<HostClient> {
+  const ctx = await getHostContextForUser(userId);
+  return ctx.client;
+}
+
+/**
+ * Like {@link getHostClientForUser} but returns the hostId alongside
+ * the client. Pair with `withHostContext` so services downstream can
+ * read `currentHostId()` to stamp DB rows that need to remember
+ * which host owns their state (e.g. `sessions.host_id`).
+ */
+export async function getHostContextForUser(
+  userId: string,
+): Promise<HostContext> {
   const user = await findUserById(userId);
-  return getHostClient(user?.activeHostId ?? null);
+  const hostId = user?.activeHostId ?? null;
+  return { client: getHostClient(hostId), hostId };
+}
+
+/**
+ * Resolve the host client to use for operations targeting an existing
+ * session (cancel, stop, sendInput, agent events, …). Sessions are
+ * sticky to the host they were started on — switching the user's
+ * `active_host_id` does NOT move a running session, so these routes
+ * have to look up `sessions.host_id` instead of using the user's
+ * currently-selected host.
+ *
+ * Returns the legacy/in-process client when `host_id` is null (old
+ * sessions, or sessions started before any host was registered).
+ */
+export async function getHostClientForSession(
+  sessionId: string,
+): Promise<HostClient> {
+  const [row] = await db
+    .select({ hostId: sessions.hostId })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  return getHostClient(row?.hostId ?? null);
+}
+
+/**
+ * As {@link getHostClientForSession}, but also exposes the resolved
+ * hostId so callers can pass a complete `HostContext` to
+ * `withHostContext` if any downstream code needs to stamp a related
+ * row (e.g. global terminals tied to the same host as a session).
+ */
+export async function getHostContextForSession(
+  sessionId: string,
+): Promise<HostContext> {
+  const [row] = await db
+    .select({ hostId: sessions.hostId })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  const hostId = row?.hostId ?? null;
+  return { client: getHostClient(hostId), hostId };
 }

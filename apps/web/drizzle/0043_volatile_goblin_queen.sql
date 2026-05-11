@@ -1,0 +1,2 @@
+ALTER TABLE "global_terminals" ADD COLUMN "host_id" uuid;--> statement-breakpoint
+ALTER TABLE "global_terminals" ADD CONSTRAINT "global_terminals_host_id_hosts_id_fk" FOREIGN KEY ("host_id") REFERENCES "public"."hosts"("id") ON DELETE set null ON UPDATE no action;

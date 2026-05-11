@@ -348,6 +348,11 @@ export function createHttpHostClient(opts: {
         input.cwd?.trim() ||
         (await import("node:os")).homedir();
       const title = input.title?.trim() || "Terminal";
+      // Stamp the host the terminal is bound to — same rationale as
+      // sessions. `currentHostId()` is set by the route's
+      // `withHostContext` wrapper; null on the legacy in-process path.
+      const { currentHostId } = await import("./context");
+      const hostId = currentHostId() ?? null;
 
       // Insert first to claim a UUID; tmux name is replaced once we know
       // the row id and have checked for orphan collisions.
@@ -357,6 +362,7 @@ export function createHttpHostClient(opts: {
           userId,
           title,
           cwd,
+          hostId,
           tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         })
         .returning();

@@ -1,11 +1,13 @@
 import { handler, noContent, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getHostClientForUser } from "@/server/host";
+import { getHostClientForSession, withHostClient } from "@/server/host";
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  const session = await requireSession(req);
+  await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
-  const host = await getHostClientForUser(session.user.id);
-  await host.cancelAgentRun(id);
+  // Session-scoped: route to the host the session was started on,
+  // not the user's currently-active host.
+  const host = await getHostClientForSession(id);
+  await withHostClient(host, () => host.cancelAgentRun(id));
   return noContent();
 });
