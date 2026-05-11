@@ -10,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
+import { hosts } from "./hosts";
 import { issues } from "./issues";
 
 export const sessionStatusEnum = pgEnum("session_status", [
@@ -59,6 +60,9 @@ export const sessions = pgTable("sessions", {
   agentId: uuid("agent_id").references(() => agents.id, {
     onDelete: "set null",
   }),
+  // Host that actually executes this session. Nullable so existing rows
+  // and the in-process dev path (no registered host) keep working.
+  hostId: uuid("host_id").references(() => hosts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

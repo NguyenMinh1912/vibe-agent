@@ -119,6 +119,22 @@ export {
   type AgentCleanupRequest,
 } from "./schemas/agent-cleanup";
 export {
+  AGENT_CLOSE_GOING_AWAY,
+  AGENT_CLOSE_SUPERSEDED,
+  AGENT_CLOSE_TIMEOUT,
+  AGENT_CLOSE_TOKEN_REVOKED,
+  AgentHelloFrameSchema,
+  AgentLinkClientFrameSchema,
+  AgentLinkServerFrameSchema,
+  AgentRpcCallFrameSchema,
+  AgentRpcResultFrameSchema,
+  type AgentHelloFrame,
+  type AgentLinkClientFrame,
+  type AgentLinkServerFrame,
+  type AgentRpcCallFrame,
+  type AgentRpcResultFrame,
+} from "./schemas/agent-link";
+export {
   ActiveAgentRunSchema,
   AgentCancelRequestSchema,
   AgentEventIngestEntrySchema,

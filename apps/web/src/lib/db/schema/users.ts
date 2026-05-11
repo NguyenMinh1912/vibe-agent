@@ -8,6 +8,10 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
   role: userRoleEnum("role").notNull().default("member"),
+  // Currently-selected host for routing host-side calls. Plain uuid (no
+  // drizzle `.references()` callback) to avoid a circular import with
+  // ./hosts; the FK constraint is added in the migration via raw SQL.
+  activeHostId: uuid("active_host_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
