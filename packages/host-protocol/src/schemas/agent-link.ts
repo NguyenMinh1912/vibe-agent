@@ -14,6 +14,55 @@ import { z } from "zod";
  * never carry credentials.
  */
 
+// ---- Stream frames (both directions) --------------------------------
+
+/**
+ * Web opens a server-pushed subscription on the host. `kind` matches
+ * the existing `StreamKind` set the host already implements for its
+ * inbound WS (echo, terminal-output, agent-events). Each subscription
+ * carries its own `id` (web-chosen) so multiple streams can multiplex
+ * over the single agent link.
+ */
+export const AgentStreamOpenFrameSchema = z.object({
+  type: z.literal("stream-open"),
+  id: z.string().min(1).max(64),
+  kind: z.string().min(1).max(64),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+export type AgentStreamOpenFrame = z.infer<typeof AgentStreamOpenFrameSchema>;
+
+/** Web tells the host to cancel a subscription. */
+export const AgentStreamCloseFrameSchema = z.object({
+  type: z.literal("stream-close"),
+  id: z.string().min(1).max(64),
+});
+export type AgentStreamCloseFrame = z.infer<typeof AgentStreamCloseFrameSchema>;
+
+/** Host pushes one chunk to web for an open subscription. */
+export const AgentStreamChunkFrameSchema = z.object({
+  type: z.literal("stream-chunk"),
+  id: z.string(),
+  payload: z.unknown(),
+});
+export type AgentStreamChunkFrame = z.infer<typeof AgentStreamChunkFrameSchema>;
+
+/** Host closes a subscription cleanly (no more chunks). */
+export const AgentStreamEndFrameSchema = z.object({
+  type: z.literal("stream-end"),
+  id: z.string(),
+  reason: z.string().optional(),
+});
+export type AgentStreamEndFrame = z.infer<typeof AgentStreamEndFrameSchema>;
+
+/** Host aborts a subscription with an error. */
+export const AgentStreamErrorFrameSchema = z.object({
+  type: z.literal("stream-error"),
+  id: z.string(),
+  code: z.string(),
+  message: z.string(),
+});
+export type AgentStreamErrorFrame = z.infer<typeof AgentStreamErrorFrameSchema>;
+
 // ---- Host → Web ------------------------------------------------------
 
 /**
@@ -74,6 +123,9 @@ export type AgentRpcResultFrame = z.infer<typeof AgentRpcResultFrameSchema>;
 export const AgentLinkServerFrameSchema = z.discriminatedUnion("type", [
   AgentHelloFrameSchema,
   ...AgentRpcResultFrameSchema.options,
+  AgentStreamChunkFrameSchema,
+  AgentStreamEndFrameSchema,
+  AgentStreamErrorFrameSchema,
 ]);
 export type AgentLinkServerFrame = z.infer<typeof AgentLinkServerFrameSchema>;
 
@@ -96,6 +148,8 @@ export type AgentRpcCallFrame = z.infer<typeof AgentRpcCallFrameSchema>;
 
 export const AgentLinkClientFrameSchema = z.discriminatedUnion("type", [
   AgentRpcCallFrameSchema,
+  AgentStreamOpenFrameSchema,
+  AgentStreamCloseFrameSchema,
 ]);
 export type AgentLinkClientFrame = z.infer<typeof AgentLinkClientFrameSchema>;
 

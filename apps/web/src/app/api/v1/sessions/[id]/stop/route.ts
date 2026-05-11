@@ -1,10 +1,11 @@
 import { handler, ok, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
-import { getHostClient } from "@/server/host";
+import { getHostClientForUser, withHostClient } from "@/server/host";
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
-  const session = await getHostClient().stopSession(id);
+  const host = await getHostClientForUser(auth.user.id);
+  const session = await withHostClient(host, () => host.stopSession(id));
   return ok(session);
 });

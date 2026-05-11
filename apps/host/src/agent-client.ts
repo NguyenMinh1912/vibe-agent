@@ -10,6 +10,7 @@ import { WebSocket } from "ws";
 
 import { methods } from "./agent-rpc";
 import { toErrorBody } from "./lib/error";
+import { ConnectionSubscriptions } from "./streaming/registry";
 
 type AgentClientOptions = {
   webUrl: string;
@@ -83,6 +84,21 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
     });
     ws = sock;
 
+    // Reuse the existing inbound-WS subscription machinery. Its `send`
+    // wants ChunkMessage / EndMessage / StreamErrorMessage — translate
+    // those onto the new agent-link `stream-chunk` / `-end` / `-error`
+    // frame type strings so the web's OpenHostConnection can route them.
+    const subs = new ConnectionSubscriptions((msg) => {
+      if (sock.readyState !== WebSocket.OPEN) return;
+      const frameType =
+        msg.type === "chunk"
+          ? "stream-chunk"
+          : msg.type === "end"
+            ? "stream-end"
+            : "stream-error";
+      sock.send(JSON.stringify({ ...msg, type: frameType }));
+    });
+
     helloTimer = setTimeout(() => {
       // If we couldn't send hello in time, the socket is wedged before
       // open — terminate so the close handler can drive a reconnect.
@@ -117,8 +133,27 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
       const result = AgentLinkClientFrameSchema.safeParse(parsed);
       if (!result.success) return;
       const frame = result.data;
-      if (frame.type !== "rpc-call") return;
-      void dispatchRpc(sock, frame.id, frame.method, frame.params);
+      switch (frame.type) {
+        case "rpc-call":
+          void dispatchRpc(sock, frame.id, frame.method, frame.params);
+          return;
+        case "stream-open":
+          // ConnectionSubscriptions expects a SubscribeMessage with
+          // `type: 'subscribe'`; the agent-link frame is the same shape
+          // minus that field, so adapt it here. The kind is opaque on
+          // the wire but the stream registry will reject unknown
+          // kinds with a typed error.
+          subs.start({
+            type: "subscribe",
+            id: frame.id,
+            kind: frame.kind as never,
+            params: frame.params,
+          });
+          return;
+        case "stream-close":
+          subs.cancel(frame.id);
+          return;
+      }
     });
 
     sock.on("close", (code, reasonBuf) => {
@@ -128,6 +163,9 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
         helloTimer = null;
       }
       console.log(`[host-agent] disconnected: code=${code} reason=${reason}`);
+      // Tear down any subscriptions tied to this socket so their
+      // child processes / file watchers / event listeners stop.
+      subs.cancelAll("connection_closed");
       ws = null;
       if (code === AGENT_CLOSE_TOKEN_REVOKED) {
         console.error(

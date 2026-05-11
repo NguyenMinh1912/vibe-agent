@@ -2,12 +2,14 @@ import "server-only";
 
 import { findUserById } from "@/server/auth/user.repository";
 
+import { currentHostClient } from "./context";
 import { createHttpHostClient } from "./http";
 import { inProcessHostClient } from "./in-process";
 import type { HostClient } from "./protocol";
 import { createWsRpcHostClient } from "./ws-rpc";
 
 export type { HostClient } from "./protocol";
+export { currentHostClient, withHostClient } from "./context";
 
 let cached: HostClient | null = null;
 const wsRpcByHost = new Map<string, HostClient>();
@@ -15,15 +17,16 @@ const wsRpcByHost = new Map<string, HostClient>();
 /**
  * Resolve the host client to use for this process.
  *
- * - With `hostId` (VIBE-87 path): route through the WebSocket the host
- *   agent opened to this web app. Methods not yet ported to the new
- *   transport fall through to the in-process impl, so a partially
- *   ported host stays usable during the M2 migration.
- * - Without `hostId`, when `HOST_SERVICE_URL` is set: cross to the
- *   legacy host HTTP service. Only methods listed in `http.ts` go over
- *   the wire; everything else stays in-process.
- * - Without `hostId`, otherwise: returns the in-process implementation
- *   that delegates to the existing server modules.
+ * Resolution order:
+ * 1. Explicit `hostId` argument — route through the agent's WebSocket
+ *    for that host. Methods not yet ported to WS-RPC fall through to
+ *    the in-process impl, so a partially-ported host stays usable.
+ * 2. AsyncLocalStorage scope (set by `withHostClient` in a route
+ *    handler) — return whatever client the request owner picked.
+ *    Lets services like session.service stay signature-clean while
+ *    still routing to the user's selected host.
+ * 3. `HOST_SERVICE_URL` env — legacy cross-process HTTP path.
+ * 4. In-process — direct delegation to `src/server/*` modules.
  */
 export function getHostClient(hostId?: string | null): HostClient {
   if (hostId) {
@@ -34,6 +37,9 @@ export function getHostClient(hostId?: string | null): HostClient {
     }
     return client;
   }
+
+  const ambient = currentHostClient();
+  if (ambient) return ambient;
 
   if (cached) return cached;
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  AgentRunChunkSchema,
   AgentRunResponseSchema,
   BrowseFolderResponseSchema,
   CreateFolderResponseSchema,
@@ -12,6 +13,7 @@ import {
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
   SearchProjectFilesResponseSchema,
+  type AgentRunChunk,
   type BrowseFolderRequest,
   type CreateFolderRequest,
   type CreatePullRequestRequest,
@@ -80,6 +82,52 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     }
   }
 
+  /**
+   * SSE-formatted ReadableStream that subscribes to a host
+   * `terminal-output` stream over the agent link. Same `data:
+   * <base64>\n\n` wire format the existing route handlers expect plus
+   * a 15s `: ping\n\n` heartbeat. Mirrors `terminalOutputSseStream`
+   * in `http.ts` so swapping transports is a no-op for the browser.
+   */
+  function terminalOutputSseStream(
+    name: string,
+    outputPath: string,
+    signal: AbortSignal,
+  ): ReadableStream<Uint8Array> {
+    const encoder = new TextEncoder();
+    return new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (frame: string): void => {
+          try {
+            controller.enqueue(encoder.encode(frame));
+          } catch {
+            // already closed
+          }
+        };
+        const heartbeat = setInterval(() => send(`: ping\n\n`), 15_000);
+        try {
+          const conn = requireConnection();
+          for await (const payload of conn.openStream(
+            "terminal-output",
+            { name, outputPath },
+            signal,
+          )) {
+            send(`data: ${String(payload)}\n\n`);
+          }
+        } catch {
+          // WS dropped or signal aborted — let the browser reconnect.
+        } finally {
+          clearInterval(heartbeat);
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
+        }
+      },
+    });
+  }
+
   const ensureIssueWorktreeImpl: HostClient["ensureIssueWorktree"] = async (
     input,
   ) => {
@@ -118,9 +166,8 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     tmuxKillSession: (name) => tmuxKillSession({ name }),
     tmuxSendKeysLiteral: (name, data) =>
       tmuxSendKeys({ name, data, raw: false }),
-    // streamTmuxOutput intentionally left as the in-process fallback —
-    // streams need WS-multiplexing extensions to the agent-link
-    // protocol (M2.3) before they can go this route.
+    streamTmuxOutput: async (name, outputPath, signal) =>
+      terminalOutputSseStream(name, outputPath, signal),
 
     // ---- Agent runtime --------------------------------------------------
 
@@ -140,7 +187,17 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     cancelAgentRun: (sessionId) =>
       rpc<null>("agent.cancel", { sessionId }).then(() => undefined),
 
-    // streamAgentRun stays on the in-process fallback — see streamTmuxOutput.
+    streamAgentRun: (params, signal) =>
+      (async function* (): AsyncIterable<AgentRunChunk> {
+        const conn = requireConnection();
+        for await (const payload of conn.openStream(
+          "agent-events",
+          params,
+          signal,
+        )) {
+          yield AgentRunChunkSchema.parse(payload);
+        }
+      })(),
 
     cleanupAgent: (input) =>
       rpc<null>("agent.cleanup", input).then(() => undefined),

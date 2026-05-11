@@ -10,6 +10,8 @@ import {
   PROTOCOL_VERSION,
   type AgentHelloFrame,
   type AgentRpcCallFrame,
+  type AgentStreamCloseFrame,
+  type AgentStreamOpenFrame,
 } from "@vibe/host-protocol";
 import { WebSocket } from "ws";
 
@@ -43,6 +45,18 @@ type Pending = {
   timer: NodeJS.Timeout;
 };
 
+/**
+ * Subscription state for an open stream — a buffered async-iterator
+ * bridge that `openStream()` returns and the WS message handler
+ * pushes chunks into.
+ */
+type Subscription = {
+  buffer: unknown[];
+  waiter: ((value: IteratorResult<unknown>) => void) | null;
+  closed: boolean;
+  error: Error | null;
+};
+
 const DEFAULT_RPC_TIMEOUT_MS = 30_000;
 
 /**
@@ -55,6 +69,7 @@ const DEFAULT_RPC_TIMEOUT_MS = 30_000;
  */
 export class OpenHostConnection {
   private readonly pending = new Map<string, Pending>();
+  private readonly subscriptions = new Map<string, Subscription>();
   private closed = false;
 
   constructor(
@@ -126,20 +141,150 @@ export class OpenHostConnection {
       return;
     }
     const f = parsed.data;
-    if (f.type !== "rpc-result") {
+    switch (f.type) {
+      case "rpc-result": {
+        const pending = this.pending.get(f.id);
+        if (!pending) return;
+        this.pending.delete(f.id);
+        clearTimeout(pending.timer);
+        if (f.ok) {
+          pending.resolve(f.result);
+        } else {
+          pending.reject(new HostRpcError(f.error.code, f.error.message));
+        }
+        return;
+      }
+      case "stream-chunk": {
+        this.deliverToSubscription(f.id, { kind: "chunk", payload: f.payload });
+        return;
+      }
+      case "stream-end": {
+        this.deliverToSubscription(f.id, { kind: "end" });
+        return;
+      }
+      case "stream-error": {
+        this.deliverToSubscription(f.id, {
+          kind: "error",
+          error: new HostRpcError(f.code, f.message),
+        });
+        return;
+      }
       // `hello` is consumed by the attach handler before this method
-      // ever runs; any other type-tag means a protocol mismatch we
-      // can't recover from here.
+      // ever runs; ignore any duplicates here.
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Open a server-pushed stream on the host. Returns an `AsyncIterable`
+   * of payloads; the iterator stops cleanly on stream-end and rethrows
+   * the host's typed error on stream-error.
+   *
+   * When `signal` aborts the iterator returns and the host is notified
+   * via a `stream-close` frame so it can tear down child processes /
+   * file watchers / event listeners. Disconnect of the underlying WS
+   * closes every open subscription with `HostDisconnectedError`.
+   */
+  openStream(
+    kind: string,
+    params: Record<string, unknown> | undefined,
+    signal: AbortSignal,
+  ): AsyncIterable<unknown> {
+    if (!this.isOpen) {
+      throw new HostDisconnectedError(this.hostId, "ws not open");
+    }
+    const id = randomUUID();
+    const sub: Subscription = {
+      buffer: [],
+      waiter: null,
+      closed: false,
+      error: null,
+    };
+    this.subscriptions.set(id, sub);
+
+    const sendClose = (): void => {
+      const frame: AgentStreamCloseFrame = { type: "stream-close", id };
+      try {
+        if (this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify(frame));
+        }
+      } catch {
+        // best-effort
+      }
+    };
+
+    const onAbort = () => {
+      if (!sub.closed) {
+        sub.closed = true;
+        const waiter = sub.waiter;
+        sub.waiter = null;
+        this.subscriptions.delete(id);
+        sendClose();
+        if (waiter) waiter({ value: undefined, done: true });
+      }
+    };
+    if (signal.aborted) {
+      // Already aborted before we sent stream-open — return an empty
+      // iterator without touching the wire.
+      sub.closed = true;
+      this.subscriptions.delete(id);
+      return emptyAsyncIterable();
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    const openFrame: AgentStreamOpenFrame = {
+      type: "stream-open",
+      id,
+      kind,
+      params,
+    };
+    try {
+      this.ws.send(JSON.stringify(openFrame));
+    } catch (err) {
+      sub.closed = true;
+      this.subscriptions.delete(id);
+      signal.removeEventListener("abort", onAbort);
+      throw err instanceof Error
+        ? err
+        : new Error(`failed to send stream-open: ${String(err)}`);
+    }
+
+    return makeStreamIterable(sub, () => {
+      signal.removeEventListener("abort", onAbort);
+    });
+  }
+
+  private deliverToSubscription(
+    id: string,
+    msg:
+      | { kind: "chunk"; payload: unknown }
+      | { kind: "end" }
+      | { kind: "error"; error: Error },
+  ): void {
+    const sub = this.subscriptions.get(id);
+    if (!sub || sub.closed) return;
+    if (msg.kind === "chunk") {
+      const waiter = sub.waiter;
+      sub.waiter = null;
+      if (waiter) waiter({ value: msg.payload, done: false });
+      else sub.buffer.push(msg.payload);
       return;
     }
-    const pending = this.pending.get(f.id);
-    if (!pending) return;
-    this.pending.delete(f.id);
-    clearTimeout(pending.timer);
-    if (f.ok) {
-      pending.resolve(f.result);
-    } else {
-      pending.reject(new HostRpcError(f.error.code, f.error.message));
+    sub.closed = true;
+    this.subscriptions.delete(id);
+    if (msg.kind === "error") sub.error = msg.error;
+    const waiter = sub.waiter;
+    sub.waiter = null;
+    if (waiter) {
+      if (sub.error) {
+        // The iterator rejects on next call, but a pending `next()`
+        // resolved with `done:true` is the only way to wake it. We
+        // park the error and check it inside the iterator.
+        waiter({ value: undefined, done: true });
+      } else {
+        waiter({ value: undefined, done: true });
+      }
     }
   }
 
@@ -152,6 +297,16 @@ export class OpenHostConnection {
       p.reject(new HostDisconnectedError(this.hostId, reason));
     }
     this.pending.clear();
+    const disconnectErr = new HostDisconnectedError(this.hostId, reason);
+    for (const sub of this.subscriptions.values()) {
+      if (sub.closed) continue;
+      sub.closed = true;
+      sub.error = disconnectErr;
+      const waiter = sub.waiter;
+      sub.waiter = null;
+      if (waiter) waiter({ value: undefined, done: true });
+    }
+    this.subscriptions.clear();
     try {
       if (
         this.ws.readyState === WebSocket.OPEN ||
@@ -164,6 +319,49 @@ export class OpenHostConnection {
     }
     this.onClose(reason);
   }
+}
+
+function makeStreamIterable(
+  sub: Subscription,
+  cleanup: () => void,
+): AsyncIterable<unknown> {
+  const iter: AsyncIterator<unknown> = {
+    async next() {
+      if (sub.buffer.length > 0) {
+        return { value: sub.buffer.shift(), done: false };
+      }
+      if (sub.closed) {
+        cleanup();
+        if (sub.error) throw sub.error;
+        return { value: undefined, done: true };
+      }
+      const result = await new Promise<IteratorResult<unknown>>((resolve) => {
+        sub.waiter = resolve;
+      });
+      if (result.done && sub.error) {
+        cleanup();
+        throw sub.error;
+      }
+      if (result.done) cleanup();
+      return result;
+    },
+    async return() {
+      sub.closed = true;
+      cleanup();
+      return { value: undefined, done: true };
+    },
+  };
+  return { [Symbol.asyncIterator]: () => iter };
+}
+
+function emptyAsyncIterable(): AsyncIterable<unknown> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<unknown> {
+      return {
+        next: async () => ({ value: undefined, done: true }),
+      };
+    },
+  };
 }
 
 /**

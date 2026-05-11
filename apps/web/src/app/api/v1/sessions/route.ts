@@ -10,7 +10,11 @@ import {
   CreateSessionSchema,
   ListSessionsQuerySchema,
 } from "@/lib/validations/session-schema";
-import { getHostClient } from "@/server/host";
+import {
+  getHostClient,
+  getHostClientForUser,
+  withHostClient,
+} from "@/server/host";
 
 export const GET = handler(async (req) => {
   await requireSession(req);
@@ -27,8 +31,13 @@ export const GET = handler(async (req) => {
 });
 
 export const POST = handler(async (req) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const input = await parseJson(req, CreateSessionSchema);
-  const session = await getHostClient().startSession(input);
-  return created(session);
+  // Run startSession inside the user's HostClient scope. The service
+  // layer calls getHostClient() internally for tmux / worktree / agent
+  // ops; AsyncLocalStorage hands it the WS-RPC client tied to the
+  // user's selected host instead of the legacy singleton.
+  const host = await getHostClientForUser(session.user.id);
+  const result = await withHostClient(host, () => host.startSession(input));
+  return created(result);
 });
