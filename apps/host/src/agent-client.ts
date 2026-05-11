@@ -8,26 +8,8 @@ import {
 import { hostname as osHostname, platform as osPlatform } from "node:os";
 import { WebSocket } from "ws";
 
-/**
- * Method dispatch table. Each handler validates its own `params` shape
- * and returns a serialisable result. The transport wraps thrown errors
- * into structured `rpc-result` failure frames.
- */
-type MethodHandler = (params: unknown) => Promise<unknown> | unknown;
-
-const methods: Record<string, MethodHandler> = {
-  /**
-   * Smoke-test RPC — the web's `/api/v1/host-status?hostId=...` route
-   * fans out to this and shows the result to confirm the WS-RPC channel
-   * actually round-trips. Mirrors the existing HTTP `/health` payload so
-   * the response shape doesn't have to grow during M2.
-   */
-  health: () => ({
-    ok: true as const,
-    version: PROTOCOL_VERSION,
-    name: "vibe-agent",
-  }),
-};
+import { methods } from "./agent-rpc";
+import { toErrorBody } from "./lib/error";
 
 type AgentClientOptions = {
   webUrl: string;
@@ -214,12 +196,16 @@ async function dispatchRpc(
     const result = await handler(params);
     send({ type: "rpc-result", id, ok: true, result });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    // Reuse the legacy HTTP error mapping so HostError + ZodError carry
+    // the same code/message they would have from `/v1/*` — the web's
+    // ws-rpc adapter then translates these into `ApiError` the same way
+    // the HTTP adapter does today.
+    const { body } = toErrorBody(err);
     send({
       type: "rpc-result",
       id,
       ok: false,
-      error: { code: "internal", message },
+      error: { code: body.error.code, message: body.error.message },
     });
   }
 }
