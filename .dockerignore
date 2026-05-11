@@ -44,3 +44,7 @@ next-env.d.ts
 docker-compose*.yml
 Dockerfile
 .dockerignore
+
+# Host agent build/runtime artifacts — regenerated/owned by the image
+apps/host/dist
+apps/host/data
