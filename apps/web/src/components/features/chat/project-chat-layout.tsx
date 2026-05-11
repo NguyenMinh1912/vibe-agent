@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { CommentsSection } from "@/components/features/issues/comments/comments-section";
 import { IssueDrawer } from "@/components/features/issues/issue-drawer";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +28,8 @@ import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { subscribe } from "@/lib/ws/client";
 import { cn } from "@/lib/utils";
+
+import { ChatMessages } from "./chat-messages";
 
 const DEFAULT_TITLE = "New conversation";
 
@@ -380,10 +381,8 @@ function ConversationView({
           </DropdownMenu>
         ) : null}
       </header>
-      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
-        <div className="mx-auto max-w-3xl">
-          <CommentsSection issueId={issue.id} />
-        </div>
+      <div className="min-h-0 flex-1">
+        <ChatMessages issueId={issue.id} />
       </div>
     </section>
   );
