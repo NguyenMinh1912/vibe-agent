@@ -6,10 +6,8 @@ import {
   type KeyboardEvent,
   startTransition,
   useCallback,
-  useEffect,
   useMemo,
   useOptimistic,
-  useRef,
   useState,
 } from "react";
 
@@ -50,33 +48,6 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
     issueId: string;
     status: IssueStatus;
   } | null>(null);
-
-  // Make the board fill the remaining viewport height. Columns inherit the
-  // height (they're flex children) and their bodies scroll independently.
-  const boardRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const update = () => {
-      const top = el.getBoundingClientRect().top;
-      // Page padding switches between p-4 (mobile) and p-6 (sm+) — keep
-      // these in sync with src/app/(app)/projects/[id]/page.tsx.
-      const bottomPadding = window.innerWidth >= 640 ? 24 : 16;
-      const minHeight = 320;
-      const height = Math.max(window.innerHeight - top - bottomPadding, minHeight);
-      el.style.height = `${height}px`;
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    // Observe the body so additions/removals above the board (header,
-    // toolbar, browser chrome reflows) recompute the height.
-    ro.observe(document.body);
-    window.addEventListener("resize", update);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, []);
 
   const grouped = useMemo(() => {
     const map = new Map<IssueStatus, IssueDTO[]>(
@@ -122,7 +93,7 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
 
   return (
     <>
-      <div ref={boardRef} className="flex gap-3 overflow-x-auto pb-2">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
         {STATUS_OPTIONS.map((status) => (
           <KanbanColumn
             key={status}

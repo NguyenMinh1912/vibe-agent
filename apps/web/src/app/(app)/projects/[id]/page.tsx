@@ -34,7 +34,7 @@ export default async function ProjectDetailPage({
   });
 
   return (
-    <div className="space-y-5 p-4 sm:space-y-6 sm:p-6">
+    <div className="flex min-h-full flex-col gap-5 p-4 sm:gap-6 sm:p-6">
       <Link
         href="/projects"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
