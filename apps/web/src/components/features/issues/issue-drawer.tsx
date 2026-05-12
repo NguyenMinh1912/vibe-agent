@@ -8,6 +8,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useTransition,
@@ -29,6 +30,7 @@ import { SessionsSection } from "@/components/features/sessions";
 import { formatDateTime } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
+import { subscribe } from "@/lib/ws/client";
 
 import { CommentsSection } from "./comments/comments-section";
 import { CreatePrButton } from "./create-pr-button";
@@ -51,6 +53,11 @@ import { PreviewButton } from "./preview-button";
 type IssueDrawerControl = {
   openIssue: (issueId: string) => void;
 };
+
+type IssueStreamEvent =
+  | { type: "issue.created"; issue: IssueDTO }
+  | { type: "issue.updated"; issue: IssueDTO }
+  | { type: "issue.deleted"; issueId: string };
 
 const IssueDrawerControlContext = createContext<IssueDrawerControl | null>(
   null,
@@ -162,6 +169,30 @@ export function IssueDrawer({
     },
     [issueId, syncUrl],
   );
+
+  // Live-sync the open issue from the shared project-issues stream so edits
+  // made elsewhere (other tabs, kanban drag, server-driven status flips)
+  // reach the drawer body without a manual refresh. Some parents (circle
+  // panel, chat layout) don't subscribe to this stream themselves, so the
+  // drawer owns its own subscription rather than relying on the caller.
+  useEffect(() => {
+    return subscribe(
+      "project-issues",
+      { projectId: project.id },
+      (payload) => {
+        const event = payload as IssueStreamEvent;
+        if (event.type === "issue.updated") {
+          onIssueUpdate?.(event.issue);
+          return;
+        }
+        if (event.type === "issue.deleted") {
+          if (event.issueId === issueId) {
+            close();
+          }
+        }
+      },
+    );
+  }, [project.id, issueId, onIssueUpdate, close]);
 
   return (
     <IssueDrawerControlContext.Provider value={drawerControl}>
