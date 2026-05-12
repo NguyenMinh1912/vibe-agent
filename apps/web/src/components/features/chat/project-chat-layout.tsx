@@ -7,6 +7,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { IssueDrawer } from "@/components/features/issues/issue-drawer";
@@ -44,12 +45,42 @@ type IssueStreamEvent =
   | { type: "issue.deleted"; issueId: string };
 
 export function ProjectChatLayout({ project, initialConversations }: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlConversationId = searchParams.get("conversation");
+
   const [conversations, setConversations] = useState<IssueDTO[]>(
     sortByUpdatedDesc(initialConversations),
   );
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // Seed from the URL so a notification deep-link
+  // (`/projects/:id/chat?conversation=:issueId`) opens the right thread.
+  const [activeId, setActiveId] = useState<string | null>(urlConversationId);
+  const [trackedUrlConversation, setTrackedUrlConversation] = useState<
+    string | null
+  >(urlConversationId);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+
+  // Sync URL → state when the user navigates externally (browser back/forward
+  // or another notification click while the page is already mounted).
+  if (trackedUrlConversation !== urlConversationId) {
+    setTrackedUrlConversation(urlConversationId);
+    setActiveId(urlConversationId);
+  }
+
+  const selectConversation = useCallback(
+    (id: string | null) => {
+      setActiveId(id);
+      setTrackedUrlConversation(id);
+      const params = new URLSearchParams(searchParams.toString());
+      if (id) params.set("conversation", id);
+      else params.delete("conversation");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
   // Cross-tab sync via the shared project-issues stream. Conversations and
   // regular issues share the stream; we ignore non-conversation events here
@@ -115,7 +146,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
       setConversations((prev) =>
         prev.some((c) => c.id === issue.id) ? prev : [issue, ...prev],
       );
-      setActiveId(issue.id);
+      selectConversation(issue.id);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -125,18 +156,23 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
     } finally {
       setCreating(false);
     }
-  }, [project.id]);
+  }, [project.id, selectConversation]);
 
-  const handleDelete = useCallback(async (id: string) => {
-    setError(null);
-    try {
-      await deleteIssueRequest(id);
-      setConversations((prev) => prev.filter((c) => c.id !== id));
-      setActiveId((prev) => (prev === id ? null : prev));
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Failed to delete");
-    }
-  }, []);
+  const handleDelete = useCallback(
+    async (id: string) => {
+      setError(null);
+      try {
+        await deleteIssueRequest(id);
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+        if (activeId === id) selectConversation(null);
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError ? err.message : "Failed to delete",
+        );
+      }
+    },
+    [activeId, selectConversation],
+  );
 
   const active = activeId
     ? conversations.find((c) => c.id === activeId) ?? null
@@ -166,7 +202,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
         <ConversationList
           conversations={conversations}
           activeId={activeId}
-          onSelect={setActiveId}
+          onSelect={selectConversation}
           onNew={handleCreate}
           onDelete={handleDelete}
           creating={creating}
@@ -183,7 +219,7 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
             <ConversationView
               key={active.id}
               issue={active}
-              onBack={() => setActiveId(null)}
+              onBack={() => selectConversation(null)}
               onDelete={handleDelete}
             />
           ) : (

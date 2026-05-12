@@ -34,6 +34,7 @@ export const commentCreatedRule: NotificationRule<CommentEvent> = async (
       issueId: comment.issueId,
       issueKey: context.issueKey,
       issueTitle: context.issueTitle,
+      issueKind: context.issueKind,
       commentId: comment.id,
       snippet: buildSnippet(comment.content),
       agentName: isAgent ? comment.author.name : undefined,

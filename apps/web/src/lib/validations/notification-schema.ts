@@ -36,6 +36,9 @@ export const NotificationPayloadSchema = z
     issueKey: z.string().optional(),
     issueId: z.string().uuid().optional(),
     issueTitle: z.string().optional(),
+    // Drives notification navigation: "conversation" issues open the
+    // project chat page, regular issues open the issue detail page.
+    issueKind: z.enum(["issue", "conversation"]).optional(),
     commentId: z.string().uuid().optional(),
     sessionId: z.string().uuid().optional(),
     agentName: z.string().optional(),

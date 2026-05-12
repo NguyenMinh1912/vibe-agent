@@ -145,13 +145,19 @@ export async function createAgentIssueComment(
 }
 
 function buildContext(
-  issue: { projectId: string; key: string; title: string },
+  issue: {
+    projectId: string;
+    key: string;
+    title: string;
+    kind: "issue" | "conversation";
+  },
   content: string,
 ): CommentCreatedContext {
   return {
     projectId: issue.projectId,
     issueKey: issue.key,
     issueTitle: issue.title,
+    issueKind: issue.kind,
     isProcessingAck: content === PROCESSING_ACK,
   };
 }
