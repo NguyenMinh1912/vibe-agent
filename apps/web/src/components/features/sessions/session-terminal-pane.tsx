@@ -14,6 +14,14 @@ import { useState } from "react";
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
@@ -48,9 +56,22 @@ export function SessionTerminalPane({
   const defaultTab = isPreview ? "terminal" : "agent";
   const [tab, setTab] = useState<"agent" | "terminal">(defaultTab);
   const [prevSessionId, setPrevSessionId] = useState(session.id);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   if (prevSessionId !== session.id) {
     setPrevSessionId(session.id);
     setTab(defaultTab);
+    setConfirmDeleteOpen(false);
+  }
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    try {
+      await onDelete(session.id);
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
   }
 
   async function handleResumeInTerminal() {
@@ -125,7 +146,7 @@ export function SessionTerminalPane({
               variant="ghost"
               size="sm"
               disabled={busy}
-              onClick={() => void onDelete(session.id)}
+              onClick={() => setConfirmDeleteOpen(true)}
               aria-label="Delete session"
               className="px-2 sm:px-3"
             >
@@ -164,6 +185,43 @@ export function SessionTerminalPane({
           </div>
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={confirmDeleteOpen}
+        onOpenChange={(next) => {
+          if (deleting) return;
+          setConfirmDeleteOpen(next);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this session?</DialogTitle>
+            <DialogDescription>
+              {isPreview
+                ? "The preview session will be stopped and removed. This action cannot be undone."
+                : "The session will be stopped and removed. The issue's git worktree stays put for sibling sessions. This action cannot be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setConfirmDeleteOpen(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
