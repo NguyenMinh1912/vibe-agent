@@ -44,23 +44,26 @@ export function useInlineIssue(initial: IssueDTO) {
   // Reset local state when the parent provides a different issue
   // (e.g. drawer switches between issues).
   const [issue, setIssue] = useState<IssueDTO>(initial);
-  const [lastId, setLastId] = useState(initial.id);
-  const [lastPrUrl, setLastPrUrl] = useState(initial.prUrl);
+  const [lastInitial, setLastInitial] = useState<IssueDTO>(initial);
   const [error, setError] = useState<string | null>(null);
   // When status moves to an end state (done/cancelled) we prompt the user
   // to clean up the agent sessions + worktree to reclaim disk space.
   const [cleanupForStatus, setCleanupForStatus] = useState<IssueStatus | null>(
     null,
   );
-  if (lastId !== initial.id) {
-    setLastId(initial.id);
-    setLastPrUrl(initial.prUrl);
+  // Sync local state to the parent-supplied issue whenever its reference
+  // changes — the drawer's WS subscription propagates server-pushed updates
+  // (status/priority/title/description) through `onIssueUpdate`, and the
+  // parent re-renders with a fresh object. Without this we'd snapshot the
+  // initial value and miss every subsequent realtime update.
+  if (lastInitial !== initial) {
+    const idChanged = lastInitial.id !== initial.id;
+    setLastInitial(initial);
     setIssue(initial);
-    setError(null);
-    setCleanupForStatus(null);
-  } else if (lastPrUrl !== initial.prUrl) {
-    setLastPrUrl(initial.prUrl);
-    setIssue((prev) => ({ ...prev, prUrl: initial.prUrl }));
+    if (idChanged) {
+      setError(null);
+      setCleanupForStatus(null);
+    }
   }
 
   const save = useCallback(
