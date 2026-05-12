@@ -106,8 +106,17 @@ export function IssuesSection({
     countLabelOverride ?? `${total} ${total === 1 ? "issue" : "issues"}`;
   const filterSelection = new Set(statusFilter);
 
+  // In kanban mode the section becomes a flex column so the board can claim
+  // the remaining viewport height via `flex-1`. List mode keeps natural flow
+  // so the page scrolls normally when many rows are loaded.
   return (
-    <section className="space-y-3">
+    <section
+      className={cn(
+        view === "kanban"
+          ? "flex min-h-0 flex-1 flex-col gap-3"
+          : "space-y-3",
+      )}
+    >
       {onViewSelect ? (
         <IssueViewTabs
           projectId={projectId}
