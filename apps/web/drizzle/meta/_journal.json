@@ -344,6 +344,13 @@
       "when": 1778661054422,
       "tag": "0048_past_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1778670518758,
+      "tag": "0049_ancient_rocket_racer",
+      "breakpoints": true
     }
   ]
 }
