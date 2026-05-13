@@ -1,13 +1,15 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
 import { HostError } from "./lib/error";
-
-const execFileP = promisify(execFile);
+import {
+  extractStderrTrimmed,
+  isMissingBinary,
+  runCommand,
+} from "./lib/shell";
+import { shellQuote } from "./lib/shell-quote";
+import { TMUX_BOOTSTRAP_RENDER_WAIT_MS } from "./lib/timings";
 
 export async function tmuxHasSession(name: string): Promise<boolean> {
   try {
-    await execFileP("tmux", ["has-session", "-t", name]);
+    await runCommand("tmux", ["has-session", "-t", name]);
     return true;
   } catch {
     return false;
@@ -24,7 +26,7 @@ export async function tmuxNewSession({
   command: string;
 }): Promise<void> {
   try {
-    await execFileP("tmux", [
+    await runCommand("tmux", [
       "new-session",
       "-d",
       "-s",
@@ -49,7 +51,7 @@ export async function tmuxKillSession(name: string): Promise<void> {
     await killProcessTree(pid);
   }
   try {
-    await execFileP("tmux", ["kill-session", "-t", name]);
+    await runCommand("tmux", ["kill-session", "-t", name]);
   } catch {
     // Idempotent — silently ignore if it's already gone.
   }
@@ -57,7 +59,7 @@ export async function tmuxKillSession(name: string): Promise<void> {
 
 async function listPanePidsForSession(name: string): Promise<number[]> {
   try {
-    const { stdout } = await execFileP("tmux", [
+    const { stdout } = await runCommand("tmux", [
       "list-panes",
       "-s",
       "-t",
@@ -77,7 +79,7 @@ async function listPanePidsForSession(name: string): Promise<number[]> {
 async function killProcessTree(pid: number): Promise<void> {
   let children: number[] = [];
   try {
-    const { stdout } = await execFileP("pgrep", ["-P", String(pid)]);
+    const { stdout } = await runCommand("pgrep", ["-P", String(pid)]);
     children = stdout
       .split("\n")
       .map((s) => Number.parseInt(s.trim(), 10))
@@ -100,7 +102,7 @@ export async function tmuxSendKeysLiteral(
   data: string,
 ): Promise<void> {
   try {
-    await execFileP("tmux", ["send-keys", "-t", name, "-l", "--", data]);
+    await runCommand("tmux", ["send-keys", "-t", name, "-l", "--", data]);
   } catch (err) {
     throw tmuxError(err);
   }
@@ -111,7 +113,7 @@ export async function tmuxSendKeyRaw(
   key: string,
 ): Promise<void> {
   try {
-    await execFileP("tmux", ["send-keys", "-t", name, "--", key]);
+    await runCommand("tmux", ["send-keys", "-t", name, "--", key]);
   } catch (err) {
     throw tmuxError(err);
   }
@@ -121,16 +123,20 @@ export async function tmuxPipePane(
   name: string,
   outputPath: string,
 ): Promise<void> {
-  // tmux's pipe-pane shell-command argument is itself shelled out by tmux,
-  // so it accepts a single string. Output paths are server-controlled, never
-  // user input.
+  // tmux's pipe-pane shell-command argument is run through /bin/sh -c by
+  // tmux itself, so any shell metacharacters in `outputPath` would be
+  // interpreted (e.g. `; rm -rf /`). Callers today supply paths derived
+  // from server-side templates, but we still single-quote-escape so a
+  // future caller — or a misconfigured path — can't slip a payload in.
+  // `name` is passed as a tmux argv (not re-shelled), so it doesn't need
+  // the same treatment.
   try {
-    await execFileP("tmux", [
+    await runCommand("tmux", [
       "pipe-pane",
       "-o",
       "-t",
       name,
-      `cat >> ${outputPath}`,
+      `cat >> ${shellQuote(outputPath)}`,
     ]);
   } catch (err) {
     throw tmuxError(err);
@@ -160,7 +166,7 @@ export async function tmuxBootstrap({
   }
   await tmuxPipePane(name, outputPath);
   // Give the spawned CLI a moment to render its prompt before we type.
-  const remainingWait = Math.max(0, 800 - pipeDelayMs);
+  const remainingWait = Math.max(0, TMUX_BOOTSTRAP_RENDER_WAIT_MS - pipeDelayMs);
   if (remainingWait > 0) {
     await new Promise((r) => setTimeout(r, remainingWait));
   }
@@ -171,18 +177,8 @@ export async function tmuxBootstrap({
 }
 
 function tmuxError(err: unknown): HostError {
-  const code = (err as { code?: string } | null)?.code;
-  if (code === "ENOENT") {
+  if (isMissingBinary(err)) {
     return HostError.unprocessable("tmux is not installed on the server");
   }
-  const stderr =
-    (err as { stderr?: unknown } | null)?.stderr ??
-    (err instanceof Error ? err.message : String(err));
-  const text =
-    typeof stderr === "string"
-      ? stderr
-      : stderr instanceof Buffer
-        ? stderr.toString("utf8")
-        : String(stderr);
-  return HostError.unprocessable(`tmux command failed: ${text.trim()}`);
+  return HostError.unprocessable(`tmux command failed: ${extractStderrTrimmed(err)}`);
 }

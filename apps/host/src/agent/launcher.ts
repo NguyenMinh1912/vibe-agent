@@ -6,9 +6,8 @@ import type {
   AgentMode,
 } from "@vibe/host-protocol";
 
+import { shellQuote } from "../lib/shell-quote";
 import { tmuxNewSession } from "../tmux";
-
-import { shellQuote } from "./shell-quote";
 
 export const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 

@@ -1,14 +1,10 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
 import type {
   OpenEditorRequest,
   OpenEditorResponse,
 } from "@vibe/host-protocol";
 
 import { HostError } from "./lib/error";
-
-const execFileP = promisify(execFile);
+import { extractStderrTrimmed, isMissingBinary, runCommand } from "./lib/shell";
 
 /**
  * Build a `vscode://` URL that the user's local VS Code resolves through
@@ -33,26 +29,18 @@ export async function openInVSCode(
   }
 
   try {
-    await execFileP("code", [input.path]);
+    await runCommand("code", [input.path]);
     return { url: null };
   } catch (err) {
-    const code = (err as { code?: string } | null)?.code;
-    if (code === "ENOENT") {
+    if (isMissingBinary(err)) {
       throw HostError.unprocessable(
         "VS Code CLI ('code') is not installed or not on PATH. " +
           "If this server is remote, configure the project's SSH host to " +
           "open VS Code on your local machine instead.",
       );
     }
-    const stderr =
-      (err as { stderr?: unknown } | null)?.stderr ??
-      (err instanceof Error ? err.message : String(err));
-    const text =
-      typeof stderr === "string"
-        ? stderr
-        : stderr instanceof Buffer
-          ? stderr.toString("utf8")
-          : String(stderr);
-    throw HostError.unprocessable(`Failed to open VS Code: ${text.trim()}`);
+    throw HostError.unprocessable(
+      `Failed to open VS Code: ${extractStderrTrimmed(err)}`,
+    );
   }
 }

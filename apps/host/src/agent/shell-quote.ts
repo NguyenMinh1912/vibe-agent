@@ -1,6 +1,6 @@
-// POSIX single-quote escape: wrap in single quotes and replace any
-// embedded single quote with the standard '\'' sequence. Safe for
-// arbitrary paths.
-export function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
+/**
+ * @deprecated Re-export shim. New code should import from
+ * `apps/host/src/lib/shell-quote` directly. Kept so any in-flight branch
+ * that still imports `./agent/shell-quote` keeps working.
+ */
+export { shellQuote } from "../lib/shell-quote";

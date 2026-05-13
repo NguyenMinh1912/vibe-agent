@@ -1,0 +1,192 @@
+import { createCicdLogger } from "./log";
+import type { FailureState } from "./failure-state";
+import * as repo from "./repository";
+import * as exec from "./step-executor";
+import type { ParsedStep } from "./types";
+
+const log = createCicdLogger("ci-cd-run");
+
+/**
+ * Per-step lifecycle, extracted from `CicdRunController` as free
+ * functions so the orchestration loop and the test surface stay small.
+ * Each function takes an explicit `StepLifecycleContext` rather than a
+ * controller reference; the context bundles the controller's mutable
+ * failure state plus the run identity. The body of each function is
+ * otherwise identical to the original private method.
+ */
+
+export type StepLifecycleContext = {
+  runId: string;
+  steps: ReadonlyArray<ParsedStep>;
+  /** Set once `ensureCiCdWorktree` succeeds; required by `runStep`. */
+  worktreePath: string;
+  /** Aborts the inner `waitForExit` when the run is cancelled. */
+  abortSignal: AbortSignal;
+  /**
+   * Mutable failure state shared across the run. `recordStepResult`
+   * and `runStep` update this in place — same coupling that existed
+   * between the original private methods via `this.*`.
+   */
+  failureState: FailureState;
+};
+
+export async function runStep(
+  ctx: StepLifecycleContext,
+  step: ParsedStep,
+  stepState: repo.CicdStepStateRow,
+): Promise<void> {
+  log.info("step starting", {
+    runId: ctx.runId,
+    stepIndex: stepState.stepIndex,
+    stepName: step.name,
+    kind: step.kind,
+    continueOnError: step.continueOnError,
+  });
+  let spawned: exec.SpawnStepResult;
+  try {
+    spawned = await exec.spawnStep({
+      runId: ctx.runId,
+      stepRunId: stepState.stepRunId,
+      worktreePath: ctx.worktreePath,
+      step,
+    });
+  } catch (err) {
+    log.error("step spawn failed", err, {
+      runId: ctx.runId,
+      stepIndex: stepState.stepIndex,
+      stepName: step.name,
+    });
+    repo.emitStepFinished({
+      runId: ctx.runId,
+      stepRunId: stepState.stepRunId,
+      status: "failed",
+      exitCode: 1,
+      logOffset: 0,
+      finishedAt: Date.now(),
+    });
+    ctx.failureState.allSucceeded = false;
+    if (!step.continueOnError) ctx.failureState.firstFailureExitCode = 1;
+    return;
+  }
+
+  log.info("step spawned", {
+    runId: ctx.runId,
+    stepIndex: stepState.stepIndex,
+    tmux: spawned.tmuxSessionName,
+    log: spawned.logPath,
+  });
+  repo.emitStepStarted({
+    runId: ctx.runId,
+    stepRunId: stepState.stepRunId,
+    tmuxSessionName: spawned.tmuxSessionName,
+    logPath: spawned.logPath,
+    startedAt: Date.now(),
+  });
+
+  let waitResult: exec.WaitForExitResult;
+  try {
+    waitResult = await exec.waitForExit(
+      {
+        stepRunId: stepState.stepRunId,
+        tmuxSessionName: spawned.tmuxSessionName,
+        logPath: spawned.logPath,
+      },
+      ctx.abortSignal,
+    );
+  } catch (err) {
+    log.error("step wait failed", err, {
+      runId: ctx.runId,
+      stepIndex: stepState.stepIndex,
+    });
+    repo.emitStepFinished({
+      runId: ctx.runId,
+      stepRunId: stepState.stepRunId,
+      status: "failed",
+      exitCode: 1,
+      logOffset: 0,
+      finishedAt: Date.now(),
+    });
+    ctx.failureState.allSucceeded = false;
+    if (!step.continueOnError) ctx.failureState.firstFailureExitCode = 1;
+    return;
+  }
+
+  const cancelled = repo.isCancelRequested(ctx.runId);
+  log.info("step finished", {
+    runId: ctx.runId,
+    stepIndex: stepState.stepIndex,
+    stepName: step.name,
+    exitCode: waitResult.exitCode,
+    logBytes: waitResult.logOffset,
+    cancelled,
+  });
+  recordStepResult(ctx, {
+    stepRunId: stepState.stepRunId,
+    stepIndex: stepState.stepIndex,
+    exitCode: waitResult.exitCode,
+    logOffset: waitResult.logOffset,
+    cancelled,
+  });
+}
+
+export function recordStepResult(
+  ctx: StepLifecycleContext,
+  input: {
+    stepRunId: string;
+    stepIndex: number;
+    exitCode: number;
+    logOffset: number;
+    cancelled: boolean;
+  },
+): void {
+  if (input.cancelled) {
+    repo.emitStepFinished({
+      runId: ctx.runId,
+      stepRunId: input.stepRunId,
+      status: "cancelled",
+      exitCode: input.exitCode,
+      logOffset: input.logOffset,
+      finishedAt: Date.now(),
+    });
+    ctx.failureState.allSucceeded = false;
+    return;
+  }
+  const ok = input.exitCode === 0;
+  repo.emitStepFinished({
+    runId: ctx.runId,
+    stepRunId: input.stepRunId,
+    status: ok ? "success" : "failed",
+    exitCode: input.exitCode,
+    logOffset: input.logOffset,
+    finishedAt: Date.now(),
+  });
+  if (!ok) {
+    ctx.failureState.allSucceeded = false;
+    const parsed = ctx.steps[input.stepIndex];
+    if (parsed && !parsed.continueOnError) {
+      ctx.failureState.firstFailureExitCode = input.exitCode;
+    }
+  }
+}
+
+export async function markRemainingCancelled(
+  ctx: StepLifecycleContext,
+  fromIndex: number,
+): Promise<void> {
+  for (let i = fromIndex; i < ctx.steps.length; i++) {
+    const all = repo.getStepStates(ctx.runId);
+    const stepState = all.find((s) => s.stepIndex === i);
+    if (!stepState) continue;
+    if (stepState.status === "running" || stepState.status === "pending") {
+      repo.emitStepFinished({
+        runId: ctx.runId,
+        stepRunId: stepState.stepRunId,
+        status: "cancelled",
+        exitCode: null,
+        logOffset: stepState.logOffset,
+        finishedAt: Date.now(),
+      });
+    }
+  }
+  ctx.failureState.allSucceeded = false;
+}

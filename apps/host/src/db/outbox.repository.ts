@@ -1,4 +1,5 @@
 import { getHostDb } from "./client";
+import { deferOutboxRows } from "./outbox-backoff";
 
 /**
  * SQLite operations on `event_outbox` — the queue of agent events the
@@ -86,26 +87,14 @@ export function deleteOutboxEntries(eventIds: string[]): void {
 
 /**
  * Bump attempts + push next_attempt out for rows that failed delivery.
- * Backoff is exponential capped at 1 minute so a long web outage doesn't
- * grow into hour-long retries that delay catch-up when web returns.
+ * Shared exponential-backoff formula lives in `./outbox-backoff`.
  */
 export function deferOutboxEntries(
   eventIds: string[],
   error: string,
   now: number = Date.now(),
 ): void {
-  if (eventIds.length === 0) return;
-  const db = getHostDb();
-  const placeholders = eventIds.map(() => "?").join(", ");
-  // Backoff = min(60_000, 500 * 2^attempts). attempts is incremented in
-  // the same UPDATE so the new value is what the next-attempt math sees.
-  db.prepare(
-    `UPDATE event_outbox
-        SET attempts = attempts + 1,
-            next_attempt = ? + MIN(60000, 500 * (1 << MIN(attempts + 1, 10))),
-            last_error = ?
-      WHERE event_id IN (${placeholders})`,
-  ).run(now, error.slice(0, 1000), ...eventIds);
+  deferOutboxRows("event_outbox", eventIds, error, now);
 }
 
 export function countOutbox(): number {

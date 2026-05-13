@@ -10,7 +10,15 @@ import { WebSocket } from "ws";
 
 import { methods } from "./agent-rpc";
 import { toErrorBody } from "./lib/error";
+import { createLogger } from "./lib/log";
+import {
+  AGENT_LINK_HELLO_TIMEOUT_MS,
+  AGENT_LINK_INITIAL_BACKOFF_MS,
+  AGENT_LINK_MAX_BACKOFF_MS,
+} from "./lib/timings";
 import { ConnectionSubscriptions } from "./streaming/registry";
+
+const log = createLogger("host-agent");
 
 type AgentClientOptions = {
   webUrl: string;
@@ -27,9 +35,6 @@ type Handle = {
   stop(): void;
 };
 
-const MAX_BACKOFF_MS = 30_000;
-const HELLO_TIMEOUT_MS = 5_000;
-
 /**
  * Persistent WebSocket the host opens to the web app. Authenticates with
  * a bearer API key, sends a `hello` frame on connect, then services
@@ -45,7 +50,7 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
   let ws: WebSocket | null = null;
   let reconnectTimer: NodeJS.Timeout | null = null;
   let helloTimer: NodeJS.Timeout | null = null;
-  let backoffMs = opts.initialBackoffMs ?? 1_000;
+  let backoffMs = opts.initialBackoffMs ?? AGENT_LINK_INITIAL_BACKOFF_MS;
 
   const wsUrl =
     opts.webUrl.replace(/^http/, "ws").replace(/\/$/, "") +
@@ -65,18 +70,18 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
   const scheduleReconnect = (): void => {
     if (stopped) return;
     if (reconnectTimer) return;
-    const delay = Math.min(backoffMs, MAX_BACKOFF_MS);
-    console.log(`[host-agent] reconnecting in ${delay}ms`);
+    const delay = Math.min(backoffMs, AGENT_LINK_MAX_BACKOFF_MS);
+    log.info("reconnecting", { delayMs: delay });
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
-      backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
+      backoffMs = Math.min(backoffMs * 2, AGENT_LINK_MAX_BACKOFF_MS);
       connect();
     }, delay);
   };
 
   function connect(): void {
     if (stopped) return;
-    console.log(`[host-agent] connecting to ${wsUrl}`);
+    log.info("connecting", { url: wsUrl });
     const sock = new WebSocket(wsUrl, {
       headers: {
         authorization: `Bearer ${opts.apiKey}`,
@@ -102,9 +107,9 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
     helloTimer = setTimeout(() => {
       // If we couldn't send hello in time, the socket is wedged before
       // open — terminate so the close handler can drive a reconnect.
-      console.warn("[host-agent] hello send timeout, terminating");
+      log.warn("hello send timeout, terminating");
       sock.terminate();
-    }, HELLO_TIMEOUT_MS);
+    }, AGENT_LINK_HELLO_TIMEOUT_MS);
 
     sock.on("open", () => {
       if (helloTimer) {
@@ -113,12 +118,12 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
       }
       try {
         sock.send(JSON.stringify(hello));
-        console.log("[host-agent] connected, hello sent");
+        log.info("connected, hello sent");
         // Successful round-trip resets backoff so a flap doesn't leave
         // us stuck at 30s once the network recovers.
-        backoffMs = opts.initialBackoffMs ?? 1_000;
+        backoffMs = opts.initialBackoffMs ?? AGENT_LINK_INITIAL_BACKOFF_MS;
       } catch (err) {
-        console.error("[host-agent] failed to send hello:", err);
+        log.error("failed to send hello", err);
         sock.terminate();
       }
     });
@@ -162,14 +167,15 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
         clearTimeout(helloTimer);
         helloTimer = null;
       }
-      console.log(`[host-agent] disconnected: code=${code} reason=${reason}`);
+      log.info("disconnected", { code, reason });
       // Tear down any subscriptions tied to this socket so their
       // child processes / file watchers / event listeners stop.
       subs.cancelAll("connection_closed");
       ws = null;
       if (code === AGENT_CLOSE_TOKEN_REVOKED) {
-        console.error(
-          "[host-agent] api key revoked — not reconnecting. Update VIBE_HOST_KEY and restart.",
+        log.error(
+          "api key revoked — not reconnecting. Update VIBE_HOST_KEY and restart.",
+          new Error("token_revoked"),
         );
         stopped = true;
         return;
@@ -180,7 +186,7 @@ export function startAgentClient(opts: AgentClientOptions): Handle {
     sock.on("error", (err) => {
       // The `close` handler runs next and drives reconnect. We just
       // log here so errors aren't swallowed.
-      console.warn(`[host-agent] socket error: ${err.message}`);
+      log.warn("socket error", { message: err.message });
     });
   }
 

@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
-import { promisify } from "node:util";
 
 import type {
   DiffFile,
@@ -10,10 +8,7 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "./lib/error";
-
-const execFileP = promisify(execFile);
-
-const MAX_BUFFER = 64 * 1024 * 1024;
+import { HUGE_MAX_BUFFER, extractStderrTrimmed, runCommand } from "./lib/shell";
 
 const STATUS_MAP: Record<string, DiffFileStatus> = {
   A: "added",
@@ -37,7 +32,7 @@ async function resolveBaseSha(worktreePath: string): Promise<string | null> {
   ];
   for (const ref of candidates) {
     try {
-      await execFileP("git", [
+      await runCommand("git", [
         "-C",
         worktreePath,
         "rev-parse",
@@ -49,11 +44,13 @@ async function resolveBaseSha(worktreePath: string): Promise<string | null> {
       continue;
     }
     try {
-      const { stdout } = await execFileP(
-        "git",
-        ["-C", worktreePath, "merge-base", ref, "HEAD"],
-        { encoding: "utf8" },
-      );
+      const { stdout } = await runCommand("git", [
+        "-C",
+        worktreePath,
+        "merge-base",
+        ref,
+        "HEAD",
+      ]);
       const sha = stdout.trim();
       if (sha) return sha;
     } catch {
@@ -171,16 +168,14 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
   const refArgs = base ? [base] : [];
 
   // Stage untracked files so they appear in the diff output.
-  await execFileP("git", ["-C", worktreePath, "add", "."], {
-    encoding: "utf8",
-  }).catch(() => {});
+  await runCommand("git", ["-C", worktreePath, "add", "."]).catch(() => {});
 
   let nameStatus = "";
   let numstat = "";
   let patch = "";
   try {
     [nameStatus, numstat, patch] = await Promise.all([
-      execFileP(
+      runCommand(
         "git",
         [
           "-C",
@@ -192,9 +187,9 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
           "-C",
           ...refArgs,
         ],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+        { maxBuffer: HUGE_MAX_BUFFER },
       ).then((r) => r.stdout),
-      execFileP(
+      runCommand(
         "git",
         [
           "-C",
@@ -206,17 +201,16 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
           "-C",
           ...refArgs,
         ],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+        { maxBuffer: HUGE_MAX_BUFFER },
       ).then((r) => r.stdout),
-      execFileP(
+      runCommand(
         "git",
         ["-C", worktreePath, "diff", "-M", "-C", ...refArgs],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+        { maxBuffer: HUGE_MAX_BUFFER },
       ).then((r) => r.stdout),
     ]);
   } catch (err) {
-    const stderr = extractStderr(err);
-    throw HostError.unprocessable(`git diff failed: ${stderr.trim()}`);
+    throw HostError.unprocessable(`git diff failed: ${extractStderrTrimmed(err)}`);
   }
 
   const entries = parseNameStatusZ(nameStatus);
@@ -243,13 +237,4 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
   files.sort((a, b) => a.path.localeCompare(b.path));
 
   return { baseRef: base, files };
-}
-
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
 }

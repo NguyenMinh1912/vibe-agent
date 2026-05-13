@@ -16,6 +16,13 @@ import {
   listDueCicdOutbox,
   type CicdOutboxEntry,
 } from "../ci-cd/repository";
+import { createLogger } from "../lib/log";
+import {
+  OUTBOX_BATCH_SIZE,
+  OUTBOX_BUSY_TICK_MS,
+  OUTBOX_DELIVERY_TIMEOUT_MS,
+  OUTBOX_IDLE_TICK_MS,
+} from "../lib/timings";
 
 /**
  * Periodically drains a host SQLite outbox to a web ingest endpoint.
@@ -52,9 +59,6 @@ export type RelayConfig = {
   busyTickMs?: number;
 };
 
-const DEFAULT_BATCH_SIZE = 100;
-const DEFAULT_IDLE_TICK_MS = 1_000;
-const DEFAULT_BUSY_TICK_MS = 50;
 
 export type RelayHandle = {
   stop: () => Promise<void>;
@@ -157,9 +161,10 @@ type RelayDef<E> = {
 function startRelay<E>(def: RelayDef<E>, config: RelayConfig): RelayHandle {
   const baseUrl = config.webBaseUrl.replace(/\/$/, "");
   const url = `${baseUrl}${def.endpointPath}`;
-  const batchSize = config.batchSize ?? DEFAULT_BATCH_SIZE;
-  const idleTickMs = config.idleTickMs ?? DEFAULT_IDLE_TICK_MS;
-  const busyTickMs = config.busyTickMs ?? DEFAULT_BUSY_TICK_MS;
+  const batchSize = config.batchSize ?? OUTBOX_BATCH_SIZE;
+  const idleTickMs = config.idleTickMs ?? OUTBOX_IDLE_TICK_MS;
+  const busyTickMs = config.busyTickMs ?? OUTBOX_BUSY_TICK_MS;
+  const log = createLogger(`outbox-relay:${def.name}`);
 
   let stopped = false;
   let inflight: Promise<void> | null = null;
@@ -175,10 +180,7 @@ function startRelay<E>(def: RelayDef<E>, config: RelayConfig): RelayHandle {
         await deliver(def, url, config.apiKey, due);
       }
     } catch (err) {
-      console.error(
-        `[outbox-relay:${def.name}] tick failed:`,
-        err instanceof Error ? err.message : err,
-      );
+      log.error("tick failed", err);
     } finally {
       if (!stopped) {
         const delay = pending >= batchSize ? busyTickMs : idleTickMs;
@@ -228,7 +230,7 @@ async function deliver<E>(
       // 10s is enough for a 100-event batch on a healthy host; web
       // restarts (longer downtime) just leave the batch unACKed and
       // we retry on the next tick.
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(OUTBOX_DELIVERY_TIMEOUT_MS),
     });
   } catch (err) {
     def.deferFailed(

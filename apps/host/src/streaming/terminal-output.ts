@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 
 import { TerminalOutputParamsSchema } from "@vibe/host-protocol";
 
+import { TERMINAL_TAIL_RETRY_MS } from "../lib/timings";
 import { tmuxPipePane } from "../tmux";
 
 import type { StreamHandler } from "./registry";
@@ -56,13 +57,13 @@ export const terminalOutputStream: StreamHandler = async (
 
   let tail = startTail();
 
-  // Retry once after 200ms if tmux hasn't flushed any output yet.
+  // Retry once if tmux hasn't flushed any output yet.
   const retryTimer = setTimeout(() => {
     if (emitter.signal.aborted) return;
     if (tail.exitCode !== null) {
       tail = startTail();
     }
-  }, 200);
+  }, TERMINAL_TAIL_RETRY_MS);
 
   emitter.signal.addEventListener("abort", () => {
     clearTimeout(retryTimer);
