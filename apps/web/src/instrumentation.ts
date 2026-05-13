@@ -9,11 +9,13 @@
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  const [{ reconcileRunningSessions }, { reconcileStuckCiCdRuns }] =
-    await Promise.all([
-      import("@/server/sessions/agent"),
-      import("@/server/ci-cd"),
-    ]);
+  const [
+    { reconcileRunningSessions },
+    { reconcileStuckCiCdRuns, startPendingRunWatchdog },
+  ] = await Promise.all([
+    import("@/server/sessions/agent"),
+    import("@/server/ci-cd"),
+  ]);
 
   await reconcileRunningSessions().catch((err) => {
     console.error("[startup] session reconciliation failed", err);
@@ -21,4 +23,10 @@ export async function register(): Promise<void> {
   await reconcileStuckCiCdRuns().catch((err) => {
     console.error("[startup] ci-cd reconciliation failed", err);
   });
+  // Continuous safety net for VIBE-150: a paired host can accept
+  // `cicd.startRun` and then fail to deliver `run_started` (outbox
+  // relay down, host died, ingest rejecting). Without this the run row
+  // would sit at "pending" forever; the watchdog flips it to "failed"
+  // once the TTL elapses so the user gets a clear signal.
+  startPendingRunWatchdog();
 }
