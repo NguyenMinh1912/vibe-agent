@@ -5,6 +5,7 @@ import { isApiError } from "@/lib/api";
 
 import { RpcError, RpcErrorCode } from "../protocol";
 import { agentsTools } from "./agents.tools";
+import { ciCdTools } from "./ci-cd.tools";
 import { commentsTools } from "./comments.tools";
 import { documentsTools } from "./documents.tools";
 import { textResult } from "./helpers";
@@ -24,6 +25,7 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   ...documentsTools,
   ...agentsTools,
   ...sessionTools,
+  ...ciCdTools,
 ];
 
 const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
