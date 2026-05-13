@@ -19,6 +19,7 @@ export {
   buildCallbackRedirectUri,
   getGithubAppConfig,
 } from "./github/oauth";
+export { getValidGithubAccessToken } from "./github/access-token";
 export {
   clearStateCookie,
   readStateCookie,
