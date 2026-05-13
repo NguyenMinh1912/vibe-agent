@@ -2,16 +2,29 @@
 
 import { useEffect, useRef } from "react";
 
+import type { CicdStepStatus } from "@/lib/validations/ci-cd-schema";
+
+const PLACEHOLDER_BY_STATUS: Partial<Record<CicdStepStatus, string>> = {
+  pending: "Waiting for step to start…",
+  skipped: "Step was skipped because an earlier step failed.",
+  cancelled: "Step was cancelled before producing any output.",
+};
+
 export function StepLogViewer({
   runId,
   stepRunId,
+  stepStatus,
+  hasLogs,
 }: {
   runId: string;
   stepRunId: string;
+  stepStatus: CicdStepStatus;
+  hasLogs: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!hasLogs) return;
     const el = containerRef.current;
     if (!el) return;
     el.textContent = "";
@@ -43,7 +56,17 @@ export function StepLogViewer({
     return () => {
       source.close();
     };
-  }, [runId, stepRunId]);
+  }, [runId, stepRunId, hasLogs]);
+
+  if (!hasLogs) {
+    const message =
+      PLACEHOLDER_BY_STATUS[stepStatus] ?? "No logs were captured for this step.";
+    return (
+      <div className="flex h-[200px] items-center justify-center rounded-md border bg-black p-3 font-mono text-[11px] text-muted-foreground">
+        {message}
+      </div>
+    );
+  }
 
   return (
     <div

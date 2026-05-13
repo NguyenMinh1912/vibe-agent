@@ -20,9 +20,10 @@ export function RunDetailPanel({
   initialRun: CicdRunDetailDTO;
 }) {
   const [run, setRun] = useState(initialRun);
-  const [selectedStepId, setSelectedStepId] = useState<string>(
-    pickInterestingStep(initialRun) ?? initialRun.steps[0]?.id ?? "",
-  );
+  // `null` means "no manual override yet — auto-follow the active step".
+  // Once the user clicks a step we pin to their choice instead of jumping
+  // away as later steps start running.
+  const [pinnedStepId, setPinnedStepId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const inFlight =
@@ -59,8 +60,10 @@ export function RunDetailPanel({
     return () => clearInterval(handle);
   }, [inFlight, run.id]);
 
+  const autoFollowId = pickInterestingStep(run) ?? run.steps[0]?.id;
+  const effectiveStepId = pinnedStepId ?? autoFollowId;
   const selectedStep =
-    run.steps.find((s) => s.id === selectedStepId) ?? run.steps[0];
+    run.steps.find((s) => s.id === effectiveStepId) ?? run.steps[0];
 
   return (
     <div className="space-y-6">
@@ -111,7 +114,7 @@ export function RunDetailPanel({
               <Button
                 key={step.id}
                 variant="ghost"
-                onClick={() => setSelectedStepId(step.id)}
+                onClick={() => setPinnedStepId(step.id)}
                 className={`w-full justify-start gap-2 text-left text-xs ${active ? "bg-accent" : ""}`}
               >
                 <span className="font-mono text-muted-foreground">
@@ -136,7 +139,12 @@ export function RunDetailPanel({
                   )}
                 </span>
               </div>
-              <StepLogViewer runId={run.id} stepRunId={selectedStep.id} />
+              <StepLogViewer
+                runId={run.id}
+                stepRunId={selectedStep.id}
+                stepStatus={selectedStep.status}
+                hasLogs={selectedStep.hasLogs}
+              />
             </div>
           ) : (
             <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground">
@@ -150,11 +158,16 @@ export function RunDetailPanel({
 }
 
 // Default selection: prefer the running step, else the first failed, else
-// last in order — so the page lands on the most useful log out of the box.
+// the last step that actually produced logs (terminal run — show the
+// freshest output). Falls back to the first step so a freshly triggered
+// run lands on step 1 instead of the empty log of the trailing step.
 function pickInterestingStep(run: CicdRunDetailDTO): string | undefined {
   const running = run.steps.find((s) => s.status === "running");
   if (running) return running.id;
   const failed = run.steps.find((s) => s.status === "failed");
   if (failed) return failed.id;
-  return run.steps[run.steps.length - 1]?.id;
+  for (let i = run.steps.length - 1; i >= 0; i--) {
+    if (run.steps[i]!.hasLogs) return run.steps[i]!.id;
+  }
+  return run.steps[0]?.id;
 }
