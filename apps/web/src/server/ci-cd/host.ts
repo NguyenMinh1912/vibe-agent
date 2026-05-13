@@ -198,15 +198,14 @@ export async function finalizeCiCdRun(input: {
     .filter((l) => l.length > 0);
   const filesChanged = dirtyLines.length;
 
-  // Auto-commit only on success (Q2 in the plan). Failed runs often leave
-  // junk artifacts that shouldn't be captured.
-  if (!input.allStepsSucceeded || filesChanged === 0) {
+  if (filesChanged === 0) {
     return { filesChanged, commitSha: null };
   }
 
   await execFileP("git", ["-C", input.worktreePath, "add", "-A"]);
   const shortRunId = input.runId.slice(0, 8);
-  const message = `ci(${input.workflowName}): run ${shortRunId}`;
+  const statusSuffix = input.allStepsSucceeded ? "" : " (failed)";
+  const message = `ci(${input.workflowName}): run ${shortRunId}${statusSuffix}`;
   await execFileP("git", [
     "-C",
     input.worktreePath,
@@ -302,6 +301,11 @@ async function spawnTmuxAndPipe(input: {
   command: string;
   log: string;
 }): Promise<void> {
+  // Start the session with a holding `sleep` so the pane exists before
+  // pipe-pane attaches. Running the real command directly is racy:
+  // fast-failing scripts can end the session before pipe-pane attaches,
+  // producing "can't find pane". pipe-pane settings persist across
+  // respawn-pane, so the actual command's output is captured.
   try {
     await execFileP("tmux", [
       "new-session",
@@ -310,7 +314,7 @@ async function spawnTmuxAndPipe(input: {
       input.name,
       "-c",
       input.cwd,
-      input.command,
+      "sleep 86400",
     ]);
   } catch (err) {
     throw tmuxError(err);
@@ -323,7 +327,17 @@ async function spawnTmuxAndPipe(input: {
       input.name,
       `cat >> ${input.log}`,
     ]);
+    await execFileP("tmux", [
+      "respawn-pane",
+      "-k",
+      "-c",
+      input.cwd,
+      "-t",
+      input.name,
+      input.command,
+    ]);
   } catch (err) {
+    await tmuxKillSession(input.name).catch(() => undefined);
     throw tmuxError(err);
   }
 }
