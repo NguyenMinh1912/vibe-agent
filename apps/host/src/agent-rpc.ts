@@ -20,6 +20,7 @@ import {
   TmuxKillSessionRequestSchema,
   TmuxSendKeysRequestSchema,
 } from "@vibe/host-protocol";
+import type { z } from "zod";
 
 import { cleanupAgentRun } from "./agent/cleanup";
 import {
@@ -53,142 +54,131 @@ import {
  * Thrown errors are wrapped into structured `rpc-result` failure
  * frames by the caller.
  *
- * Method names use dot notation (`<module>.<action>`) and mirror the
- * existing HTTP routes in `index.ts` one-to-one so the legacy server
- * and the WS-RPC server stay in lockstep — the same module function
- * is invoked by both transports for any given RPC.
+ * Method names use dot notation (`<module>.<action>`). Adding a method
+ * is one entry in the table below — `defineMethod` binds the zod
+ * schema's inferred input type to the handler signature, so a
+ * mismatch is a typecheck error rather than a runtime cast.
  */
 export type MethodHandler = (params: unknown) => Promise<unknown> | unknown;
 
-export const methods: Record<string, MethodHandler> = {
-  health: () => ({
+/**
+ * Schema-validating handler: schema parses `params`, then `handler`
+ * receives the typed input.
+ */
+function defineMethod<S extends z.ZodTypeAny>(
+  name: string,
+  schema: S,
+  handler: (input: z.infer<S>) => Promise<unknown> | unknown,
+): readonly [string, MethodHandler] {
+  return [name, async (params) => handler(schema.parse(params))];
+}
+
+/**
+ * No-params handler: skip schema parsing. Used for `health`, etc.
+ */
+function defineNullaryMethod(
+  name: string,
+  handler: () => Promise<unknown> | unknown,
+): readonly [string, MethodHandler] {
+  return [name, () => handler()];
+}
+
+const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
+  defineNullaryMethod("health", () => ({
     ok: true as const,
     version: PROTOCOL_VERSION,
     name: "vibe-agent",
-  }),
-
+  })),
   // Empty until the agent runtime starts tracking sessions across the
   // boundary. Matches the legacy `/v1/sessions/running` route.
-  "sessions.running": () => [],
+  defineNullaryMethod("sessions.running", () => []),
 
   // ---- Filesystem ----------------------------------------------------
-
-  "filesystem.browse": async (params) => {
-    const input = BrowseFolderRequestSchema.parse(params);
-    return browseFolder(input);
-  },
-
-  "filesystem.search": async (params) => {
-    const input = SearchProjectFilesRequestSchema.parse(params);
-    return searchProjectFiles(input);
-  },
-
-  "filesystem.createFolder": async (params) => {
-    const input = CreateFolderRequestSchema.parse(params);
-    return createFolder(input);
-  },
+  defineMethod("filesystem.browse", BrowseFolderRequestSchema, browseFolder),
+  defineMethod(
+    "filesystem.search",
+    SearchProjectFilesRequestSchema,
+    searchProjectFiles,
+  ),
+  defineMethod(
+    "filesystem.createFolder",
+    CreateFolderRequestSchema,
+    createFolder,
+  ),
 
   // ---- Editor --------------------------------------------------------
-
-  "editor.open": async (params) => {
-    const input = OpenEditorRequestSchema.parse(params);
-    return openInVSCode(input);
-  },
+  defineMethod("editor.open", OpenEditorRequestSchema, openInVSCode),
 
   // ---- Worktrees -----------------------------------------------------
-
-  "worktree.ensure": async (params) => {
-    const input = EnsureIssueWorktreeRequestSchema.parse(params);
-    return ensureIssueWorktree(input);
-  },
-
-  "worktree.remove": async (params) => {
-    const input = RemoveIssueWorktreeRequestSchema.parse(params);
-    return removeIssueWorktree(input);
-  },
+  defineMethod(
+    "worktree.ensure",
+    EnsureIssueWorktreeRequestSchema,
+    ensureIssueWorktree,
+  ),
+  defineMethod(
+    "worktree.remove",
+    RemoveIssueWorktreeRequestSchema,
+    removeIssueWorktree,
+  ),
 
   // ---- Diff / PR -----------------------------------------------------
-
-  "git.diff": async (params) => {
-    const input = GetDiffRequestSchema.parse(params);
-    return getDiff(input);
-  },
-
-  "git.pr": async (params) => {
-    const input = CreatePullRequestRequestSchema.parse(params);
-    return createPullRequest(input);
-  },
+  defineMethod("git.diff", GetDiffRequestSchema, getDiff),
+  defineMethod("git.pr", CreatePullRequestRequestSchema, createPullRequest),
 
   // ---- Tmux primitives -----------------------------------------------
-
-  "tmux.bootstrap": async (params) => {
-    const input = TmuxBootstrapRequestSchema.parse(params);
+  defineMethod("tmux.bootstrap", TmuxBootstrapRequestSchema, async (input) => {
     await tmuxBootstrap(input);
     return null;
-  },
-
-  "tmux.hasSession": async (params) => {
-    const input = TmuxHasSessionRequestSchema.parse(params);
-    return { exists: await tmuxHasSession(input.name) };
-  },
-
-  "tmux.killSession": async (params) => {
-    const input = TmuxKillSessionRequestSchema.parse(params);
-    await tmuxKillSession(input.name);
-    return null;
-  },
-
-  "tmux.sendKeys": async (params) => {
-    const input = TmuxSendKeysRequestSchema.parse(params);
+  }),
+  defineMethod("tmux.hasSession", TmuxHasSessionRequestSchema, async (input) => ({
+    exists: await tmuxHasSession(input.name),
+  })),
+  defineMethod(
+    "tmux.killSession",
+    TmuxKillSessionRequestSchema,
+    async (input) => {
+      await tmuxKillSession(input.name);
+      return null;
+    },
+  ),
+  defineMethod("tmux.sendKeys", TmuxSendKeysRequestSchema, async (input) => {
     if (input.raw) {
       await tmuxSendKeyRaw(input.name, input.data);
     } else {
       await tmuxSendKeysLiteral(input.name, input.data);
     }
     return null;
-  },
+  }),
 
   // ---- Agent runtime -------------------------------------------------
-
-  "agent.run": async (params) => {
-    const input = AgentRunRequestSchema.parse(params);
-    return startAgentRun(input);
-  },
-
-  "agent.cancel": async (params) => {
-    const input = AgentCancelRequestSchema.parse(params);
+  defineMethod("agent.run", AgentRunRequestSchema, startAgentRun),
+  defineMethod("agent.cancel", AgentCancelRequestSchema, async (input) => {
     await cancelAgentRun(input.sessionId);
     return null;
-  },
-
-  "agent.reattach": async (params) => {
-    const input = AgentReattachRequestSchema.parse(params);
+  }),
+  defineMethod("agent.reattach", AgentReattachRequestSchema, (input) => {
     reattachAgentRun(input);
     return null;
-  },
-
-  "agent.active": () => ({ runs: listActiveAgentRuns() }),
-
-  "agent.cleanup": async (params) => {
-    const input = AgentCleanupRequestSchema.parse(params);
+  }),
+  defineNullaryMethod("agent.active", () => ({ runs: listActiveAgentRuns() })),
+  defineMethod("agent.cleanup", AgentCleanupRequestSchema, async (input) => {
     await cleanupAgentRun(input);
     return null;
-  },
+  }),
 
   // ---- CI/CD runtime -------------------------------------------------
+  defineMethod("cicd.startRun", CicdStartRunRequestSchema, cicdRuntime.startRun),
+  defineMethod(
+    "cicd.cancelRun",
+    CicdCancelRunRequestSchema,
+    (input) => cicdRuntime.cancelRun(input.runId),
+  ),
+  defineMethod(
+    "cicd.removeWorktree",
+    CicdRemoveWorktreeRequestSchema,
+    cicdRuntime.removeWorktree,
+  ),
+];
 
-  "cicd.startRun": async (params) => {
-    const input = CicdStartRunRequestSchema.parse(params);
-    return cicdRuntime.startRun(input);
-  },
-
-  "cicd.cancelRun": async (params) => {
-    const input = CicdCancelRunRequestSchema.parse(params);
-    return cicdRuntime.cancelRun(input.runId);
-  },
-
-  "cicd.removeWorktree": async (params) => {
-    const input = CicdRemoveWorktreeRequestSchema.parse(params);
-    return cicdRuntime.removeWorktree(input);
-  },
-};
+export const methods: Record<string, MethodHandler> =
+  Object.fromEntries(methodList);

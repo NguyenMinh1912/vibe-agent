@@ -1,6 +1,7 @@
 import type { CicdEventPayload } from "@vibe/host-protocol";
 
 import { getHostDb } from "../db/client";
+import { deferOutboxRows } from "../db/outbox-backoff";
 
 /**
  * Outbox-delivery helpers for the `cicd_event_outbox` table. Used by
@@ -68,17 +69,7 @@ export function deferCicdOutbox(
   error: string,
   now: number = Date.now(),
 ): void {
-  if (eventIds.length === 0) return;
-  const db = getHostDb();
-  const placeholders = eventIds.map(() => "?").join(", ");
-  // Same exponential backoff as the agent-events outbox: cap 60s.
-  db.prepare(
-    `UPDATE cicd_event_outbox
-        SET attempts = attempts + 1,
-            next_attempt = ? + MIN(60000, 500 * (1 << MIN(attempts + 1, 10))),
-            last_error = ?
-      WHERE event_id IN (${placeholders})`,
-  ).run(now, error.slice(0, 1000), ...eventIds);
+  deferOutboxRows("cicd_event_outbox", eventIds, error, now);
 }
 
 export function countCicdOutbox(): number {
