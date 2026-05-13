@@ -54,6 +54,7 @@ const STATUS_BADGE: Record<
 import { AgentQuestionComment } from "./agent-question-comment";
 import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
+import { useSwipeToReply } from "./use-swipe-to-reply";
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -112,6 +113,11 @@ export function CommentItem({
   const canDelete = (isAuthor || isAdmin) && !isQuestion;
   const edited = comment.updatedAt !== comment.createdAt;
 
+  const swipe = useSwipeToReply({
+    enabled: !replying && !editing && !isQuestion,
+    onTrigger: onStartReply,
+  });
+
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(comment.content);
@@ -124,7 +130,39 @@ export function CommentItem({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <div className="flex gap-3">
+      <div className="relative" {...swipe.handlers}>
+        {swipe.enabled && swipe.offset > 0 ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 flex items-center"
+            style={{ width: swipe.offset }}
+          >
+            <div
+              className={cn(
+                "flex size-7 items-center justify-center rounded-full transition-colors",
+                swipe.isPastThreshold
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              <Reply className="size-3.5" />
+            </div>
+          </div>
+        ) : null}
+        <div
+          className="flex gap-3"
+          style={
+            swipe.enabled && swipe.offset > 0
+              ? {
+                  transform: `translate3d(${swipe.offset}px, 0, 0)`,
+                  transition: "transform 0ms",
+                }
+              : {
+                  transform: "translate3d(0, 0, 0)",
+                  transition: "transform 180ms ease-out",
+                }
+          }
+        >
         <Avatar className="size-7 shrink-0">
           <AvatarFallback
             className={isAgent ? "bg-primary/10 text-primary" : undefined}
@@ -296,6 +334,7 @@ export function CommentItem({
             <CommentContent content={comment.content} />
           )}
         </div>
+      </div>
       </div>
       {replying ? (
         <div className="ml-10 space-y-1">
