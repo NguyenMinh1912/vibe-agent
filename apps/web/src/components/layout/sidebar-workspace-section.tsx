@@ -10,6 +10,7 @@ import {
   GitPullRequest,
   Layers,
   MessageSquare,
+  PlayCircle,
   Plus,
   Settings,
 } from "lucide-react";
@@ -127,6 +128,7 @@ function ProjectNavItem({
     },
     { href: `${basePath}/chat`, label: "Chat", icon: MessageSquare },
     { href: circlesPath, label: "Circles", icon: CircleDashed },
+    { href: `${basePath}/ci-cd`, label: "CI/CD", icon: PlayCircle },
     { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];
