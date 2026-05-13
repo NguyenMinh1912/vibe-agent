@@ -64,6 +64,10 @@ async function reattachOne(
   run: repo.CicdRunStateRow & { steps: repo.CicdStepStateRow[] },
 ): Promise<void> {
   if (run.status === "pending") {
+    // Step rows were inserted at startRun but never transitioned. Mark
+    // them cancelled so the UI doesn't sit on "Waiting for step to
+    // start…" placeholders after we finalise the run as failed.
+    sweepPendingSteps(run);
     repo.emitRunFinished({
       runId: run.runId,
       status: "failed",
@@ -77,6 +81,7 @@ async function reattachOne(
 
   const activeStep = run.steps.find((s) => s.status === "running");
   if (!activeStep) {
+    sweepPendingSteps(run);
     repo.emitRunFinished({
       runId: run.runId,
       status: "failed",
@@ -188,6 +193,22 @@ async function reattachOne(
   // credentials on restart. Mark them cancelled and fail the run.
   await cancelRemaining(run, activeStep.stepIndex);
   await finalizeFailed(run, stepStatus === "success" ? null : exitCode);
+}
+
+function sweepPendingSteps(
+  run: repo.CicdRunStateRow & { steps: repo.CicdStepStateRow[] },
+): void {
+  for (const step of run.steps) {
+    if (step.status !== "pending" && step.status !== "running") continue;
+    repo.emitStepFinished({
+      runId: run.runId,
+      stepRunId: step.stepRunId,
+      status: "cancelled",
+      exitCode: null,
+      logOffset: step.logOffset,
+      finishedAt: Date.now(),
+    });
+  }
 }
 
 async function cancelRemaining(

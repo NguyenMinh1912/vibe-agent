@@ -276,6 +276,9 @@ export class CicdRunController {
       });
     } catch (err) {
       console.error(`[ci-cd-run ${this.runId}] worktree setup failed:`, err);
+      // Sweep step rows so the UI doesn't show "Waiting for step to
+      // start…" forever for steps the controller never reached.
+      await this.markRemainingCancelled(0);
       // Emit a synthetic run_finished{failed} so web's row reaches a
       // terminal status. We never emitted run_started so worktreePath
       // stays null on cicd_runs.
