@@ -3,10 +3,19 @@ import { dirname, isAbsolute, resolve } from "node:path";
 
 import Database from "better-sqlite3";
 
+import { createLogger } from "../lib/log";
 import { runMigrations } from "./migrations";
 
-let cached: Database.Database | null = null;
+const log = createLogger("db");
 
+let cached: Database.Database | null = null;
+let cachedPath: string | null = null;
+
+/**
+ * Resolves the SQLite path from `HOST_DB_PATH` (or default). Kept as a
+ * named export for callers that need the path before the DB has been
+ * opened; prefer threading the path through `HostConfig` for new code.
+ */
 export function resolveDbPath(): string {
   const raw = process.env.HOST_DB_PATH?.trim();
   if (!raw) return resolve(process.cwd(), "data/host.db");
@@ -18,13 +27,13 @@ export function resolveDbPath(): string {
 // migrations. Idempotent — safe to call once at boot. Crashes on failure
 // because there is no recovery path: without the DB, the host cannot
 // safely persist agent events.
-export function openHostDb(): Database.Database {
+export function openHostDb(path?: string): Database.Database {
   if (cached) return cached;
 
-  const path = resolveDbPath();
-  mkdirSync(dirname(path), { recursive: true });
+  const dbPath = path ?? resolveDbPath();
+  mkdirSync(dirname(dbPath), { recursive: true });
 
-  const db = new Database(path);
+  const db = new Database(dbPath);
   // WAL gives us concurrent readers + a single writer without lock storms,
   // which matches the "runner writes, relay reads" access pattern.
   db.pragma("journal_mode = WAL");
@@ -36,12 +45,11 @@ export function openHostDb(): Database.Database {
 
   const { applied } = runMigrations(db);
   if (applied.length > 0) {
-    console.log(
-      `[host] applied ${applied.length} migration(s): ${applied.join(", ")}`,
-    );
+    log.info("applied migrations", { count: applied.length, ids: applied.join(",") });
   }
 
   cached = db;
+  cachedPath = dbPath;
   return db;
 }
 
@@ -49,6 +57,7 @@ export function closeHostDb(): void {
   if (!cached) return;
   cached.close();
   cached = null;
+  cachedPath = null;
 }
 
 export function getHostDb(): Database.Database {
@@ -58,4 +67,9 @@ export function getHostDb(): Database.Database {
     );
   }
   return cached;
+}
+
+/** Where the currently-open DB lives, or null when the DB is closed. */
+export function getOpenDbPath(): string | null {
+  return cachedPath;
 }

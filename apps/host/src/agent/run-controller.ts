@@ -10,12 +10,16 @@ import {
   markRunFinished,
   setClaudeSessionId,
 } from "../db";
+import {
+  AGENT_RUN_FINALIZE_FLUSH_MS,
+  AGENT_RUN_POLL_INTERVAL_MS,
+} from "../lib/timings";
 import { tmuxHasSession, tmuxKillSession } from "../tmux";
 
 import { extractRunMeta } from "./extract-meta";
 import { NdjsonStreamParser } from "./stream-parser";
 
-const EXIT_POLL_MS = 500;
+const EXIT_POLL_MS = AGENT_RUN_POLL_INTERVAL_MS;
 
 export type RunControllerInit = {
   sessionId: string;
@@ -280,7 +284,7 @@ export class RunController {
 
     // Flush window for trailing tail output before we tear it down,
     // otherwise the final assistant message can be lost.
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, AGENT_RUN_FINALIZE_FLUSH_MS));
     if (this.tail) {
       try {
         this.tail.kill("SIGTERM");

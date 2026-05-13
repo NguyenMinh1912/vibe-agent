@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import type {
   EnsureIssueWorktreeRequest,
@@ -9,9 +7,10 @@ import type {
   RemoveIssueWorktreeResponse,
 } from "@vibe/host-protocol";
 
-import { HostError } from "./lib/error";
+import { createLogger } from "./lib/log";
+import { extractStderr, runCommand, shellError } from "./lib/shell";
 
-const execFileP = promisify(execFile);
+const log = createLogger("worktree");
 
 // One worktree per issue, shared by every session for that issue. Lives
 // directly under the project's `.worktrees` dir keyed by the issue key
@@ -55,7 +54,7 @@ async function createWorktree({
   branchName: string;
 }): Promise<void> {
   try {
-    await execFileP("git", [
+    await runCommand("git", [
       "-C",
       repoPath,
       "worktree",
@@ -72,7 +71,7 @@ async function createWorktree({
       stderr.includes("a branch named")
     ) {
       try {
-        await execFileP("git", [
+        await runCommand("git", [
           "-C",
           repoPath,
           "worktree",
@@ -82,10 +81,10 @@ async function createWorktree({
         ]);
         return;
       } catch (err2) {
-        throw worktreeError(err2);
+        throw shellError(err2, "git", "git worktree failed");
       }
     }
-    throw worktreeError(err);
+    throw shellError(err, "git", "git worktree failed");
   }
 }
 
@@ -106,14 +105,13 @@ async function ensureWorktree({
     // Path is gone — fall through to recreate.
   }
   // Pull latest code so the new worktree starts from an up-to-date base.
-  await execFileP("git", ["-C", repoPath, "pull", "--ff-only"]).catch((err) => {
-    console.warn(
-      "[worktree] git pull failed, proceeding anyway:",
-      extractStderr(err),
-    );
+  await runCommand("git", ["-C", repoPath, "pull", "--ff-only"]).catch((err) => {
+    log.warn("git pull failed, proceeding anyway", {
+      stderr: extractStderr(err),
+    });
   });
   // Drop any stale worktree registration before re-adding the path.
-  await execFileP("git", ["-C", repoPath, "worktree", "prune"]).catch(
+  await runCommand("git", ["-C", repoPath, "worktree", "prune"]).catch(
     () => undefined,
   );
   await createWorktree({ repoPath, worktreePath, branchName });
@@ -127,7 +125,7 @@ async function removeWorktree({
   worktreePath: string;
 }): Promise<void> {
   try {
-    await execFileP("git", [
+    await runCommand("git", [
       "-C",
       repoPath,
       "worktree",
@@ -141,23 +139,6 @@ async function removeWorktree({
       return;
     }
     // Non-fatal — log and continue so cleanup paths don't get stuck.
-    console.warn("[worktree.remove] failed", stderr || err);
+    log.warn("remove failed", { stderr: stderr || String(err) });
   }
-}
-
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
-function worktreeError(err: unknown): HostError {
-  const stderr = extractStderr(err);
-  if (stderr.includes("ENOENT") && stderr.includes("git")) {
-    return HostError.unprocessable("git is not installed on the server");
-  }
-  return HostError.unprocessable(`git worktree failed: ${stderr.trim()}`);
 }

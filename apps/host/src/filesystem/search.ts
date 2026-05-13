@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { promisify } from "node:util";
 
 import type {
   ProjectFileEntry,
@@ -9,13 +7,7 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "../lib/error";
-
-const execFileP = promisify(execFile);
-
-// Repos with hundreds of thousands of tracked files would otherwise blow
-// out the default 1MB exec buffer. 16MB comfortably covers the largest
-// monorepos we expect to see.
-const MAX_BUFFER = 16 * 1024 * 1024;
+import { LARGE_MAX_BUFFER, runCommand } from "../lib/shell";
 
 export async function searchProjectFiles(
   input: SearchProjectFilesRequest,
@@ -34,7 +26,7 @@ export async function searchProjectFiles(
 
   let lines: string[];
   try {
-    const { stdout } = await execFileP(
+    const { stdout } = await runCommand(
       "git",
       [
         "-C",
@@ -44,7 +36,7 @@ export async function searchProjectFiles(
         "--others",
         "--exclude-standard",
       ],
-      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      { maxBuffer: LARGE_MAX_BUFFER },
     );
     lines = stdout.split("\n").filter(Boolean);
   } catch {
