@@ -4,7 +4,7 @@ import type {
   CicdEventEnvelope,
   CicdEventPayload,
 } from "@vibe/host-protocol";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -193,4 +193,22 @@ async function applyRunFinished(
       finishedAt: new Date(payload.finishedAt),
     })
     .where(eq(cicdRuns.id, runId));
+
+  // Defense-in-depth: any step rows still non-terminal when the run
+  // finishes are orphaned — usually because the controller errored
+  // before reaching them (worktree setup, reconciler-on-restart). Flip
+  // them to "cancelled" so the UI stops rendering the "Waiting for step
+  // to start…" placeholder.
+  await tx
+    .update(cicdStepRuns)
+    .set({
+      status: "cancelled",
+      finishedAt: new Date(payload.finishedAt),
+    })
+    .where(
+      and(
+        eq(cicdStepRuns.runId, runId),
+        inArray(cicdStepRuns.status, ["pending", "running"]),
+      ),
+    );
 }

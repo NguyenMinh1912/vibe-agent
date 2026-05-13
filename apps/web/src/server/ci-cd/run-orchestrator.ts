@@ -149,6 +149,17 @@ export async function runOrchestrator(input: {
       status: "failed",
       finishedAt: new Date(),
     });
+    // Sweep step rows the loop never reached so the UI doesn't render
+    // "Waiting for step to start…" forever on an already-failed run.
+    const stepRows = await listStepRunsByRun(runId);
+    for (const s of stepRows) {
+      if (s.status === "pending" || s.status === "running") {
+        await updateStepRun(s.id, {
+          status: "cancelled",
+          finishedAt: new Date(),
+        });
+      }
+    }
   }
 }
 
