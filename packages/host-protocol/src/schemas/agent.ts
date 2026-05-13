@@ -23,6 +23,12 @@ export const AgentLaunchRequestSchema = z.object({
   cwd: z.string().min(1),
   /** User prompt — written to a tmp file and read back via `$(cat …)`. */
   prompt: z.string(),
+  /**
+   * Optional content for `--append-system-prompt`. When non-empty the
+   * launcher writes it to a sibling tmp file and passes the flag;
+   * null/empty omits the flag entirely.
+   */
+  systemPrompt: z.string().max(20_000).nullish(),
   model: AgentModelSchema,
   mode: AgentModeSchema,
   /**
@@ -55,5 +61,12 @@ export const AgentLaunchResponseSchema = z.object({
   scriptPath: z.string(),
   promptPath: z.string(),
   mcpConfigPath: z.string(),
+  /**
+   * Path the launcher writes the system prompt to. Always returned (the
+   * path is deterministic from sessionId); the file only exists when
+   * the request supplied a non-empty `systemPrompt`. Cleanup tolerates
+   * the absent file.
+   */
+  systemPromptPath: z.string(),
 });
 export type AgentLaunchResponse = z.infer<typeof AgentLaunchResponseSchema>;

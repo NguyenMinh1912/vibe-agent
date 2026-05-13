@@ -31,6 +31,7 @@ export type InProcessRunEntry = {
   scriptPath: string;
   promptPath: string;
   mcpConfigPath: string;
+  systemPromptPath: string;
   startedAt: number;
   cancelled: boolean;
 };
@@ -56,6 +57,7 @@ export async function startAgentRunInProcess(
     scriptPath: result.scriptPath,
     promptPath: result.promptPath,
     mcpConfigPath: result.mcpConfigPath,
+    systemPromptPath: result.systemPromptPath,
     startedAt: Date.now(),
     cancelled: false,
   });
@@ -73,6 +75,7 @@ export function reattachAgentRunInProcess(req: AgentReattachRequest): void {
     scriptPath: req.scriptPath,
     promptPath: req.promptPath,
     mcpConfigPath: req.mcpConfigPath,
+    systemPromptPath: req.systemPromptPath,
     startedAt: Date.now(),
     cancelled: false,
   });

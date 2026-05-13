@@ -26,6 +26,7 @@ export type RunControllerInit = {
   scriptPath: string;
   promptPath: string;
   mcpConfigPath: string;
+  systemPromptPath: string;
   /** Bytes of NDJSON already consumed and persisted in agent_events. */
   fromOffset: number;
   /** Called when the run finishes so the runtime can drop the controller. */
@@ -60,6 +61,7 @@ export class RunController {
   readonly scriptPath: string;
   readonly promptPath: string;
   readonly mcpConfigPath: string;
+  readonly systemPromptPath: string;
   readonly startedAt = Date.now();
 
   /** Set by `cancel()`; consumed by the exit handler. */
@@ -93,6 +95,7 @@ export class RunController {
     this.scriptPath = init.scriptPath;
     this.promptPath = init.promptPath;
     this.mcpConfigPath = init.mcpConfigPath;
+    this.systemPromptPath = init.systemPromptPath;
     this.headOffset = init.fromOffset;
     this.onFinished = init.onFinished;
   }

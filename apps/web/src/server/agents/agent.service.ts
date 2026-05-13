@@ -90,6 +90,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
     promptTemplate: row.promptTemplate,
+    systemPromptTemplate: row.systemPromptTemplate ?? null,
     templates: templateRows.map(toAgentTemplateDTO),
     mcp,
     createdAt: row.createdAt.toISOString(),
@@ -147,6 +148,7 @@ export async function createAgent(
     model: input.model,
     executionMode: input.executionMode,
     promptTemplate: input.promptTemplate ?? "",
+    systemPromptTemplate: input.systemPromptTemplate ?? null,
   });
 
   // Optional one-shot MCP install. We do it after insert (rather than
@@ -204,6 +206,7 @@ export async function cloneAgent(
     model: source.model,
     executionMode: source.executionMode,
     promptTemplate: source.promptTemplate,
+    systemPromptTemplate: source.systemPromptTemplate,
   });
 
   const sourceTemplates = await listTemplatesByAgent(sourceId);

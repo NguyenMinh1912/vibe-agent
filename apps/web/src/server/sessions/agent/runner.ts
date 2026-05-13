@@ -3,6 +3,7 @@ import "server-only";
 import type { AgentRunResponse } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
+import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
 import type {
   AgentMode,
   AgentModel,
@@ -18,6 +19,7 @@ import {
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
 import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
+import { findProjectById } from "@/server/projects/project.repository";
 
 import { findSessionById, updateSession } from "../session.repository";
 import { publishSessionEvent } from "../session.events";
@@ -127,6 +129,29 @@ export class AgentRunner {
           })
         : null;
 
+    // Render the agent's optional system prompt with the same variable
+    // substitution as the user prompt so it can reference issue/project
+    // context. Empty/whitespace → null so the launcher skips the flag.
+    let systemPrompt: string | null = null;
+    const systemPromptTemplate = agent?.systemPromptTemplate?.trim();
+    if (systemPromptTemplate && agent) {
+      const project = await findProjectById(issue.projectId);
+      const rendered = buildAgentPrompt(systemPromptTemplate, {
+        issue_id: issue.id,
+        issue_key: issue.key,
+        title: issue.title,
+        description: issue.description ?? "",
+        user_message: input.prompt,
+        project_id: issue.projectId,
+        project_name: project?.name ?? "",
+        agent_id: agent.id,
+        agent_name: agent.name,
+        agent_model: agent.model,
+        agent_execution_mode: agent.executionMode,
+      });
+      systemPrompt = rendered.length > 0 ? rendered : null;
+    }
+
     let result: AgentRunResponse;
     try {
       result = await getHostClient().runAgent({
@@ -134,6 +159,7 @@ export class AgentRunner {
         issueKey: issue.key,
         cwd: row.worktreePath,
         prompt: input.prompt,
+        systemPrompt,
         model,
         mode,
         resumeClaudeSessionId: row.agentClaudeSessionId,
@@ -171,6 +197,7 @@ export class AgentRunner {
         result.scriptPath,
         result.promptPath,
         result.mcpConfigPath,
+        result.systemPromptPath,
       ],
     });
   }

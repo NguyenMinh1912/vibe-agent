@@ -20,6 +20,10 @@ export const agents = pgTable("agents", {
   model: text("model").notNull(),
   executionMode: agentExecutionModeEnum("execution_mode").notNull(),
   promptTemplate: text("prompt_template").notNull(),
+  // Appended to Claude Code's default system prompt via
+  // `--append-system-prompt`. Same `{{variable}}` substitution as
+  // promptTemplate. Null/empty means no flag is passed.
+  systemPromptTemplate: text("system_prompt_template"),
   // MCP allowlist: tool names the agent's bearer token may call. Empty
   // array (= MCP not installed) means the agent has no MCP access.
   mcpAllowedTools: text("mcp_allowed_tools")

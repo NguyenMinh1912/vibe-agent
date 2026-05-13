@@ -38,6 +38,7 @@ function runPaths(sessionId: string) {
     scriptPath: `/tmp/vibe-agent-${sessionId}.sh`,
     promptPath: `/tmp/vibe-agent-${sessionId}.prompt`,
     mcpConfigPath: `/tmp/vibe-agent-${sessionId}.mcp.json`,
+    systemPromptPath: `/tmp/vibe-agent-${sessionId}.system-prompt`,
   };
 }
 
@@ -92,6 +93,16 @@ export async function launchAgent(
       ` --strict-mcp-config`;
   }
 
+  // Per-agent system prompt is appended to Claude Code's default so the
+  // built-in tool/safety context still applies. Read back via $(cat …)
+  // for the same shell-quoting reason as the user prompt.
+  let systemPromptArg = "";
+  if (spec.systemPrompt && spec.systemPrompt.trim().length > 0) {
+    await writeFile(paths.systemPromptPath, spec.systemPrompt, "utf8");
+    systemPromptArg =
+      ` --append-system-prompt "$(cat ${shellQuote(paths.systemPromptPath)})"`;
+  }
+
   // Headless `claude -p` has no UI to answer AskUserQuestion, so the
   // model's call errors out and the run dies. Tell Claude the tool is
   // unavailable so it picks another path (making a decision itself or
@@ -104,7 +115,7 @@ export async function launchAgent(
     `  --verbose \\\n` +
     `  --model ${modelQ} \\\n` +
     `  --permission-mode ${modeQ} \\\n` +
-    `  --disallowedTools AskUserQuestion${resumeArg}${mcpArg} \\\n` +
+    `  --disallowedTools AskUserQuestion${resumeArg}${mcpArg}${systemPromptArg} \\\n` +
     `  > ${ndjsonQ} 2> ${errQ}\n` +
     `echo $? > ${exitQ}\n`;
 

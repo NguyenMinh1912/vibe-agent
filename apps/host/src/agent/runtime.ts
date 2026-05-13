@@ -47,6 +47,7 @@ export async function startAgentRun(
     scriptPath: result.scriptPath,
     promptPath: result.promptPath,
     mcpConfigPath: result.mcpConfigPath,
+    systemPromptPath: result.systemPromptPath,
     fromOffset: 0,
     onFinished: deregister,
   });
@@ -77,6 +78,7 @@ export function reattachAgentRun(req: AgentReattachRequest): void {
     scriptPath: req.scriptPath,
     promptPath: req.promptPath,
     mcpConfigPath: req.mcpConfigPath,
+    systemPromptPath: req.systemPromptPath,
     fromOffset: req.fromOffset,
     onFinished: deregister,
   });

@@ -26,6 +26,9 @@ export type SpawnSpec = {
   issueKey: string;
   cwd: string;
   prompt: string;
+  // Appended to claude's default system prompt via
+  // `--append-system-prompt`. Null/empty omits the flag.
+  systemPrompt?: string | null;
   model: AgentModel;
   mode: AgentMode;
   resumeClaudeSessionId?: string | null;
@@ -45,6 +48,7 @@ export type RunPaths = {
   scriptPath: string;
   promptPath: string;
   mcpConfigPath: string;
+  systemPromptPath: string;
 };
 
 export type LaunchResult = RunPaths & {
@@ -66,6 +70,7 @@ export function runPaths(sessionId: string): RunPaths {
     scriptPath: `/tmp/vibe-agent-${sessionId}.sh`,
     promptPath: `/tmp/vibe-agent-${sessionId}.prompt`,
     mcpConfigPath: `/tmp/vibe-agent-${sessionId}.mcp.json`,
+    systemPromptPath: `/tmp/vibe-agent-${sessionId}.system-prompt`,
   };
 }
 
@@ -117,6 +122,16 @@ export class ProcessLauncher {
         ` --strict-mcp-config`;
     }
 
+    // Per-agent system prompt is appended to Claude Code's default so the
+    // built-in tool/safety context still applies. Read back via $(cat …)
+    // for the same shell-quoting reason as the user prompt.
+    let systemPromptArg = "";
+    if (spec.systemPrompt && spec.systemPrompt.trim().length > 0) {
+      await writeFile(paths.systemPromptPath, spec.systemPrompt, "utf8");
+      systemPromptArg =
+        ` --append-system-prompt "$(cat ${shellQuote(paths.systemPromptPath)})"`;
+    }
+
     // Headless `claude -p` has no UI to answer AskUserQuestion, so the
     // model's call errors out and the run dies. Tell Claude the tool is
     // unavailable so it picks another path (making a decision itself or
@@ -129,7 +144,7 @@ export class ProcessLauncher {
       `  --verbose \\\n` +
       `  --model ${modelQ} \\\n` +
       `  --permission-mode ${modeQ} \\\n` +
-      `  --disallowedTools AskUserQuestion${resumeArg}${mcpArg} \\\n` +
+      `  --disallowedTools AskUserQuestion${resumeArg}${mcpArg}${systemPromptArg} \\\n` +
       `  > ${ndjsonQ} 2> ${errQ}\n` +
       `echo $? > ${exitQ}\n`;
 
