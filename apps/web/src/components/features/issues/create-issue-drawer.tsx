@@ -1,17 +1,8 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  PriorityIcon,
-  StatusIcon,
-} from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,14 +29,7 @@ import {
 import type { IssueTypeDTO } from "@/lib/validations/issue-type-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
-import {
-  PRIORITY_LABEL_DB,
-  PRIORITY_OPTIONS,
-  STATUS_LABEL_DB,
-  STATUS_OPTIONS,
-  dbPriorityToIcon,
-  dbStatusToIcon,
-} from "./issue-display";
+import { PriorityDropdown, StatusDropdown, TypeDropdown } from "./inline-issue-fields";
 import { readLastProjectId, rememberLastProjectId } from "./last-project";
 
 type Props = {
@@ -64,12 +48,6 @@ type Props = {
 const nativeSelectClass = cn(
   "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-sm transition-colors",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
-  "disabled:cursor-not-allowed disabled:opacity-50",
-);
-
-const dropdownTriggerClass = cn(
-  "flex h-8 w-full items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-sm transition-colors",
-  "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
 
@@ -254,109 +232,22 @@ function CreateIssueForm({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label>Status</Label>
-            <DropdownMenu>
-              <DropdownMenuTrigger className={dropdownTriggerClass}>
-                <StatusIcon status={dbStatusToIcon(status)} />
-                <span className="flex-1 text-left">{STATUS_LABEL_DB[status]}</span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-[--radix-dropdown-menu-trigger-width]"
-              >
-                {STATUS_OPTIONS.map((s) => (
-                  <DropdownMenuItem
-                    key={s}
-                    onSelect={() => setStatus(s)}
-                    className="gap-2"
-                  >
-                    <StatusIcon status={dbStatusToIcon(s)} />
-                    <span className="flex-1">{STATUS_LABEL_DB[s]}</span>
-                    {s === status ? <Check className="size-4" /> : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <StatusDropdown value={status} onChange={setStatus} variant="field" />
           </div>
           <div className="space-y-2">
             <Label>Priority</Label>
-            <DropdownMenu>
-              <DropdownMenuTrigger className={dropdownTriggerClass}>
-                <PriorityIcon priority={dbPriorityToIcon(priority)} />
-                <span className="flex-1 text-left">{PRIORITY_LABEL_DB[priority]}</span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-[--radix-dropdown-menu-trigger-width]"
-              >
-                {PRIORITY_OPTIONS.map((p) => (
-                  <DropdownMenuItem
-                    key={p}
-                    onSelect={() => setPriority(p)}
-                    className="gap-2"
-                  >
-                    <PriorityIcon priority={dbPriorityToIcon(p)} />
-                    <span className="flex-1">{PRIORITY_LABEL_DB[p]}</span>
-                    {p === priority ? <Check className="size-4" /> : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <PriorityDropdown value={priority} onChange={setPriority} variant="field" />
           </div>
         </div>
         {issueTypes.length > 0 ? (
           <div className="space-y-2">
             <Label>Type</Label>
-            <DropdownMenu>
-              <DropdownMenuTrigger className={dropdownTriggerClass}>
-                {typeId ? (
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor:
-                        issueTypes.find((t) => t.id === typeId)?.color ??
-                        "#6B7280",
-                    }}
-                  />
-                ) : (
-                  <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
-                )}
-                <span className="flex-1 text-left">
-                  {typeId
-                    ? (issueTypes.find((t) => t.id === typeId)?.name ?? "No type")
-                    : "No type"}
-                </span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-[--radix-dropdown-menu-trigger-width]"
-              >
-                <DropdownMenuItem
-                  onSelect={() => setTypeId("")}
-                  className="gap-2"
-                >
-                  <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
-                  <span className="flex-1">No type</span>
-                  {typeId === "" ? <Check className="size-4" /> : null}
-                </DropdownMenuItem>
-                {issueTypes.map((t) => (
-                  <DropdownMenuItem
-                    key={t.id}
-                    onSelect={() => setTypeId(t.id)}
-                    className="gap-2"
-                  >
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: t.color }}
-                    />
-                    <span className="flex-1">{t.name}</span>
-                    {t.id === typeId ? <Check className="size-4" /> : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <TypeDropdown
+              value={typeId}
+              onChange={setTypeId}
+              issueTypes={issueTypes}
+              variant="field"
+            />
           </div>
         ) : null}
         {error ? (

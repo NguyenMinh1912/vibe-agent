@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -21,13 +21,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ApiClientError, updateIssueRequest } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   type IssueDTO,
   type IssuePriority,
   type IssueStatus,
   type UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
-import { cn } from "@/lib/utils";
+import type { IssueTypeDTO } from "@/lib/validations/issue-type-schema";
 
 import {
   PRIORITY_LABEL_DB,
@@ -323,30 +324,44 @@ export function InlineDescription({
   );
 }
 
-type InlineStatusProps = {
+const INLINE_TRIGGER_CLASS = cn(
+  "inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm transition-colors",
+  "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+);
+
+const FIELD_TRIGGER_CLASS = cn(
+  "flex h-8 w-full items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-sm transition-colors",
+  "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
+  "disabled:cursor-not-allowed disabled:opacity-50",
+);
+
+type StatusDropdownProps = {
   value: IssueStatus;
-  onSave: (next: IssueStatus) => Promise<boolean> | void;
+  onChange: (next: IssueStatus) => void;
+  variant?: "inline" | "field";
 };
 
-export function InlineStatus({ value, onSave }: InlineStatusProps) {
+export function StatusDropdown({
+  value,
+  onChange,
+  variant = "inline",
+}: StatusDropdownProps) {
+  const isField = variant === "field";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          "inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm transition-colors",
-          "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        )}
-      >
+      <DropdownMenuTrigger className={isField ? FIELD_TRIGGER_CLASS : INLINE_TRIGGER_CLASS}>
         <StatusIcon status={dbStatusToIcon(value)} />
-        <span>{STATUS_LABEL_DB[value]}</span>
+        <span className={isField ? "flex-1 text-left" : ""}>{STATUS_LABEL_DB[value]}</span>
+        {isField ? <ChevronDown className="size-3.5 shrink-0 opacity-50" /> : null}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent
+        align="start"
+        className={isField ? "w-[--radix-dropdown-menu-trigger-width]" : undefined}
+      >
         {STATUS_OPTIONS.map((s) => (
           <DropdownMenuItem
             key={s}
-            onSelect={() => {
-              if (s !== value) void onSave(s);
-            }}
+            onSelect={() => { if (s !== value) onChange(s); }}
             className="gap-2"
           >
             <StatusIcon status={dbStatusToIcon(s)} />
@@ -359,30 +374,33 @@ export function InlineStatus({ value, onSave }: InlineStatusProps) {
   );
 }
 
-type InlinePriorityProps = {
+type PriorityDropdownProps = {
   value: IssuePriority;
-  onSave: (next: IssuePriority) => Promise<boolean> | void;
+  onChange: (next: IssuePriority) => void;
+  variant?: "inline" | "field";
 };
 
-export function InlinePriority({ value, onSave }: InlinePriorityProps) {
+export function PriorityDropdown({
+  value,
+  onChange,
+  variant = "inline",
+}: PriorityDropdownProps) {
+  const isField = variant === "field";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          "inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-sm transition-colors",
-          "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        )}
-      >
+      <DropdownMenuTrigger className={isField ? FIELD_TRIGGER_CLASS : INLINE_TRIGGER_CLASS}>
         <PriorityIcon priority={dbPriorityToIcon(value)} />
-        <span>{PRIORITY_LABEL_DB[value]}</span>
+        <span className={isField ? "flex-1 text-left" : ""}>{PRIORITY_LABEL_DB[value]}</span>
+        {isField ? <ChevronDown className="size-3.5 shrink-0 opacity-50" /> : null}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent
+        align="start"
+        className={isField ? "w-[--radix-dropdown-menu-trigger-width]" : undefined}
+      >
         {PRIORITY_OPTIONS.map((p) => (
           <DropdownMenuItem
             key={p}
-            onSelect={() => {
-              if (p !== value) void onSave(p);
-            }}
+            onSelect={() => { if (p !== value) onChange(p); }}
             className="gap-2"
           >
             <PriorityIcon priority={dbPriorityToIcon(p)} />
@@ -393,4 +411,72 @@ export function InlinePriority({ value, onSave }: InlinePriorityProps) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+type TypeDropdownProps = {
+  value: string;
+  onChange: (next: string) => void;
+  issueTypes: IssueTypeDTO[];
+  variant?: "inline" | "field";
+};
+
+export function TypeDropdown({
+  value,
+  onChange,
+  issueTypes,
+  variant = "inline",
+}: TypeDropdownProps) {
+  const isField = variant === "field";
+  const selectedType = issueTypes.find((t) => t.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={isField ? FIELD_TRIGGER_CLASS : INLINE_TRIGGER_CLASS}>
+        <span
+          className="size-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: selectedType?.color ?? "#6B7280" }}
+        />
+        <span className={isField ? "flex-1 text-left" : ""}>{selectedType?.name ?? "No type"}</span>
+        {isField ? <ChevronDown className="size-3.5 shrink-0 opacity-50" /> : null}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className={isField ? "w-[--radix-dropdown-menu-trigger-width]" : undefined}
+      >
+        <DropdownMenuItem onSelect={() => onChange("")} className="gap-2">
+          <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
+          <span className="flex-1">No type</span>
+          {value === "" ? <Check className="size-4" /> : null}
+        </DropdownMenuItem>
+        {issueTypes.map((t) => (
+          <DropdownMenuItem
+            key={t.id}
+            onSelect={() => { if (t.id !== value) onChange(t.id); }}
+            className="gap-2"
+          >
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
+            <span className="flex-1">{t.name}</span>
+            {t.id === value ? <Check className="size-4" /> : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type InlineStatusProps = {
+  value: IssueStatus;
+  onSave: (next: IssueStatus) => Promise<boolean> | void;
+};
+
+export function InlineStatus({ value, onSave }: InlineStatusProps) {
+  return <StatusDropdown value={value} onChange={(next) => void onSave(next)} />;
+}
+
+type InlinePriorityProps = {
+  value: IssuePriority;
+  onSave: (next: IssuePriority) => Promise<boolean> | void;
+};
+
+export function InlinePriority({ value, onSave }: InlinePriorityProps) {
+  return <PriorityDropdown value={value} onChange={(next) => void onSave(next)} />;
 }
