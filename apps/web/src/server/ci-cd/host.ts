@@ -160,13 +160,32 @@ export async function waitCiCdStep(input: {
   // Poll until the tmux session has exited AND the sentinel exists.
   // Sentinel-only check isn't enough because we want pipe-pane to have
   // flushed its trailing output before we report logOffset.
+  //
+  // If tmux is killed externally (OOM, manual `tmux kill-session`,
+  // SIGKILL on the shell) the sentinel never lands. Without a grace
+  // timeout this loop would spin forever and the orchestrator would
+  // never finalise the run — visible to the user as a run permanently
+  // stuck at "running". After GRACE_AFTER_TMUX_GONE_MS with no
+  // sentinel, treat the step as a crash (exit code 137, the SIGKILL
+  // convention) and let the orchestrator move on.
   const POLL_MS = 250;
+  const GRACE_AFTER_TMUX_GONE_MS = 2_000;
+  let tmuxGoneSince: number | null = null;
   for (;;) {
     const stillRunning = await tmuxSessionExists(input.tmuxSessionName);
     const sentinel = await readSentinel(exitFile);
     if (!stillRunning && sentinel != null) {
       const logSize = await fileSize(input.logPath);
       return { exitCode: sentinel, logOffset: logSize };
+    }
+    if (!stillRunning) {
+      if (tmuxGoneSince == null) tmuxGoneSince = Date.now();
+      if (Date.now() - tmuxGoneSince > GRACE_AFTER_TMUX_GONE_MS) {
+        const logSize = await fileSize(input.logPath);
+        return { exitCode: 137, logOffset: logSize };
+      }
+    } else {
+      tmuxGoneSince = null;
     }
     await sleep(POLL_MS);
   }

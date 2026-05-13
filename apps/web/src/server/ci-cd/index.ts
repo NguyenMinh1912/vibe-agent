@@ -23,3 +23,4 @@ export {
   type ResolvedCredential,
 } from "./ssh-credential.service";
 export { findRunById, findStepRun } from "./repository";
+export { reconcileStuckCiCdRuns } from "./reconciler";

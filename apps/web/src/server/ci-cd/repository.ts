@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -89,6 +89,13 @@ export async function findLatestRunByWorkflow(
     .orderBy(desc(cicdRuns.createdAt))
     .limit(1);
   return row ?? null;
+}
+
+export async function listNonTerminalRuns(): Promise<CicdRun[]> {
+  return db
+    .select()
+    .from(cicdRuns)
+    .where(inArray(cicdRuns.status, ["pending", "running"]));
 }
 
 export async function findRunById(id: string): Promise<CicdRun | null> {
