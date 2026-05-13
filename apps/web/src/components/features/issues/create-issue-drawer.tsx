@@ -1,9 +1,21 @@
 "use client";
 
+import { Check, ChevronDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PriorityIcon,
+  StatusIcon,
+} from "@/components/ui";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
   Sheet,
   SheetContent,
@@ -11,14 +23,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
   ApiClientError,
   createIssueRequest,
   listIssueTypesRequest,
 } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   CreateIssueSchema,
   type IssueDTO,
@@ -27,13 +37,14 @@ import {
 } from "@/lib/validations/issue-schema";
 import type { IssueTypeDTO } from "@/lib/validations/issue-type-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
-import { cn } from "@/lib/utils";
 
 import {
   PRIORITY_LABEL_DB,
   PRIORITY_OPTIONS,
   STATUS_LABEL_DB,
   STATUS_OPTIONS,
+  dbPriorityToIcon,
+  dbStatusToIcon,
 } from "./issue-display";
 import { readLastProjectId, rememberLastProjectId } from "./last-project";
 
@@ -50,9 +61,15 @@ type Props = {
     }
 );
 
-const selectClass = cn(
+const nativeSelectClass = cn(
   "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-sm transition-colors",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
+  "disabled:cursor-not-allowed disabled:opacity-50",
+);
+
+const dropdownTriggerClass = cn(
+  "flex h-8 w-full items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-sm transition-colors",
+  "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
 
@@ -192,7 +209,7 @@ function CreateIssueForm({
             <Label htmlFor="issue-project">Project</Label>
             <select
               id="issue-project"
-              className={selectClass}
+              className={nativeSelectClass}
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
               disabled={projects.length === 0}
@@ -236,52 +253,110 @@ function CreateIssueForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="issue-status">Status</Label>
-            <select
-              id="issue-status"
-              className={selectClass}
-              value={status}
-              onChange={(e) => setStatus(e.target.value as IssueStatus)}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL_DB[s]}
-                </option>
-              ))}
-            </select>
+            <Label>Status</Label>
+            <DropdownMenu>
+              <DropdownMenuTrigger className={dropdownTriggerClass}>
+                <StatusIcon status={dbStatusToIcon(status)} />
+                <span className="flex-1 text-left">{STATUS_LABEL_DB[status]}</span>
+                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-[--radix-dropdown-menu-trigger-width]"
+              >
+                {STATUS_OPTIONS.map((s) => (
+                  <DropdownMenuItem
+                    key={s}
+                    onSelect={() => setStatus(s)}
+                    className="gap-2"
+                  >
+                    <StatusIcon status={dbStatusToIcon(s)} />
+                    <span className="flex-1">{STATUS_LABEL_DB[s]}</span>
+                    {s === status ? <Check className="size-4" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="issue-priority">Priority</Label>
-            <select
-              id="issue-priority"
-              className={selectClass}
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as IssuePriority)}
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY_LABEL_DB[p]}
-                </option>
-              ))}
-            </select>
+            <Label>Priority</Label>
+            <DropdownMenu>
+              <DropdownMenuTrigger className={dropdownTriggerClass}>
+                <PriorityIcon priority={dbPriorityToIcon(priority)} />
+                <span className="flex-1 text-left">{PRIORITY_LABEL_DB[priority]}</span>
+                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-[--radix-dropdown-menu-trigger-width]"
+              >
+                {PRIORITY_OPTIONS.map((p) => (
+                  <DropdownMenuItem
+                    key={p}
+                    onSelect={() => setPriority(p)}
+                    className="gap-2"
+                  >
+                    <PriorityIcon priority={dbPriorityToIcon(p)} />
+                    <span className="flex-1">{PRIORITY_LABEL_DB[p]}</span>
+                    {p === priority ? <Check className="size-4" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
         {issueTypes.length > 0 ? (
           <div className="space-y-2">
-            <Label htmlFor="issue-type">Type</Label>
-            <select
-              id="issue-type"
-              className={selectClass}
-              value={typeId}
-              onChange={(e) => setTypeId(e.target.value)}
-            >
-              <option value="">No type</option>
-              {issueTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            <Label>Type</Label>
+            <DropdownMenu>
+              <DropdownMenuTrigger className={dropdownTriggerClass}>
+                {typeId ? (
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor:
+                        issueTypes.find((t) => t.id === typeId)?.color ??
+                        "#6B7280",
+                    }}
+                  />
+                ) : (
+                  <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
+                )}
+                <span className="flex-1 text-left">
+                  {typeId
+                    ? (issueTypes.find((t) => t.id === typeId)?.name ?? "No type")
+                    : "No type"}
+                </span>
+                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-[--radix-dropdown-menu-trigger-width]"
+              >
+                <DropdownMenuItem
+                  onSelect={() => setTypeId("")}
+                  className="gap-2"
+                >
+                  <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
+                  <span className="flex-1">No type</span>
+                  {typeId === "" ? <Check className="size-4" /> : null}
+                </DropdownMenuItem>
+                {issueTypes.map((t) => (
+                  <DropdownMenuItem
+                    key={t.id}
+                    onSelect={() => setTypeId(t.id)}
+                    className="gap-2"
+                  >
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: t.color }}
+                    />
+                    <span className="flex-1">{t.name}</span>
+                    {t.id === typeId ? <Check className="size-4" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         ) : null}
         {error ? (
