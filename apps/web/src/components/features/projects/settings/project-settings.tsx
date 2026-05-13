@@ -4,6 +4,7 @@ import { DangerSection } from "./danger-section";
 import { EditorSection } from "./editor-section";
 import { GeneralSection } from "./general-section";
 import { IntegrationsSection } from "./integrations-section";
+import { IssueTypesSection } from "./issue-types-section";
 import { SessionsSection } from "./sessions-section";
 import { SettingsSidebar } from "./settings-sidebar";
 
@@ -21,6 +22,7 @@ export function ProjectSettings({ project }: Props) {
         <GeneralSection project={project} />
         <SessionsSection project={project} />
         <EditorSection project={project} />
+        <IssueTypesSection project={project} />
         <IntegrationsSection project={project} />
         <DangerSection project={project} />
       </div>
