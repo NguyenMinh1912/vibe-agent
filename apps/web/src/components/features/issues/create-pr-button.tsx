@@ -190,7 +190,7 @@ export function CreatePrButton({
                   : "Pull request created successfully."}
               </p>
               <div className="flex flex-col rounded-md border border-border/60">
-                <div className="group flex items-center gap-3 px-3 py-2.5">
+                <div className="group flex items-start gap-3 px-3 py-2.5">
                   {pr ? (
                     <PullRequestStateBadge state={pr.state} />
                   ) : (
@@ -202,23 +202,23 @@ export function CreatePrButton({
                     rel="noopener noreferrer"
                     className="min-w-0 flex-1 text-sm transition-colors"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="truncate font-medium">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="break-words font-medium">
                         {pr ? pr.title : defaultTitle}
                       </span>
                       {pr && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           #{pr.number}
                         </span>
                       )}
-                      <ExternalLink className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                      <ExternalLink className="size-3.5 self-center text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                     </div>
                     {pr && (
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                        <GitBranch className="size-3" />
-                        <span className="font-mono">{pr.headBranch}</span>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+                        <GitBranch className="size-3 shrink-0" />
+                        <span className="break-all font-mono">{pr.headBranch}</span>
                         <span>→</span>
-                        <span className="font-mono">{pr.baseBranch}</span>
+                        <span className="break-all font-mono">{pr.baseBranch}</span>
                       </p>
                     )}
                   </a>
