@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Plug,
   Settings,
+  Tag,
   Terminal,
   Zap,
 } from "lucide-react";
@@ -23,6 +24,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "general", label: "General", icon: Settings },
   { id: "sessions", label: "Sessions", icon: Terminal },
   { id: "editor", label: "Editor", icon: Zap },
+  { id: "issue-types", label: "Issue types", icon: Tag },
   { id: "integrations", label: "Integrations", icon: Plug },
   { id: "danger", label: "Danger zone", icon: AlertTriangle, destructive: true },
 ];
