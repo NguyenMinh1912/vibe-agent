@@ -52,6 +52,16 @@ const EnvSchema = z
       .transform((v) => v === "true"),
     S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
 
+    // Feature flag: route CI/CD runs through the host service (apps/host)
+    // and consume lifecycle events via the outbox ingest endpoint. Off by
+    // default — the legacy in-process orchestrator in apps/web stays
+    // wired. Flip to `true` once the host runtime + relay (VIBE-145
+    // phases H2–H3) are deployed. Removed entirely in phase H5.
+    CICD_RUN_ON_HOST: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("false")
+      .transform((v) => v === "true"),
+
     // Firebase Cloud Messaging — all three are required to enable the FCM
     // channel. Missing/invalid means the channel skips registration and
     // the system silently falls back to WebSocket-only delivery.

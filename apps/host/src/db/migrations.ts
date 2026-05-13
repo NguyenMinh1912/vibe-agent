@@ -45,6 +45,56 @@ const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 2,
+    name: "cicd_runtime",
+    sql: `
+      CREATE TABLE cicd_run_state (
+        run_id           TEXT PRIMARY KEY,
+        workflow_name    TEXT NOT NULL,
+        worktree_path    TEXT,
+        repo_path        TEXT NOT NULL,
+        base_branch      TEXT NOT NULL,
+        status           TEXT NOT NULL,
+        exit_code        INTEGER,
+        files_changed    INTEGER,
+        commit_sha       TEXT,
+        started_at       INTEGER,
+        finished_at      INTEGER,
+        cancel_requested INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE cicd_step_state (
+        step_run_id       TEXT PRIMARY KEY,
+        run_id            TEXT NOT NULL REFERENCES cicd_run_state(run_id) ON DELETE CASCADE,
+        step_index        INTEGER NOT NULL,
+        type              TEXT NOT NULL,
+        name              TEXT NOT NULL,
+        status            TEXT NOT NULL,
+        exit_code         INTEGER,
+        tmux_session_name TEXT,
+        log_path          TEXT,
+        log_offset        INTEGER NOT NULL DEFAULT 0,
+        started_at        INTEGER,
+        finished_at       INTEGER,
+        step_json         TEXT NOT NULL,
+        UNIQUE (run_id, step_index)
+      );
+
+      CREATE TABLE cicd_event_outbox (
+        event_id     TEXT PRIMARY KEY,
+        run_id       TEXT NOT NULL,
+        seq          INTEGER NOT NULL,
+        payload      TEXT NOT NULL,
+        created_at   INTEGER NOT NULL,
+        attempts     INTEGER NOT NULL DEFAULT 0,
+        next_attempt INTEGER NOT NULL,
+        last_error   TEXT,
+        UNIQUE (run_id, seq)
+      );
+      CREATE INDEX idx_cicd_outbox_due ON cicd_event_outbox(next_attempt);
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): {
