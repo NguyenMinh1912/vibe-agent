@@ -32,7 +32,23 @@ export async function requireRole(
 }
 
 export type AuthSource = "session" | "api_key";
-export type Actor = Session & { source: AuthSource };
+
+// Session-scoped context attached to MCP requests that carry the
+// X-Vibe-Session-Id header. Populated by the MCP route after verifying
+// the named session belongs to the agent backing the bearer token, so
+// tools like `get_current_session_context` can report which issue and
+// project the calling agent is running against.
+export type ActorSessionContext = {
+  sessionId: string;
+  issueId: string;
+  projectId: string;
+  issueKey: string;
+  projectKey: string;
+};
+export type Actor = Session & {
+  source: AuthSource;
+  sessionContext?: ActorSessionContext;
+};
 
 function readBearerToken(req: NextRequest): string | null {
   const header = req.headers.get("authorization");
