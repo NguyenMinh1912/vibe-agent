@@ -1,20 +1,21 @@
 # CI/CD Feature — Implementation Plan (VIBE-125)
 
-> **Status:** Draft v2 for review. Do not start coding until §12 open questions are resolved.
+> **Status:** Draft v3 for review. Do not start coding until §12 open questions are resolved.
 
 ## 1. Goal
 
 Give each project a **CI/CD** sub-section where a user can:
 
-1. Define one or more **workflows** entirely in the UI — no YAML committed to the repo.
-2. Pick the **branch** each workflow runs against.
-3. Compose a workflow out of an ordered list of **step nodes**. Two node types in v1:
+1. Define one or more **workflows** entirely in the UI. Workflows are authored as **YAML** (GitHub-Actions-style) and stored in the database — no file is committed to the user's repo.
+2. Edit a workflow either in a **YAML text editor** or a **form editor**; both views read/write the same canonical YAML spec.
+3. Pick the **branch** each workflow runs against (declared in the YAML).
+4. Compose a workflow out of an ordered list of **step nodes**. Two node types in v1:
    - **Script** — run a shell script inside the vibe-agent host (in the run's worktree).
    - **SSH** — `ssh` to a remote machine and run a shell script there.
-4. **Manually trigger** a workflow → produces a **run** that streams logs from each step.
-5. After the run finishes, if files changed in the worktree, **auto-commit** them on the run's branch.
+5. **Manually trigger** a workflow → produces a **run** that streams logs from each step.
+6. After the run finishes, if files changed in the worktree, **auto-commit** them on the run's branch.
 
-Out of scope for v1: triggers other than manual (no git-event, schedule, or webhook), parallel/matrix jobs, conditional steps / branches in the graph, artifact storage, container/docker-runner steps.
+Out of scope for v1: triggers other than manual (no git-event, schedule, or webhook), parallel/matrix jobs, conditional steps / branches in the graph, artifact storage, container/docker-runner steps, syncing the YAML spec back to a file in the user's repo (could be a v2 import/export).
 
 ## 2. Domain model
 
@@ -30,48 +31,84 @@ SshCredential (project-scoped, encrypted at rest)
 
 | Entity        | Lives where  | Key fields                                                                                                  |
 | ------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
-| Workflow      | Per project  | id, projectId, name, branch, steps (jsonb), createdBy, createdAt, updatedAt                                 |
-| Run           | Per workflow | id, workflowId, status, branchName, worktreePath, exitCode?, commitSha?, filesChanged, triggeredBy          |
+| Workflow      | Per project  | id, projectId, name, spec (yaml text), createdBy, createdAt, updatedAt                                      |
+| Run           | Per workflow | id, workflowId, status, branchName, worktreePath, exitCode?, commitSha?, filesChanged, triggeredBy, specSnapshot |
 | StepRun       | Per run      | id, runId, stepIndex, stepId, type, name, status, exitCode?, tmuxSessionName, logPath, startedAt, finishedAt |
 | SshCredential | Per project  | id, projectId, name, host, port, user, authType (key\|password), secretCipher, secretNonce, createdAt        |
 
 Why split `Run` and `StepRun`: each step is its own tmux session + log file, so the UI can stream one step at a time and show pass/fail per step.
 
-## 3. Step schema (JSON stored on Workflow)
+## 3. Workflow spec (YAML — canonical format)
 
-```ts
-type Step =
-  | {
-      id: string;                 // stable uuid, generated on create
-      type: "script";
-      name: string;               // shown in UI
-      script: string;             // shell, run via `sh -c`
-      workingDir?: string;        // relative to worktree root
-      env?: Record<string,string>;
-      continueOnError?: boolean;  // default false
-    }
-  | {
-      id: string;
-      type: "ssh";
-      name: string;
-      credentialId: string;       // FK -> ssh_credentials.id (resolved server-side)
-      script: string;             // executed on the remote
-      workingDir?: string;        // remote cwd; passed as `cd <dir> && ...`
-      env?: Record<string,string>;// forwarded via `-o SendEnv` or inlined
-      continueOnError?: boolean;
-    };
+The user authors and stores YAML. The shape is GitHub-Actions-flavoured but minimal:
 
-type WorkflowSpec = {
-  steps: Step[];                  // ordered, sequential execution
-};
+```yaml
+# Required: human-readable workflow name (matches workflows.name column).
+name: Run tests
+
+# Required: branch the worktree is created from.
+branch: main
+
+# Required: ordered list of step nodes.
+steps:
+  - name: Install deps               # required
+    type: script                     # required; "script" | "ssh"
+    script: |                        # required
+      pnpm install --frozen-lockfile
+    workingDir: apps/web             # optional, relative to worktree root
+    env:                             # optional
+      NODE_ENV: test
+    continueOnError: false           # optional, default false
+
+  - name: Run unit tests
+    type: script
+    script: pnpm test
+    continueOnError: true
+
+  - name: Deploy to staging
+    type: ssh
+    credential: staging-server       # references ssh_credentials.name in this project
+    script: |
+      cd /var/www/app
+      git pull
+      pm2 reload all
+    workingDir: /var/www/app         # optional remote cwd (cd-prefixed)
+    env:                             # forwarded with SendEnv / inlined
+      DEPLOY_TARGET: blue
+    continueOnError: false
 ```
 
-Validation: Zod discriminated union (`apps/web/src/lib/validations/ci-cd.ts`). On every PATCH we re-validate the full `steps` array.
+### 3.1 Validation pipeline
 
-We use a JSON column (not normalized step rows) because:
-- Steps are author-time config, not runtime data — they belong with the workflow.
-- Reordering / inserting / deleting steps in the UI is just `setSteps(newArray)`; no row reshuffling.
-- `StepRun` rows below hold the *runtime* state, which is what we actually need indexed.
+1. Parse YAML with a safe loader (`yaml` package, `parse()` — no anchors/aliases that materialize objects beyond plain types).
+2. Run through a Zod discriminated-union schema (`apps/web/src/lib/validations/ci-cd.ts`):
+   - `name: z.string().min(1)`
+   - `branch: z.string().min(1)`
+   - `steps: z.array(StepUnion).min(1)`
+   - `StepUnion`: `script` vs `ssh` discriminated on `type`.
+3. Resolve credential names → ids (lookup in `ssh_credentials` by `(projectId, name)`). Unknown names fail validation with a precise line/col error.
+4. Assign stable `stepId`s. The YAML doesn't carry them — the server derives them deterministically as `sha1(name + index)` short hash so re-saving doesn't churn ids unless steps are renamed/reordered. (Trade-off in §12.)
+
+### 3.2 Why YAML in the DB, not in the repo
+
+- The user explicitly asked for UI-managed config, not files committed to source.
+- Storing as text preserves the user's formatting and comments verbatim — important once you let people edit YAML directly.
+- A normalized table per step would not round-trip comments and would force a schema migration on every config-shape change.
+- The runtime needs typed objects (Step[]); we get those by parsing+validating on read.
+
+### 3.3 Validation on the client
+
+The YAML editor lives in the browser. We ship the **same Zod schema** to the client so the form editor and the raw-YAML editor both surface errors before submit. The server re-validates as the source of truth.
+
+### 3.4 Why we keep both editors
+
+- **Form editor** is what most users want — guided, type-aware, dropdowns for credentials, drag-to-reorder. Generates YAML.
+- **YAML editor** is for power users, copy-paste from elsewhere, bulk edits, AI-generated configs. Free-form text with inline error markers.
+- Both write the same canonical `spec` YAML column. When the user switches tabs, the form view re-parses the current YAML; if it's invalid, we show a "fix YAML to enable form view" banner.
+
+### 3.5 Snapshotting on a run
+
+When a run starts, the validated YAML is also copied into `runs.specSnapshot` so later workflow edits don't rewrite the history of past runs. Each `step_runs` row is derived from this snapshot, not from the live workflow.
 
 ## 4. Database schema (Drizzle)
 
@@ -82,9 +119,9 @@ New file `apps/web/src/lib/db/schema/ci-cd.ts`:
 {
   id: uuid pk,
   projectId: uuid fk -> projects.id (cascade delete),
-  name: text not null,
-  branch: text not null,                  // e.g. "main", "develop"
-  steps: jsonb('steps').$type<Step[]>().notNull().default([]),
+  name: text not null,                    // mirrors top-level `name:` in YAML (denormalized for sort/filter)
+  spec: text not null,                    // raw YAML, canonical source of truth
+  specVersion: integer not null default 1,// for forward-compat if the schema evolves
   createdBy: uuid fk -> users.id (set null),
   createdAt, updatedAt: timestamp,
 }
@@ -94,12 +131,13 @@ New file `apps/web/src/lib/db/schema/ci-cd.ts`:
   id: uuid pk,
   workflowId: uuid fk -> workflows.id (cascade delete),
   status: pgEnum('cicd_run_status', ['pending','running','success','failed','cancelled']),
-  branchName: text not null,              // resolved branch at run-time
+  branchName: text not null,              // resolved at run-time from spec.branch
   worktreePath: text not null,
   hostId: uuid fk -> hosts.id (nullable),
   exitCode: integer,                      // exit code of the first failed step, or 0
   commitSha: text,
   filesChanged: integer,
+  specSnapshot: text not null,            // frozen YAML at trigger time
   triggeredBy: uuid fk -> users.id (set null),
   startedAt, finishedAt, createdAt: timestamp,
 }
@@ -139,9 +177,9 @@ New file `apps/web/src/lib/db/schema/ci-cd.ts`:
 
 Migration: `pnpm db:generate` → review SQL → `pnpm db:migrate`.
 
-### 4.1 Snapshotting steps on a run
+### 4.1 Snapshotting on a run
 
-When a run starts, we **copy** the workflow's `steps[]` into `step_runs` rows. That means later edits to the workflow's steps **don't rewrite history** of past runs — exactly like GitHub Actions captures a YAML snapshot per run.
+When a run starts, the validated YAML is **copied verbatim** into `runs.specSnapshot`, and one `step_runs` row is created per parsed step. Later workflow edits don't rewrite history of past runs — same model as GitHub Actions, where the runner pins the workflow file at SHA.
 
 ## 5. SSH credentials & secrets
 
@@ -259,13 +297,16 @@ Same as before, but now lives in `finalizeCiCdRun`:
 Under `apps/web/src/app/api/v1/`. Follow `docs/API_ARCHITECTURE.md`.
 
 ### Workflows
-| Method | Path                                              | Purpose                                |
-| ------ | ------------------------------------------------- | -------------------------------------- |
-| GET    | `/projects/[id]/ci-cd/workflows`                  | List                                   |
-| POST   | `/projects/[id]/ci-cd/workflows`                  | Create (name, branch, steps[])         |
-| GET    | `/ci-cd/workflows/[workflowId]`                   | Detail                                 |
-| PATCH  | `/ci-cd/workflows/[workflowId]`                   | Edit name / branch / steps             |
-| DELETE | `/ci-cd/workflows/[workflowId]`                   | Cascades runs                          |
+| Method | Path                                              | Purpose                                                 |
+| ------ | ------------------------------------------------- | ------------------------------------------------------- |
+| GET    | `/projects/[id]/ci-cd/workflows`                  | List (name, derived branch, last-run summary)           |
+| POST   | `/projects/[id]/ci-cd/workflows`                  | Create — body: `{ spec: string }` (YAML text)            |
+| GET    | `/ci-cd/workflows/[workflowId]`                   | Detail — returns `{ spec, parsed? , validationErrors? }` |
+| PATCH  | `/ci-cd/workflows/[workflowId]`                   | Edit — body: `{ spec: string }` (YAML text)              |
+| POST   | `/ci-cd/workflows/validate`                       | Validate YAML without persisting (for live editor)      |
+| DELETE | `/ci-cd/workflows/[workflowId]`                   | Cascades runs                                           |
+
+The validate endpoint takes `{ projectId, spec }` and returns `{ ok: true, parsed }` or `{ ok: false, errors: [{ line, col, message, path }] }` so the editor can show inline markers without round-tripping the DB.
 
 ### Runs
 | Method | Path                                              | Purpose                                |
@@ -304,22 +345,35 @@ Add to `ProjectNavItem` in `apps/web/src/components/layout/sidebar-workspace-sec
 - `apps/web/src/app/(app)/projects/[id]/ci-cd/[workflowId]/page.tsx` — workflow editor (name, branch, step editor) + run history + **Run** button.
 - `apps/web/src/app/(app)/projects/[id]/ci-cd/runs/[runId]/page.tsx` — run detail: vertical timeline of steps; click a step to expand its log viewer.
 
-### 11.3 Step editor UI (v1: ordered list)
+### 11.3 Workflow editor — two synced views
 
-A `StepListEditor` component:
-- Vertical list of step cards, each draggable (use `@dnd-kit` or whatever the codebase already pulls in — check `components/ui` first).
-- "Add step" button → dropdown picking type (`script` | `ssh`).
-- Per-card editor form rendered conditionally on type:
-  - **Script:** name, script (Monaco / `textarea` first-pass), workingDir, env table, continueOnError checkbox.
-  - **SSH:** name, credential selector (with "+ New credential" link), script, workingDir, env table, continueOnError checkbox.
-- Save button → PATCH the whole `steps` array (idempotent).
+The workflow detail page has tabbed editor with **YAML** and **Form** as the two views over the same `spec` string.
 
-We deliberately stay with an **ordered list**, not a node graph canvas, for v1. The schema supports DAGs later (just add `dependsOn?: string[]` to `Step`), but the UI surface area for a graph editor is too large to ship in this ticket.
+**Tab: YAML**
+- Monaco editor (already shipped — check `components/` for an existing `<CodeEditor>` before adding the dep).
+- YAML language mode + a custom validator that runs the client-side Zod schema on each change (debounced).
+- Inline error markers from the validator (line/col → squiggle + hover message).
+- "Format" button (yaml stringify of the parsed AST). Note: formatting drops comments — confirm with the user via a modal before applying.
+- Save button → PATCH the full `spec`.
+
+**Tab: Form**
+- The `StepListEditor` component drives a structured view *derived from* the parsed YAML:
+  - Header fields: `name`, `branch`.
+  - Step list: vertical, drag-to-reorder (use `@dnd-kit` or whatever is already imported — check `components/ui` first).
+  - "Add step" button → dropdown for `script` | `ssh`.
+  - Per-card editor:
+    - **Script:** name, script (textarea / mini code editor), workingDir, env key/value table, continueOnError toggle.
+    - **SSH:** name, credential selector (with "+ New credential" link), script, workingDir, env table, continueOnError toggle.
+- On save, the form view re-serializes the structure to YAML and PATCHes. **Comments are lost** when saving from the form view — the editor surfaces a one-time toast warning the first time.
+- If the YAML in the DB is currently invalid, the Form tab shows a banner: "YAML has errors — fix in the YAML tab to enable form editing" with a jump-to-line link.
+
+We deliberately ship an **ordered list**, not a node graph canvas, for v1. The YAML schema is forward-compatible with DAGs (add `dependsOn: [stepName]` later), and we can swap in a graph view in v2 without changing the storage format.
 
 ### 11.4 Components (in `apps/web/src/components/features/ci-cd/`)
 
 - `workflow-list.tsx`
-- `workflow-form.tsx` (name + branch)
+- `workflow-editor.tsx` — owns the YAML/Form tab state + shared `spec` string
+- `workflow-yaml-editor.tsx` — Monaco-backed YAML view + live Zod validation
 - `step-list-editor.tsx` + `step-card-script.tsx` + `step-card-ssh.tsx`
 - `ssh-credential-list.tsx` + `ssh-credential-form-dialog.tsx`
 - `run-list-table.tsx`
@@ -328,57 +382,69 @@ We deliberately stay with an **ordered list**, not a node graph canvas, for v1. 
 - `trigger-run-button.tsx`
 - `run-status-badge.tsx`, `step-status-badge.tsx`
 
+Shared client utilities (`apps/web/src/lib/ci-cd/`):
+- `spec-parse.ts` — YAML → typed `WorkflowSpec` + line-aware error mapping
+- `spec-serialize.ts` — typed → YAML (used by the Form view on save)
+- `spec-schema.ts` — Zod schemas (single source, re-exported by server too)
+
 ## 12. Open questions (resolve before coding)
 
-1. **Branch resolution**: workflow stores `branch: string`. Should the worktree be created from `origin/<branch>` (always fresh fetch) or from the local branch? Suggest: `git fetch origin <branch>` then `git worktree add ... origin/<branch>`. Slower but predictable.
-2. **Auto-commit on failure?** Same as v1 plan. Recommendation: commit only when the run finishes `success`. Task description is ambiguous ("if have file change") — need a call.
-3. **What "host" does SSH connect from?** From the vibe-agent host service (`apps/host`). That host needs outbound network access + the OpenSSH client + (for password auth) `sshpass`. Acceptable?
-4. **Encryption key rotation**: `VIBE_CICD_SECRET_KEY` is a single symmetric key. Rotation requires re-encrypting every credential. v1: no rotation support; v2: add a `keyVersion` column.
-5. **Credential sharing across projects**: credentials are project-scoped in this plan. If users want shared credentials across many projects, we'd need a workspace-level scope. v1: project-scoped only.
-6. **continueOnError default**: should default be `false` (recommended) or `true`? v1: `false`.
-7. **Step concurrency**: sequential only in v1, schema supports parallel later. OK?
-8. **Cancel mid-step**: kill tmux mid-stream means the remote command may keep running on the SSH target (we don't have a clean shutdown channel). v1: document this caveat in the UI; v2: support remote PID tracking + `ssh ... kill <pid>`.
-9. **Concurrency cap per workflow**: allow N parallel runs of the same workflow? v1 suggestion: allow, each gets its own worktree + ci-cd-<runId> branch.
-10. **Cleanup policy for finished worktrees**: remove on success but keep on failure (for debugging)? Or always keep until user deletes? v1 suggestion: always keep, ship `DELETE /runs/[id]` route.
-11. **Permissions**: same project access = can edit workflows + credentials + trigger? Or split (e.g., editor vs runner)? v1: single tier, same as project access.
-12. **Notifications**: push notification when a run finishes? Out of scope for v1; schema has `triggeredBy` so we can route later.
+1. **Branch resolution**: workflow's `branch:` field. Worktree from `origin/<branch>` (always fresh fetch) or local branch ref? Suggest: `git fetch origin <branch>` then `git worktree add ... origin/<branch>`.
+2. **Auto-commit on failure?** Recommendation: commit only when the run finishes `success`. Task description is ambiguous ("if have file change") — need a call.
+3. **SSH host dependencies**: the vibe-agent host (`apps/host`) needs outbound network access, the OpenSSH client, and (for password auth) `sshpass`. Acceptable to require these on the host?
+4. **Step `id` stability**: deriving `stepId = sha1(name + index)` means renaming or reordering a step changes its id, which breaks log-link permalinks across runs. Alternative: inject an `id:` field into the YAML on first save (visible to the user, possibly noisy). v1 suggestion: derived ids; permalinks point to `runId/stepIndex` not stepId.
+5. **YAML comment preservation when saving from the Form view**: form save → re-serialized YAML loses comments. Acceptable with a one-time warning? Alternative: keep comments by patching the YAML AST (complex; library: `yaml`'s `Document` API). v1: lose comments + warn.
+6. **Credential reference syntax**: `credential: staging-server` uses the credential's human name. If the user renames the credential, every workflow referencing it breaks unless we cascade-update. Alternative: `credential: cred_<uuid>` (stable, ugly). v1 suggestion: by name + we block renaming a credential if any workflow references it.
+7. **Encryption key rotation**: `VIBE_CICD_SECRET_KEY` is a single key. v1: no rotation support; v2: add a `keyVersion` column.
+8. **Credential sharing across projects**: project-scoped only in v1.
+9. **continueOnError default**: `false`.
+10. **Step concurrency**: sequential only in v1.
+11. **Cancel mid-step**: killing tmux mid-stream leaves the remote SSH command running on the target. v1: surface caveat in UI; v2: remote PID tracking.
+12. **Concurrency cap per workflow**: allow N parallel runs (each its own worktree + ci-cd-<runId> branch)?
+13. **Cleanup policy for finished worktrees**: keep forever (manual delete) vs. TTL? v1: keep forever.
+14. **Permissions**: same project access = full edit + trigger? v1: single tier.
+15. **Import/export YAML to/from a file in the user's repo**: not in v1 scope per the user's "don't store in source code" requirement, but worth confirming this *stays* out for v2.
 
 ## 13. Phased rollout
 
-**Phase A — schema + credentials + host primitives:**
+**Phase A — schema + spec parser + credentials + host primitives:**
 - New tables, migration.
+- `spec-schema.ts` (Zod) + `spec-parse.ts` (YAML → typed) + `spec-serialize.ts` — shared between web client and server.
 - `ssh_credentials` CRUD API + encryption util.
 - `HostClient` methods (worktree, startStep for script + ssh, waitStep, finalizeRun).
-- Unit tests: encryption round-trip, finalize commit path, ssh-command construction (no real network).
+- Unit tests: YAML parse + Zod validation round-trip, encryption round-trip, finalize commit path, ssh-command construction (no real network).
 
-**Phase B — workflow CRUD + step editor:**
-- Workflow + step JSON validation.
-- `/ci-cd/workflows` CRUD routes.
-- Project nav sub-item, workflows list, workflow editor with `StepListEditor`, credentials settings page.
+**Phase B — workflow CRUD + dual-view editor:**
+- `/ci-cd/workflows` CRUD + `/validate` routes.
+- Project nav sub-item, workflows list, credentials settings page.
+- Workflow editor with **YAML tab** (Monaco + live validation) and **Form tab** (`StepListEditor`).
 
 **Phase C — runs + streaming:**
 - Run trigger route, orchestrator.
 - Run detail page, per-step log streaming (SSE), cancel, delete.
 
 **Phase D — polish:**
-- Status badges, empty states, error toasts, run history filters, diff link from `commitSha`.
+- Status badges, empty states, error toasts, run history filters, diff link from `commitSha`, "show YAML snapshot" panel on a run for reproducibility.
 
-**Phase E (later, not in this ticket):** schedule/git-event triggers, DAG step graphs, conditional steps, artifacts, container-based runners, push-on-commit, workspace-scoped credentials.
+**Phase E (later, not in this ticket):** schedule/git-event triggers, DAG step graphs (`dependsOn:`), conditional steps, artifacts, container-based runners, push-on-commit, workspace-scoped credentials, optional import/export of the YAML to a file in the user's repo.
 
 ## 14. Files touched (estimate)
 
 New:
 - `apps/web/src/lib/db/schema/ci-cd.ts`
-- `apps/web/src/lib/validations/ci-cd.ts`
+- `apps/web/src/lib/ci-cd/spec-schema.ts` (Zod, shared client+server)
+- `apps/web/src/lib/ci-cd/spec-parse.ts` (YAML → typed + line-aware errors)
+- `apps/web/src/lib/ci-cd/spec-serialize.ts` (typed → YAML, used by Form save)
 - `apps/web/src/lib/crypto/secret-box.ts` (AES-256-GCM helpers)
 - `apps/web/src/server/ci-cd/{workflow.service.ts, run.service.ts, run-orchestrator.ts, ssh-credential.service.ts, finalize.ts}`
 - `apps/web/src/app/api/v1/projects/[id]/ci-cd/workflows/route.ts`
 - `apps/web/src/app/api/v1/projects/[id]/ci-cd/ssh-credentials/route.ts`
 - `apps/web/src/app/api/v1/ci-cd/workflows/[workflowId]/{route.ts, runs/route.ts}`
+- `apps/web/src/app/api/v1/ci-cd/workflows/validate/route.ts`
 - `apps/web/src/app/api/v1/ci-cd/runs/[runId]/{route.ts, cancel/route.ts, steps/[stepRunId]/stream/route.ts}`
 - `apps/web/src/app/api/v1/ci-cd/ssh-credentials/[credId]/route.ts`
 - `apps/web/src/app/(app)/projects/[id]/ci-cd/{page.tsx, [workflowId]/page.tsx, runs/[runId]/page.tsx, settings/credentials/page.tsx}`
-- `apps/web/src/components/features/ci-cd/*` (≈10 components)
+- `apps/web/src/components/features/ci-cd/*` (≈11 components incl. yaml editor)
 - `apps/host/src/ci-cd/{worktree.ts, run-step.ts, ssh-step.ts, finalize.ts}` (or under `apps/web/src/server/host/in-process/` until extracted)
 
 Modified:
@@ -387,5 +453,6 @@ Modified:
 - `apps/web/src/server/host/in-process/index.ts`
 - `apps/host/.env.example` + README — note `sshpass` requirement + `VIBE_CICD_SECRET_KEY`
 - `drizzle/` — generated migration
+- `package.json` — add `yaml` (parser/serializer); confirm a Monaco wrapper exists or add `@monaco-editor/react`
 
-Rough total: ~14 new backend files, ~10 components, 4 new DB tables, 6 host methods, 1 crypto utility.
+Rough total: ~17 new backend/lib files, ~11 components, 4 new DB tables, 6 host methods, 1 crypto utility, 1 YAML pipeline (parse + validate + serialize) shared client/server.
