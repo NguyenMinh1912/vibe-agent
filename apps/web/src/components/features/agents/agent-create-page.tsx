@@ -76,6 +76,7 @@ export function AgentCreatePage({ providers }: Props) {
   const [executionMode, setExecutionMode] =
     useState<AgentExecutionMode>("execute");
   const [promptTemplate, setPromptTemplate] = useState("");
+  const [systemPromptTemplate, setSystemPromptTemplate] = useState("");
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>([]);
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +165,9 @@ export function AgentCreatePage({ providers }: Props) {
         model,
         executionMode,
         ...(promptTemplate ? { promptTemplate } : {}),
+        ...(systemPromptTemplate
+          ? { systemPromptTemplate }
+          : {}),
         ...(pendingMcpTools.length > 0
           ? { mcpAllowedTools: pendingMcpTools }
           : {}),
@@ -317,6 +321,26 @@ export function AgentCreatePage({ providers }: Props) {
           <code>{"{{agent_id}}"}</code>, <code>{"{{agent_name}}"}</code>,{" "}
           <code>{"{{agent_model}}"}</code>,{" "}
           <code>{"{{agent_execution_mode}}"}</code>.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-system-prompt-template">System prompt</Label>
+        <Textarea
+          id="agent-system-prompt-template"
+          placeholder={
+            "Always reply in concise bullet points.\nProject: {{project_name}}."
+          }
+          value={systemPromptTemplate}
+          onChange={(e) => setSystemPromptTemplate(e.target.value)}
+          maxLength={10_000}
+          rows={4}
+          className="text-xs"
+        />
+        <p className="text-xs text-muted-foreground">
+          Appended to Claude Code&rsquo;s default system prompt via{" "}
+          <code>--append-system-prompt</code>. Supports the same{" "}
+          <code>{"{{variable}}"}</code> placeholders as the prompt template.
         </p>
       </div>
 

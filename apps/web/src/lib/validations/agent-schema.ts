@@ -29,6 +29,9 @@ export const CreateAgentSchema = z.object({
     .max(100),
   executionMode: AgentExecutionModeSchema,
   promptTemplate: z.string().trim().max(10_000).optional(),
+  // Appended to Claude Code's default system prompt at session launch.
+  // Supports the same `{{variable}}` substitution as promptTemplate.
+  systemPromptTemplate: z.string().trim().max(10_000).nullable().optional(),
   // When non-empty, the server installs MCP for the new agent in the
   // same request: generates an api key, stores the allowlist, and the
   // returned DTO carries `mcp.enabled = true`.
@@ -44,6 +47,8 @@ export const UpdateAgentSchema = z
     model: z.string().trim().min(1).max(100).optional(),
     executionMode: AgentExecutionModeSchema.optional(),
     promptTemplate: z.string().trim().min(1).max(10_000).optional(),
+    // Nullable so the UI can clear the field by sending null.
+    systemPromptTemplate: z.string().trim().max(10_000).nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -119,6 +124,7 @@ export type AgentDTO = {
   model: string;
   executionMode: AgentExecutionMode;
   promptTemplate: string;
+  systemPromptTemplate: string | null;
   templates: AgentTemplateDTO[];
   mcp: AgentMcpDTO;
   createdAt: string;

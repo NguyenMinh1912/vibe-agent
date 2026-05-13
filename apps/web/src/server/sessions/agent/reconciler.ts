@@ -69,6 +69,7 @@ export async function reconcileRunningSessions(deps: {
           scriptPath: paths.scriptPath,
           promptPath: paths.promptPath,
           mcpConfigPath: paths.mcpConfigPath,
+          systemPromptPath: paths.systemPromptPath,
           fromOffset: row.agentNdjsonOffset,
         });
 
@@ -84,6 +85,7 @@ export async function reconcileRunningSessions(deps: {
             paths.scriptPath,
             paths.promptPath,
             paths.mcpConfigPath,
+            paths.systemPromptPath,
           ],
         });
       });

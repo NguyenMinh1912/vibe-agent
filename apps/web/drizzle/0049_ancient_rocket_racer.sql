@@ -1,0 +1,1 @@
+ALTER TABLE "agents" ADD COLUMN "system_prompt_template" text;

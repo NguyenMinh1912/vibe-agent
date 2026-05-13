@@ -112,6 +112,7 @@ const cleanupRes = await fetch(`${baseUrl}/v1/agent/cleanup`, {
       paths.scriptPath,
       paths.promptPath,
       paths.mcpConfigPath,
+      paths.systemPromptPath,
     ],
   }),
 });

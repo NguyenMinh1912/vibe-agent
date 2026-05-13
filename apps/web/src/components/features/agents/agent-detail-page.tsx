@@ -236,6 +236,17 @@ function AgentView({
         </section>
       ) : null}
 
+      {agent.systemPromptTemplate ? (
+        <section className="space-y-2">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            System prompt
+          </p>
+          <pre className="whitespace-pre-wrap rounded-md border border-border/60 bg-muted/30 p-3 font-sans text-xs leading-relaxed text-foreground">
+            {agent.systemPromptTemplate}
+          </pre>
+        </section>
+      ) : null}
+
       {agent.templates.length > 0 ? (
         <section className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -320,6 +331,9 @@ function AgentEditForm({
     agent.executionMode,
   );
   const [promptTemplate, setPromptTemplate] = useState(agent.promptTemplate);
+  const [systemPromptTemplate, setSystemPromptTemplate] = useState(
+    agent.systemPromptTemplate ?? "",
+  );
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
     initLocalTemplates(agent.templates),
   );
@@ -402,6 +416,11 @@ function AgentEditForm({
         patch.executionMode = executionMode;
       if (promptTemplate !== agent.promptTemplate)
         patch.promptTemplate = promptTemplate;
+      const nextSystemPrompt = systemPromptTemplate.trim();
+      const prevSystemPrompt = (agent.systemPromptTemplate ?? "").trim();
+      if (nextSystemPrompt !== prevSystemPrompt)
+        patch.systemPromptTemplate =
+          nextSystemPrompt.length > 0 ? nextSystemPrompt : null;
 
       if (Object.keys(patch).length > 0) {
         const parsed = UpdateAgentSchema.safeParse(patch);
@@ -522,6 +541,26 @@ function AgentEditForm({
           <code>{"{{agent_id}}"}</code>, <code>{"{{agent_name}}"}</code>,{" "}
           <code>{"{{agent_model}}"}</code>,{" "}
           <code>{"{{agent_execution_mode}}"}</code>.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-system-prompt-template">System prompt</Label>
+        <Textarea
+          id="agent-system-prompt-template"
+          placeholder={
+            "Always reply in concise bullet points.\nProject: {{project_name}}."
+          }
+          value={systemPromptTemplate}
+          onChange={(e) => setSystemPromptTemplate(e.target.value)}
+          maxLength={10_000}
+          rows={4}
+          className="text-xs"
+        />
+        <p className="text-xs text-muted-foreground">
+          Appended to Claude Code&rsquo;s default system prompt via{" "}
+          <code>--append-system-prompt</code>. Supports the same{" "}
+          <code>{"{{variable}}"}</code> placeholders as the prompt template.
         </p>
       </div>
 

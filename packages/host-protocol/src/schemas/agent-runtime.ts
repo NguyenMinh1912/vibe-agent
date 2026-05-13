@@ -30,6 +30,8 @@ export const AgentRunResponseSchema = z.object({
   scriptPath: z.string(),
   promptPath: z.string(),
   mcpConfigPath: z.string(),
+  /** Path to the optional `--append-system-prompt` tmp file. */
+  systemPromptPath: z.string(),
 });
 export type AgentRunResponse = z.infer<typeof AgentRunResponseSchema>;
 
@@ -67,6 +69,7 @@ export const AgentReattachRequestSchema = z.object({
   scriptPath: z.string().min(1),
   promptPath: z.string().min(1),
   mcpConfigPath: z.string().min(1),
+  systemPromptPath: z.string().min(1),
   fromOffset: z.number().int().nonnegative().default(0),
 });
 export type AgentReattachRequest = z.infer<typeof AgentReattachRequestSchema>;
