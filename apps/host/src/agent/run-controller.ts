@@ -18,8 +18,11 @@ import { tmuxHasSession, tmuxKillSession } from "../tmux";
 
 import { extractRunMeta } from "./extract-meta";
 import { NdjsonStreamParser } from "./stream-parser";
+import { RunSubscribers, type RunSubscriber } from "./subscriber";
 
 const EXIT_POLL_MS = AGENT_RUN_POLL_INTERVAL_MS;
+
+export type { RunSubscriber };
 
 export type RunControllerInit = {
   sessionId: string;
@@ -37,18 +40,13 @@ export type RunControllerInit = {
   onFinished: (sessionId: string) => void;
 };
 
-export type RunSubscriber = {
-  emit: (chunk: AgentRunChunk) => void;
-  end: (reason?: string) => void;
-};
-
 /**
  * Owns one running agent run end-to-end on the host side. Spawns a
  * single `tail -f` against the launcher's NDJSON file regardless of
  * how many WS subscribers are attached, persists each parsed line into
  * the host SQLite (agent_events + event_outbox + run_state.ndjson_offset
  * in one transaction), and broadcasts an `AgentRunChunk` to every
- * active subscriber.
+ * active subscriber via {@link RunSubscribers}.
  *
  * The tail keeps running even when nobody is subscribed — that's the
  * core of the local-first design: the host preserves the event stream
@@ -82,7 +80,7 @@ export class RunController {
   private lastAssistantText: string | undefined;
   private resultText: string | undefined;
 
-  private readonly subscribers = new Set<RunSubscriber>();
+  private readonly subscribers = new RunSubscribers();
 
   private tail: ChildProcess | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -149,20 +147,15 @@ export class RunController {
    * Phase C only supports a single concurrent subscriber per run — the
    * web runner subscribes once on start() and once on reconcile, never
    * both. Multi-subscriber would require either a per-subscriber
-   * lastEmittedOffset filter or a fan-out queue; we'll address it when
-   * the use-case actually appears.
+   * lastEmittedOffset filter or a fan-out queue; the place to address
+   * that is `subscriber.ts`.
    */
   subscribe(
     fromOffset: number,
     sub: RunSubscriber,
     signal: AbortSignal,
   ): void {
-    this.subscribers.add(sub);
-
-    const onAbort = (): void => {
-      this.subscribers.delete(sub);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
+    const removeAbortListener = this.subscribers.add(sub, signal);
 
     // Catch up from SQLite for everything between fromOffset and the
     // current head. Using >= since `ndjsonOffset` is the END-of-line
@@ -180,8 +173,8 @@ export class RunController {
 
     if (this.finished) {
       if (this.finalChunk) sub.emit(this.finalChunk);
-      this.subscribers.delete(sub);
-      signal.removeEventListener("abort", onAbort);
+      this.subscribers.remove(sub);
+      removeAbortListener();
       sub.end(this.finalReason ?? "agent_exited");
     }
   }
@@ -236,13 +229,7 @@ export class RunController {
       raw,
       endOffset,
     };
-    for (const s of this.subscribers) {
-      try {
-        s.emit(chunk);
-      } catch {
-        // ignore one bad subscriber; others continue
-      }
-    }
+    this.subscribers.broadcast(chunk);
   }
 
   private pollExit(): void {
@@ -329,19 +316,7 @@ export class RunController {
     this.finalChunk = finalChunk;
     this.finalReason = "agent_exited";
 
-    for (const sub of [...this.subscribers]) {
-      try {
-        sub.emit(finalChunk);
-      } catch {
-        // ignore
-      }
-      try {
-        sub.end("agent_exited");
-      } catch {
-        // ignore
-      }
-    }
-    this.subscribers.clear();
+    this.subscribers.endAll(finalChunk, "agent_exited");
 
     this.onFinished(this.sessionId);
   }

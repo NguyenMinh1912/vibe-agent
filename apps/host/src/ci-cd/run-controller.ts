@@ -1,18 +1,19 @@
-import type {
-  CicdScriptStepInput,
-  CicdSshStepInput,
-  CicdStepStatus,
-} from "@vibe/host-protocol";
-
 import { createCicdLogger } from "./log";
+import { deriveFailureState, type FailureState } from "./failure-state";
 import * as repo from "./repository";
 import * as exec from "./step-executor";
+import {
+  markRemainingCancelled,
+  recordStepResult,
+  runStep,
+  type StepLifecycleContext,
+} from "./step-lifecycle";
+import type { ParsedStep } from "./types";
 
 const log = createCicdLogger("ci-cd-run");
 
 /**
- * Owns one CI/CD run end-to-end on the host side. Replaces the
- * orchestration loop in `apps/web/src/server/ci-cd/run-orchestrator.ts`.
+ * Owns one CI/CD run end-to-end on the host side.
  *
  * Per-step state machine:
  *  1. ensureWorktree → emit `run_started`.
@@ -22,16 +23,16 @@ const log = createCicdLogger("ci-cd-run");
  *     - If a previous step failed without `continueOnError` → emit
  *       `step_finished` with status `skipped`.
  *     - Otherwise: emit `step_started`, spawn tmux, wait for exit,
- *       emit `step_finished`.
+ *       emit `step_finished` (via `step-lifecycle.runStep`).
  *  3. finalizeRun → emit `run_finished`.
  *  4. dispose() → wipe credential tempfiles.
  *
  * Errors thrown by git/tmux are caught and converted to a synthetic
  * `step_finished{failed, exitCode: 1}` so the run row always reaches
- * a terminal status — matches the legacy orchestrator's behaviour.
+ * a terminal status.
  */
 
-export type ParsedStep = CicdScriptStepInput | CicdSshStepInput;
+export type { ParsedStep };
 
 export type CicdRunControllerInit = {
   runId: string;
@@ -54,11 +55,6 @@ export type CicdRunControllerReattachSnapshot = {
   activeStep: repo.CicdStepStateRow | undefined;
 };
 
-const CANCELLED_STATUSES: ReadonlySet<CicdStepStatus> = new Set([
-  "cancelled",
-  "skipped",
-]);
-
 export class CicdRunController {
   readonly runId: string;
   readonly repoPath: string;
@@ -68,8 +64,10 @@ export class CicdRunController {
   readonly startedAt = Date.now();
 
   private worktreePath: string | null = null;
-  private firstFailureExitCode: number | null = null;
-  private allSucceeded = true;
+  private readonly failureState: FailureState = {
+    firstFailureExitCode: null,
+    allSucceeded: true,
+  };
   private finished = false;
   private readonly abort = new AbortController();
   private readonly onFinished: (runId: string) => void;
@@ -140,6 +138,16 @@ export class CicdRunController {
 
   // ---- Internals ----------------------------------------------------
 
+  private lifecycleContext(): StepLifecycleContext {
+    return {
+      runId: this.runId,
+      steps: this.steps,
+      worktreePath: this.worktreePath!,
+      abortSignal: this.abort.signal,
+      failureState: this.failureState,
+    };
+  }
+
   private async run(opts: {
     resumeFromIndex: number;
     snapshot: CicdRunControllerReattachSnapshot | undefined;
@@ -152,6 +160,8 @@ export class CicdRunController {
         // ensureCiCdWorktree failed and finalize already emitted.
         return;
       }
+
+      const ctx = this.lifecycleContext();
 
       for (let i = opts.resumeFromIndex; i < this.steps.length; i++) {
         const step = this.steps[i];
@@ -166,16 +176,16 @@ export class CicdRunController {
             runId: this.runId,
             fromIndex: i,
           });
-          await this.markRemainingCancelled(i);
+          await markRemainingCancelled(ctx, i);
           break;
         }
 
-        if (this.firstFailureExitCode != null) {
+        if (this.failureState.firstFailureExitCode != null) {
           log.info("skipping step after prior failure", {
             runId: this.runId,
             stepIndex: i,
             stepName: step.name,
-            firstFailureExitCode: this.firstFailureExitCode,
+            firstFailureExitCode: this.failureState.firstFailureExitCode,
           });
           repo.emitStepFinished({
             runId: this.runId,
@@ -188,24 +198,25 @@ export class CicdRunController {
           continue;
         }
 
-        await this.runStep(step, stepState);
+        await runStep(ctx, step, stepState);
       }
 
       if (repo.isCancelRequested(this.runId)) {
         // markRemainingCancelled already ran inside the loop.
-        await this.finalize("cancelled", this.firstFailureExitCode);
+        await this.finalize("cancelled", this.failureState.firstFailureExitCode);
         return;
       }
 
-      const status = this.allSucceeded ? "success" : "failed";
-      await this.finalize(status, this.firstFailureExitCode ?? 0);
+      const status = this.failureState.allSucceeded ? "success" : "failed";
+      await this.finalize(status, this.failureState.firstFailureExitCode ?? 0);
     } catch (err) {
       log.error("orchestrator threw", err, { runId: this.runId });
       // Defensive: ensure the run reaches a terminal status even when
       // an unexpected throw escapes the per-step try/catch.
-      await this.finalize("failed", this.firstFailureExitCode ?? 1).catch(
-        () => undefined,
-      );
+      await this.finalize(
+        "failed",
+        this.failureState.firstFailureExitCode ?? 1,
+      ).catch(() => undefined);
     }
   }
 
@@ -215,17 +226,12 @@ export class CicdRunController {
     // Recompute the "previous failure" + "all succeeded" state from
     // the already-finished steps so the resumed loop honours
     // continueOnError correctly.
-    for (const step of snapshot.startedSteps.values()) {
-      if (step.status === "failed") {
-        this.allSucceeded = false;
-        const parsed = this.steps[step.stepIndex];
-        if (parsed && !parsed.continueOnError && this.firstFailureExitCode == null) {
-          this.firstFailureExitCode = step.exitCode ?? 1;
-        }
-      } else if (CANCELLED_STATUSES.has(step.status)) {
-        this.allSucceeded = false;
-      }
-    }
+    const derived = deriveFailureState(
+      snapshot.startedSteps.values(),
+      this.steps,
+    );
+    this.failureState.firstFailureExitCode = derived.firstFailureExitCode;
+    this.failureState.allSucceeded = derived.allSucceeded;
 
     // If the active step's tmux is still alive, re-wait on it before
     // continuing. Otherwise treat it as a crash and march on.
@@ -243,7 +249,7 @@ export class CicdRunController {
             this.abort.signal,
           );
           const cancelled = repo.isCancelRequested(this.runId);
-          this.recordStepResult({
+          recordStepResult(this.lifecycleContext(), {
             stepRunId: active.stepRunId,
             stepIndex: active.stepIndex,
             exitCode,
@@ -264,8 +270,8 @@ export class CicdRunController {
             logOffset: active.logOffset,
             finishedAt: Date.now(),
           });
-          this.allSucceeded = false;
-          this.firstFailureExitCode ??= 137;
+          this.failureState.allSucceeded = false;
+          this.failureState.firstFailureExitCode ??= 137;
         }
       } else {
         // Tmux is gone but step was marked running — synthesise the
@@ -278,8 +284,8 @@ export class CicdRunController {
           logOffset: active.logOffset,
           finishedAt: Date.now(),
         });
-        this.allSucceeded = false;
-        this.firstFailureExitCode ??= 137;
+        this.failureState.allSucceeded = false;
+        this.failureState.firstFailureExitCode ??= 137;
       }
     }
 
@@ -317,168 +323,23 @@ export class CicdRunController {
       });
       // Sweep step rows so the UI doesn't show "Waiting for step to
       // start…" forever for steps the controller never reached.
-      await this.markRemainingCancelled(0);
+      // worktreePath stayed null, but markRemainingCancelled doesn't
+      // need it.
+      await markRemainingCancelled(
+        {
+          runId: this.runId,
+          steps: this.steps,
+          worktreePath: "",
+          abortSignal: this.abort.signal,
+          failureState: this.failureState,
+        },
+        0,
+      );
       // Emit a synthetic run_finished{failed} so web's row reaches a
       // terminal status. We never emitted run_started so worktreePath
       // stays null on cicd_runs.
       await this.finalize("failed", 1).catch(() => undefined);
     }
-  }
-
-  private async runStep(
-    step: ParsedStep,
-    stepState: repo.CicdStepStateRow,
-  ): Promise<void> {
-    log.info("step starting", {
-      runId: this.runId,
-      stepIndex: stepState.stepIndex,
-      stepName: step.name,
-      kind: step.kind,
-      continueOnError: step.continueOnError,
-    });
-    let spawned: exec.SpawnStepResult;
-    try {
-      spawned = await exec.spawnStep({
-        runId: this.runId,
-        stepRunId: stepState.stepRunId,
-        worktreePath: this.worktreePath!,
-        step,
-      });
-    } catch (err) {
-      log.error("step spawn failed", err, {
-        runId: this.runId,
-        stepIndex: stepState.stepIndex,
-        stepName: step.name,
-      });
-      repo.emitStepFinished({
-        runId: this.runId,
-        stepRunId: stepState.stepRunId,
-        status: "failed",
-        exitCode: 1,
-        logOffset: 0,
-        finishedAt: Date.now(),
-      });
-      this.allSucceeded = false;
-      if (!step.continueOnError) this.firstFailureExitCode = 1;
-      return;
-    }
-
-    log.info("step spawned", {
-      runId: this.runId,
-      stepIndex: stepState.stepIndex,
-      tmux: spawned.tmuxSessionName,
-      log: spawned.logPath,
-    });
-    repo.emitStepStarted({
-      runId: this.runId,
-      stepRunId: stepState.stepRunId,
-      tmuxSessionName: spawned.tmuxSessionName,
-      logPath: spawned.logPath,
-      startedAt: Date.now(),
-    });
-
-    let waitResult: exec.WaitForExitResult;
-    try {
-      waitResult = await exec.waitForExit(
-        {
-          stepRunId: stepState.stepRunId,
-          tmuxSessionName: spawned.tmuxSessionName,
-          logPath: spawned.logPath,
-        },
-        this.abort.signal,
-      );
-    } catch (err) {
-      log.error("step wait failed", err, {
-        runId: this.runId,
-        stepIndex: stepState.stepIndex,
-      });
-      repo.emitStepFinished({
-        runId: this.runId,
-        stepRunId: stepState.stepRunId,
-        status: "failed",
-        exitCode: 1,
-        logOffset: 0,
-        finishedAt: Date.now(),
-      });
-      this.allSucceeded = false;
-      if (!step.continueOnError) this.firstFailureExitCode = 1;
-      return;
-    }
-
-    const cancelled = repo.isCancelRequested(this.runId);
-    log.info("step finished", {
-      runId: this.runId,
-      stepIndex: stepState.stepIndex,
-      stepName: step.name,
-      exitCode: waitResult.exitCode,
-      logBytes: waitResult.logOffset,
-      cancelled,
-    });
-    this.recordStepResult({
-      stepRunId: stepState.stepRunId,
-      stepIndex: stepState.stepIndex,
-      exitCode: waitResult.exitCode,
-      logOffset: waitResult.logOffset,
-      cancelled,
-    });
-  }
-
-  private recordStepResult(input: {
-    stepRunId: string;
-    stepIndex: number;
-    exitCode: number;
-    logOffset: number;
-    cancelled: boolean;
-  }): void {
-    if (input.cancelled) {
-      repo.emitStepFinished({
-        runId: this.runId,
-        stepRunId: input.stepRunId,
-        status: "cancelled",
-        exitCode: input.exitCode,
-        logOffset: input.logOffset,
-        finishedAt: Date.now(),
-      });
-      this.allSucceeded = false;
-      return;
-    }
-    const ok = input.exitCode === 0;
-    repo.emitStepFinished({
-      runId: this.runId,
-      stepRunId: input.stepRunId,
-      status: ok ? "success" : "failed",
-      exitCode: input.exitCode,
-      logOffset: input.logOffset,
-      finishedAt: Date.now(),
-    });
-    if (!ok) {
-      this.allSucceeded = false;
-      const parsed = this.steps[input.stepIndex];
-      if (parsed && !parsed.continueOnError) {
-        this.firstFailureExitCode = input.exitCode;
-      }
-    }
-  }
-
-  private async markRemainingCancelled(fromIndex: number): Promise<void> {
-    for (let i = fromIndex; i < this.steps.length; i++) {
-      const stepState = await this.findStepStateByIndex(i);
-      if (!stepState) continue;
-      if (
-        stepState.status === "running" ||
-        stepState.status === "pending"
-      ) {
-        repo.emitStepFinished({
-          runId: this.runId,
-          stepRunId: stepState.stepRunId,
-          status: "cancelled",
-          exitCode: null,
-          logOffset: stepState.logOffset,
-          finishedAt: Date.now(),
-        });
-      }
-    }
-    this.allSucceeded = false;
   }
 
   private async killActiveStep(): Promise<void> {
