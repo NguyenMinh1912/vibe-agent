@@ -68,6 +68,12 @@ export async function listIssueComments(
   return rows.map(toCommentDTO);
 }
 
+export async function getCommentById(id: string): Promise<CommentDTO> {
+  const row = await findCommentWithAuthorById(id);
+  if (!row) throw ApiError.notFound("Comment not found");
+  return toCommentDTO(row);
+}
+
 export async function createIssueComment(
   issueId: string,
   authorId: string,

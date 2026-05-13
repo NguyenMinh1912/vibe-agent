@@ -37,6 +37,7 @@ import {
 import {
   createAgentIssueComment,
   createIssueComment,
+  getCommentById,
   listIssueComments,
 } from "@/server/comments";
 import {
@@ -290,6 +291,42 @@ const getIssueCommentsTool: ToolDefinition = {
       content: [
         { type: "text", text: summary },
         { type: "text", text: JSON.stringify(comments, null, 2) },
+      ],
+    };
+  },
+};
+
+const GetIssueCommentArgs = z.object({
+  commentId: z.string().uuid({ message: "commentId must be a UUID" }),
+});
+
+const getIssueCommentTool: ToolDefinition = {
+  name: "get_issue_comment",
+  description:
+    "Fetch a single issue comment by id. Returns the comment content, author, and thread parent id.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["commentId"],
+    properties: {
+      commentId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the comment to fetch.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const { commentId } = parseArgs(
+      "get_issue_comment",
+      GetIssueCommentArgs,
+      rawArgs,
+    );
+    const comment = await getCommentById(commentId);
+    return {
+      content: [
+        { type: "text", text: summarizeComment(comment) },
+        { type: "text", text: JSON.stringify(comment, null, 2) },
       ],
     };
   },
@@ -931,6 +968,7 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   getProjectByKeyTool,
   createIssueTool,
   getIssueCommentsTool,
+  getIssueCommentTool,
   addIssueCommentTool,
   askUserQuestionTool,
   listIssueDocsTool,
