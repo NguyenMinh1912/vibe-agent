@@ -8,5 +8,6 @@ export {
   requireRole,
   requireSession,
   type Actor,
+  type ActorSessionContext,
   type AuthSource,
 } from "./auth";

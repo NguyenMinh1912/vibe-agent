@@ -167,14 +167,25 @@ export type RenderedMcpConfig = {
     vibe: {
       type: "http";
       url: string;
-      headers: { Authorization: string };
+      headers: {
+        Authorization: string;
+        "X-Vibe-Session-Id"?: string;
+      };
     };
   };
 };
 
+// Per-request header that pins the MCP call to a specific vibe session
+// so `get_current_session_context` can return its issue/project. The
+// header is untrusted input: the MCP route still verifies the named
+// session belongs to the agent backing the bearer token before honouring
+// it. Omitting `sessionId` (e.g. agent-detail "copy mcp.json") renders a
+// non-session-bound config that still works for everything except
+// session-aware tools.
 export function renderMcpConfig(args: {
   token: string;
   baseUrl: string;
+  sessionId?: string;
 }): RenderedMcpConfig {
   const trimmedBase = args.baseUrl.replace(/\/+$/, "");
   return {
@@ -182,7 +193,10 @@ export function renderMcpConfig(args: {
       vibe: {
         type: "http",
         url: `${trimmedBase}/api/v1/mcp`,
-        headers: { Authorization: `Bearer ${args.token}` },
+        headers: {
+          Authorization: `Bearer ${args.token}`,
+          ...(args.sessionId ? { "X-Vibe-Session-Id": args.sessionId } : {}),
+        },
       },
     },
   };

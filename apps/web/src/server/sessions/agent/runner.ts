@@ -120,7 +120,11 @@ export class AgentRunner {
     // would advertise zero tools, which is just noise.
     const mcpConfig =
       agent?.mcpToken && (agent?.mcpAllowedTools?.length ?? 0) > 0
-        ? renderMcpConfig({ token: agent.mcpToken, baseUrl: env.APP_URL })
+        ? renderMcpConfig({
+            token: agent.mcpToken,
+            baseUrl: env.APP_URL,
+            sessionId,
+          })
         : null;
 
     let result: AgentRunResponse;
