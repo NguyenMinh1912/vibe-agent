@@ -13,6 +13,10 @@ import {
   cicdStepRuns,
 } from "@/lib/db/schema/ci-cd";
 
+import { createCicdLogger } from "./log";
+
+const log = createCicdLogger("ci-cd-ingest");
+
 /**
  * Persist a batch of host-side CI/CD lifecycle events into Postgres
  * idempotently and apply the matching `cicd_runs` / `cicd_step_runs`
@@ -36,18 +40,25 @@ export async function ingestCicdEvents(
   batch: CicdEventEnvelope[],
   authHostId: string,
 ): Promise<{ accepted: string[] }> {
+  log.info("ingest batch", { size: batch.length, hostId: authHostId });
   const accepted: string[] = [];
 
   for (const envelope of batch) {
     try {
       const ackable = await applyOneEvent(envelope, authHostId);
-      if (ackable) accepted.push(envelope.eventId);
+      if (ackable) {
+        accepted.push(envelope.eventId);
+        log.info("applied event", {
+          runId: envelope.runId,
+          seq: envelope.seq,
+          kind: envelope.payload.kind,
+        });
+      }
     } catch (err) {
-      console.error("[ci-cd-ingest] failed to apply event", {
+      log.error("failed to apply event", err, {
         eventId: envelope.eventId,
         runId: envelope.runId,
         kind: envelope.payload.kind,
-        err: err instanceof Error ? err.message : String(err),
       });
       // Skip — relay will retry on next tick.
     }
@@ -77,7 +88,7 @@ async function applyOneEvent(
     //    can pick it up (this is a defensive guard; in practice
     //    cicd_runs.hostId was stamped by the same key on trigger).
     if (run.hostId !== authHostId) {
-      console.warn("[ci-cd-ingest] host mismatch, skipping", {
+      log.warn("host mismatch, skipping (not acked, relay will retry)", {
         eventId: envelope.eventId,
         runId: envelope.runId,
         runHostId: run.hostId,

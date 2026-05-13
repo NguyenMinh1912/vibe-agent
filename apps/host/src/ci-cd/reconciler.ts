@@ -1,7 +1,10 @@
 import { stat } from "node:fs/promises";
 
+import { createCicdLogger } from "./log";
 import * as repo from "./repository";
 import * as exec from "./step-executor";
+
+const log = createCicdLogger("ci-cd-reconciler");
 
 /**
  * Boot-time reattach for runs the host left mid-flight. Runs *before*
@@ -32,14 +35,15 @@ import * as exec from "./step-executor";
  */
 export async function reconcileCicdRuns(): Promise<void> {
   const active = repo.loadActiveRuns();
+  log.info("boot reconcile", { activeRuns: active.length });
   for (const run of active) {
     try {
       await reattachOne(run);
     } catch (err) {
-      console.error(
-        `[ci-cd-reconciler] reattach failed for ${run.runId}:`,
-        err,
-      );
+      log.error("reattach failed", err, {
+        runId: run.runId,
+        status: run.status,
+      });
       // Best-effort: even if reattach throws we mark the run terminal
       // so web doesn't see a stuck row.
       try {
@@ -58,15 +62,25 @@ export async function reconcileCicdRuns(): Promise<void> {
   }
 
   await sweepOrphanCredentialDirs();
+  log.info("boot reconcile complete");
 }
 
 async function reattachOne(
   run: repo.CicdRunStateRow & { steps: repo.CicdStepStateRow[] },
 ): Promise<void> {
+  log.info("reattach", {
+    runId: run.runId,
+    status: run.status,
+    steps: run.steps.length,
+    worktreePath: run.worktreePath,
+  });
   if (run.status === "pending") {
     // Step rows were inserted at startRun but never transitioned. Mark
     // them cancelled so the UI doesn't sit on "Waiting for step to
     // start…" placeholders after we finalise the run as failed.
+    log.info("reattach: pending run with no run_started, finalising failed", {
+      runId: run.runId,
+    });
     sweepPendingSteps(run);
     repo.emitRunFinished({
       runId: run.runId,
@@ -116,10 +130,11 @@ async function reattachOne(
   }
 
   // Tmux is alive — wait it out.
-  console.log(
-    `[ci-cd-reconciler] reattaching to live step ${activeStep.stepRunId} ` +
-      `(tmux=${activeStep.tmuxSessionName})`,
-  );
+  log.info("reattach: live step, re-waiting on tmux", {
+    runId: run.runId,
+    stepRunId: activeStep.stepRunId,
+    tmux: activeStep.tmuxSessionName,
+  });
   let exitCode: number;
   let logOffset: number;
   try {
@@ -131,10 +146,11 @@ async function reattachOne(
     exitCode = result.exitCode;
     logOffset = result.logOffset;
   } catch (err) {
-    console.warn(
-      `[ci-cd-reconciler] re-wait failed for ${activeStep.stepRunId}:`,
-      err,
-    );
+    log.warn("re-wait failed, synthesising 137", {
+      runId: run.runId,
+      stepRunId: activeStep.stepRunId,
+      err: err instanceof Error ? err.message : String(err),
+    });
     exitCode = 137;
     logOffset = activeStep.logPath
       ? await fileSize(activeStep.logPath)
@@ -170,10 +186,10 @@ async function reattachOne(
         filesChanged = finalize.filesChanged;
         commitSha = finalize.commitSha;
       } catch (err) {
-        console.warn(
-          `[ci-cd-reconciler] auto-commit failed for ${run.runId}:`,
-          err,
-        );
+        log.warn("auto-commit failed during reattach", {
+          runId: run.runId,
+          err: err instanceof Error ? err.message : String(err),
+        });
       }
       repo.emitRunFinished({
         runId: run.runId,
@@ -248,7 +264,9 @@ async function sweepOrphanCredentialDirs(): Promise<void> {
     const known = new Set(repo.listAllRunIds());
     await exec.sweepCredentialTempfiles(known);
   } catch (err) {
-    console.warn("[ci-cd-reconciler] credential sweep failed:", err);
+    log.warn("credential sweep failed", {
+      err: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 

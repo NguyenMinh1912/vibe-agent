@@ -4,9 +4,12 @@ import type {
   CicdStepInput,
 } from "@vibe/host-protocol";
 
+import { createCicdLogger } from "./log";
 import * as repo from "./repository";
 import { CicdRunController, type ParsedStep } from "./run-controller";
 import * as exec from "./step-executor";
+
+const log = createCicdLogger("ci-cd-runtime");
 
 /**
  * Composition root for the host's CI/CD runtime. Holds the Map of
@@ -26,8 +29,19 @@ function deregister(runId: string): void {
 
 export function startRun(payload: CicdStartRunRequest): { accepted: true } {
   if (controllers.has(payload.runId)) {
+    log.info("startRun: already-active run, returning accepted (idempotent)", {
+      runId: payload.runId,
+    });
     return { accepted: true };
   }
+
+  log.info("startRun: accepted", {
+    runId: payload.runId,
+    workflow: payload.workflowName,
+    baseBranch: payload.baseBranch,
+    repoPath: payload.repoPath,
+    steps: payload.steps.length,
+  });
 
   // Persist the run + step rows up-front so any subsequent crash leaves
   // them visible to the reconciler. `insertRunState` is idempotent —
@@ -50,6 +64,14 @@ export function startRun(payload: CicdStartRunRequest): { accepted: true } {
         stepJson: serialiseStep(step),
       });
     }
+    log.info("startRun: persisted run + step rows", {
+      runId: payload.runId,
+      steps: payload.steps.length,
+    });
+  } else {
+    log.info("startRun: run row already present, rewiring controller", {
+      runId: payload.runId,
+    });
   }
 
   const parsedSteps = sortByIndex(payload.steps);
@@ -67,6 +89,8 @@ export function startRun(payload: CicdStartRunRequest): { accepted: true } {
 }
 
 export function cancelRun(runId: string): { accepted: true } {
+  const hasController = controllers.has(runId);
+  log.info("cancelRun: accepted", { runId, hasController });
   // Persist the cancel flag even if we don't have a controller (e.g.
   // the run finished + drained before the cancel arrived but web's
   // state is stale). Idempotent: subsequent emit_run_finished calls
@@ -80,6 +104,10 @@ export function cancelRun(runId: string): { accepted: true } {
 export async function removeWorktree(
   payload: CicdRemoveWorktreeRequest,
 ): Promise<{ ok: true }> {
+  log.info("removeWorktree: accepted", {
+    runId: payload.runId,
+    worktreePath: payload.worktreePath,
+  });
   const controller = controllers.get(payload.runId);
   if (controller) {
     await controller.dispose();
@@ -91,6 +119,7 @@ export async function removeWorktree(
     worktreePath: payload.worktreePath,
   });
   repo.deleteRunState(payload.runId);
+  log.info("removeWorktree: done", { runId: payload.runId });
   return { ok: true };
 }
 

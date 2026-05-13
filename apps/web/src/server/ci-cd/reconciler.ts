@@ -6,12 +6,15 @@ import { db } from "@/lib/db";
 import { cicdRuns, cicdStepRuns } from "@/lib/db/schema/ci-cd";
 
 import { cancelCiCdStep } from "./host";
+import { createCicdLogger } from "./log";
 import {
   listNonTerminalRuns,
   listStepRunsByRun,
   updateRun,
   updateStepRun,
 } from "./repository";
+
+const log = createCicdLogger("ci-cd-reconciler");
 
 /**
  * Finalises CI-CD runs that were still flagged `pending` / `running`
@@ -37,6 +40,7 @@ export async function reconcileStuckCiCdRuns(): Promise<void> {
   const stuck = await listNonTerminalRuns();
   if (stuck.length === 0) return;
 
+  log.info("startup reconcile", { stuckRuns: stuck.length });
   for (const run of stuck) {
     try {
       const steps = await listStepRunsByRun(run.id);
@@ -57,12 +61,9 @@ export async function reconcileStuckCiCdRuns(): Promise<void> {
         status: "failed",
         finishedAt: run.finishedAt ?? new Date(),
       });
-      console.log(`[ci-cd reconciler] finalised stuck run ${run.id}`);
+      log.info("finalised stuck run", { runId: run.id });
     } catch (err) {
-      console.error(
-        `[ci-cd reconciler] failed to finalise run ${run.id}`,
-        err,
-      );
+      log.error("failed to finalise stuck run", err, { runId: run.id });
     }
   }
 }
@@ -129,11 +130,12 @@ export async function sweepStuckPendingRuns(
             eq(cicdStepRuns.status, "pending"),
           ),
         );
-      console.log(
-        `[ci-cd watchdog] failed pending run ${id} (no run_started after ${ttlMs}ms)`,
-      );
+      log.warn("failed pending run past TTL (no run_started)", {
+        runId: id,
+        ttlMs,
+      });
     } catch (err) {
-      console.error(`[ci-cd watchdog] failed to sweep run ${id}`, err);
+      log.error("watchdog failed to sweep run", err, { runId: id });
     }
   }
 }
@@ -154,7 +156,7 @@ export function startPendingRunWatchdog(opts?: {
   const ttl = opts?.ttlMs ?? DEFAULT_PENDING_TTL_MS;
   watchdogTimer = setInterval(() => {
     void sweepStuckPendingRuns(ttl).catch((err) => {
-      console.error("[ci-cd watchdog] sweep failed", err);
+      log.error("watchdog sweep failed", err);
     });
   }, interval);
   // Don't keep the process alive just for the watchdog tick.

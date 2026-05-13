@@ -20,6 +20,7 @@ import type {
 import { HostError } from "../lib/error";
 import { tmuxKillSession } from "../tmux";
 
+import { createCicdLogger } from "./log";
 import {
   CI_CD_KEYS_ROOT,
   ciCdExitSentinelPath,
@@ -30,6 +31,8 @@ import {
   ciCdTmuxName,
   ciCdWorktreePath,
 } from "./paths";
+
+const log = createCicdLogger("ci-cd-exec");
 
 /**
  * Mechanical port of `apps/web/src/server/ci-cd/host.ts`. The script /
@@ -72,14 +75,23 @@ export async function ensureCiCdWorktree(
   const worktreePath = ciCdWorktreePath(repoPath, runId);
   const runBranch = ciCdRunBranchName(runId);
 
+  log.info("ensureCiCdWorktree: starting", {
+    runId,
+    repoPath,
+    baseBranch,
+    worktreePath,
+    runBranch,
+  });
+
   // Best-effort fetch so we branch off something recent. A failed fetch
   // (offline, no remote) shouldn't block local runs.
   await execFileP("git", ["-C", repoPath, "fetch", "origin", baseBranch]).catch(
     (err) => {
-      console.warn(
-        "[ci-cd] git fetch failed, branching from local ref:",
-        extractStderr(err),
-      );
+      log.warn("git fetch failed, branching from local ref", {
+        runId,
+        baseBranch,
+        stderr: extractStderr(err),
+      });
     },
   );
 
@@ -102,9 +114,21 @@ export async function ensureCiCdWorktree(
 
   try {
     await tryAdd(`origin/${baseBranch}`);
+    log.info("ensureCiCdWorktree: added from origin", {
+      runId,
+      startPoint: `origin/${baseBranch}`,
+    });
   } catch (firstErr) {
+    log.warn("ensureCiCdWorktree: origin add failed, trying local ref", {
+      runId,
+      stderr: extractStderr(firstErr),
+    });
     try {
       await tryAdd(baseBranch);
+      log.info("ensureCiCdWorktree: added from local ref", {
+        runId,
+        startPoint: baseBranch,
+      });
     } catch {
       throw worktreeError(firstErr);
     }
@@ -118,6 +142,10 @@ export async function removeCiCdWorktree(input: {
   repoPath: string;
   worktreePath: string;
 }): Promise<void> {
+  log.info("removeCiCdWorktree", {
+    runId: input.runId,
+    worktreePath: input.worktreePath,
+  });
   await execFileP("git", [
     "-C",
     input.repoPath,
@@ -130,7 +158,7 @@ export async function removeCiCdWorktree(input: {
     if (stderr.includes("not a working tree") || stderr.includes("ENOENT")) {
       return;
     }
-    console.warn("[ci-cd] worktree remove failed:", stderr);
+    log.warn("worktree remove failed", { runId: input.runId, stderr });
   });
   await rm(ciCdSshKeyDir(input.runId), { recursive: true, force: true }).catch(
     () => undefined,
@@ -157,19 +185,27 @@ export async function spawnStep(input: {
 }): Promise<SpawnStepResult> {
   const { runId, stepRunId, worktreePath, step } = input;
   const name = ciCdTmuxName(runId, stepRunId);
-  const log = ciCdLogPath(stepRunId);
+  const logPath = ciCdLogPath(stepRunId);
   const exitFile = ciCdExitSentinelPath(stepRunId);
 
   // Always clear the exit sentinel + log file first so a re-spawn with
   // the same ids doesn't read stale data from a prior aborted run.
   await unlink(exitFile).catch(() => undefined);
-  await unlink(log).catch(() => undefined);
+  await unlink(logPath).catch(() => undefined);
 
   if (step.kind === "script") {
     const cwd = stepWorkingDir(worktreePath, step.workingDir);
     const command = wrapShellWithSentinel(step.script, exitFile, step.env);
-    await spawnTmuxAndPipe({ name, cwd, command, log });
-    return { tmuxSessionName: name, logPath: log };
+    log.info("spawnStep: script", {
+      runId,
+      stepRunId,
+      stepName: step.name,
+      cwd,
+      tmux: name,
+      log: logPath,
+    });
+    await spawnTmuxAndPipe({ name, cwd, command, log: logPath });
+    return { tmuxSessionName: name, logPath };
   }
 
   // SSH step. Write the credential's key (if any) before spawning the
@@ -182,8 +218,17 @@ export async function spawnStep(input: {
     credential: step.credential,
   });
   const command = wrapShellWithSentinel(remote, exitFile, {});
-  await spawnTmuxAndPipe({ name, cwd: worktreePath, command, log });
-  return { tmuxSessionName: name, logPath: log };
+  log.info("spawnStep: ssh", {
+    runId,
+    stepRunId,
+    stepName: step.name,
+    target: `${step.credential.user}@${step.credential.host}:${step.credential.port}`,
+    authType: step.credential.authType,
+    tmux: name,
+    log: logPath,
+  });
+  await spawnTmuxAndPipe({ name, cwd: worktreePath, command, log: logPath });
+  return { tmuxSessionName: name, logPath };
 }
 
 const POLL_MS = 250;
@@ -205,22 +250,42 @@ export async function waitForExit(
   signal?: AbortSignal,
 ): Promise<WaitForExitResult> {
   const exitFile = ciCdExitSentinelPath(input.stepRunId);
+  log.debug("waitForExit: polling", {
+    stepRunId: input.stepRunId,
+    tmux: input.tmuxSessionName,
+  });
   let tmuxGoneSince: number | null = null;
   for (;;) {
     if (signal?.aborted) {
       const logSize = await fileSize(input.logPath);
+      log.info("waitForExit: aborted", {
+        stepRunId: input.stepRunId,
+        exitCode: 137,
+        logBytes: logSize,
+      });
       return { exitCode: 137, logOffset: logSize };
     }
     const stillRunning = await tmuxSessionExists(input.tmuxSessionName);
     const sentinel = await readSentinel(exitFile);
     if (!stillRunning && sentinel != null) {
       const logSize = await fileSize(input.logPath);
+      log.info("waitForExit: clean exit", {
+        stepRunId: input.stepRunId,
+        exitCode: sentinel,
+        logBytes: logSize,
+      });
       return { exitCode: sentinel, logOffset: logSize };
     }
     if (!stillRunning) {
       if (tmuxGoneSince == null) tmuxGoneSince = Date.now();
       if (Date.now() - tmuxGoneSince > GRACE_AFTER_TMUX_GONE_MS) {
         const logSize = await fileSize(input.logPath);
+        log.warn("waitForExit: tmux gone without sentinel after grace", {
+          stepRunId: input.stepRunId,
+          tmux: input.tmuxSessionName,
+          graceMs: GRACE_AFTER_TMUX_GONE_MS,
+          logBytes: logSize,
+        });
         return { exitCode: 137, logOffset: logSize };
       }
     } else {
@@ -251,6 +316,11 @@ export type FinalizeRunResult = {
 export async function finalizeRun(
   input: FinalizeRunInput,
 ): Promise<FinalizeRunResult> {
+  log.info("finalizeRun: checking for changes", {
+    runId: input.runId,
+    worktreePath: input.worktreePath,
+    allStepsSucceeded: input.allStepsSucceeded,
+  });
   const status = await execFileP("git", [
     "-C",
     input.worktreePath,
@@ -264,6 +334,7 @@ export async function finalizeRun(
   const filesChanged = dirtyLines.length;
 
   if (filesChanged === 0) {
+    log.info("finalizeRun: no changes to commit", { runId: input.runId });
     return { filesChanged, commitSha: null };
   }
 
@@ -288,7 +359,13 @@ export async function finalizeRun(
     "rev-parse",
     "HEAD",
   ]);
-  return { filesChanged, commitSha: stdout.trim() };
+  const commitSha = stdout.trim();
+  log.info("finalizeRun: committed changes", {
+    runId: input.runId,
+    filesChanged,
+    commitSha,
+  });
+  return { filesChanged, commitSha };
 }
 
 // ---- Credential cleanup --------------------------------------------

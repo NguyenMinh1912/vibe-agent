@@ -4,8 +4,11 @@ import type {
   CicdStepStatus,
 } from "@vibe/host-protocol";
 
+import { createCicdLogger } from "./log";
 import * as repo from "./repository";
 import * as exec from "./step-executor";
+
+const log = createCicdLogger("ci-cd-run");
 
 /**
  * Owns one CI/CD run end-to-end on the host side. Replaces the
@@ -85,6 +88,11 @@ export class CicdRunController {
    * the caller does not need to await or handle rejection.
    */
   start(): void {
+    log.info("start", {
+      runId: this.runId,
+      workflow: this.workflowName,
+      steps: this.steps.length,
+    });
     void this.run({ resumeFromIndex: 0, snapshot: undefined });
   }
 
@@ -95,6 +103,12 @@ export class CicdRunController {
    * on.
    */
   reattach(snapshot: CicdRunControllerReattachSnapshot): void {
+    log.info("reattach", {
+      runId: this.runId,
+      worktreePath: snapshot.worktreePath,
+      activeStepIndex: snapshot.activeStep?.stepIndex,
+      activeStepRunId: snapshot.activeStep?.stepRunId,
+    });
     this.worktreePath = snapshot.worktreePath;
     void this.resume(snapshot);
   }
@@ -105,6 +119,7 @@ export class CicdRunController {
    * returns quickly with `exitCode=137`.
    */
   cancel(): void {
+    log.info("cancel requested", { runId: this.runId });
     repo.requestCancel(this.runId);
     this.abort.abort();
     // The runtime keeps a Map<runId, controller> with the active
@@ -147,11 +162,21 @@ export class CicdRunController {
         }
 
         if (repo.isCancelRequested(this.runId)) {
+          log.info("cancel observed mid-run, marking remaining cancelled", {
+            runId: this.runId,
+            fromIndex: i,
+          });
           await this.markRemainingCancelled(i);
           break;
         }
 
         if (this.firstFailureExitCode != null) {
+          log.info("skipping step after prior failure", {
+            runId: this.runId,
+            stepIndex: i,
+            stepName: step.name,
+            firstFailureExitCode: this.firstFailureExitCode,
+          });
           repo.emitStepFinished({
             runId: this.runId,
             stepRunId: stepState.stepRunId,
@@ -175,7 +200,7 @@ export class CicdRunController {
       const status = this.allSucceeded ? "success" : "failed";
       await this.finalize(status, this.firstFailureExitCode ?? 0);
     } catch (err) {
-      console.error(`[ci-cd-run ${this.runId}] orchestrator failed:`, err);
+      log.error("orchestrator threw", err, { runId: this.runId });
       // Defensive: ensure the run reaches a terminal status even when
       // an unexpected throw escapes the per-step try/catch.
       await this.finalize("failed", this.firstFailureExitCode ?? 1).catch(
@@ -226,10 +251,11 @@ export class CicdRunController {
             cancelled,
           });
         } catch (err) {
-          console.error(
-            `[ci-cd-run ${this.runId}] reattach wait failed:`,
-            err,
-          );
+          log.error("reattach wait failed", err, {
+            runId: this.runId,
+            stepRunId: active.stepRunId,
+            stepIndex: active.stepIndex,
+          });
           repo.emitStepFinished({
             runId: this.runId,
             stepRunId: active.stepRunId,
@@ -263,19 +289,32 @@ export class CicdRunController {
 
   private async startWorktreeAndEmit(): Promise<void> {
     try {
+      log.info("ensuring worktree", {
+        runId: this.runId,
+        repoPath: this.repoPath,
+        baseBranch: this.baseBranch,
+      });
       const { worktreePath } = await exec.ensureCiCdWorktree({
         runId: this.runId,
         repoPath: this.repoPath,
         baseBranch: this.baseBranch,
       });
       this.worktreePath = worktreePath;
+      log.info("worktree ready, emitting run_started", {
+        runId: this.runId,
+        worktreePath,
+      });
       repo.emitRunStarted({
         runId: this.runId,
         worktreePath,
         startedAt: Date.now(),
       });
     } catch (err) {
-      console.error(`[ci-cd-run ${this.runId}] worktree setup failed:`, err);
+      log.error("worktree setup failed", err, {
+        runId: this.runId,
+        repoPath: this.repoPath,
+        baseBranch: this.baseBranch,
+      });
       // Sweep step rows so the UI doesn't show "Waiting for step to
       // start…" forever for steps the controller never reached.
       await this.markRemainingCancelled(0);
@@ -290,6 +329,13 @@ export class CicdRunController {
     step: ParsedStep,
     stepState: repo.CicdStepStateRow,
   ): Promise<void> {
+    log.info("step starting", {
+      runId: this.runId,
+      stepIndex: stepState.stepIndex,
+      stepName: step.name,
+      kind: step.kind,
+      continueOnError: step.continueOnError,
+    });
     let spawned: exec.SpawnStepResult;
     try {
       spawned = await exec.spawnStep({
@@ -299,10 +345,11 @@ export class CicdRunController {
         step,
       });
     } catch (err) {
-      console.error(
-        `[ci-cd-run ${this.runId}] step ${stepState.stepIndex} spawn failed:`,
-        err,
-      );
+      log.error("step spawn failed", err, {
+        runId: this.runId,
+        stepIndex: stepState.stepIndex,
+        stepName: step.name,
+      });
       repo.emitStepFinished({
         runId: this.runId,
         stepRunId: stepState.stepRunId,
@@ -316,6 +363,12 @@ export class CicdRunController {
       return;
     }
 
+    log.info("step spawned", {
+      runId: this.runId,
+      stepIndex: stepState.stepIndex,
+      tmux: spawned.tmuxSessionName,
+      log: spawned.logPath,
+    });
     repo.emitStepStarted({
       runId: this.runId,
       stepRunId: stepState.stepRunId,
@@ -335,10 +388,10 @@ export class CicdRunController {
         this.abort.signal,
       );
     } catch (err) {
-      console.error(
-        `[ci-cd-run ${this.runId}] step ${stepState.stepIndex} wait failed:`,
-        err,
-      );
+      log.error("step wait failed", err, {
+        runId: this.runId,
+        stepIndex: stepState.stepIndex,
+      });
       repo.emitStepFinished({
         runId: this.runId,
         stepRunId: stepState.stepRunId,
@@ -353,6 +406,14 @@ export class CicdRunController {
     }
 
     const cancelled = repo.isCancelRequested(this.runId);
+    log.info("step finished", {
+      runId: this.runId,
+      stepIndex: stepState.stepIndex,
+      stepName: step.name,
+      exitCode: waitResult.exitCode,
+      logBytes: waitResult.logOffset,
+      cancelled,
+    });
     this.recordStepResult({
       stepRunId: stepState.stepRunId,
       stepIndex: stepState.stepIndex,
@@ -442,6 +503,13 @@ export class CicdRunController {
     if (this.finished) return;
     this.finished = true;
 
+    log.info("finalize starting", {
+      runId: this.runId,
+      status,
+      exitCode,
+      durationMs: Date.now() - this.startedAt,
+    });
+
     let filesChanged = 0;
     let commitSha: string | null = null;
     if (this.worktreePath) {
@@ -454,11 +522,16 @@ export class CicdRunController {
         });
         filesChanged = result.filesChanged;
         commitSha = result.commitSha;
+        log.info("auto-commit complete", {
+          runId: this.runId,
+          filesChanged,
+          commitSha,
+        });
       } catch (err) {
-        console.error(
-          `[ci-cd-run ${this.runId}] finalize (auto-commit) failed:`,
-          err,
-        );
+        log.error("finalize (auto-commit) failed", err, {
+          runId: this.runId,
+          worktreePath: this.worktreePath,
+        });
       }
     }
 
@@ -471,11 +544,18 @@ export class CicdRunController {
         commitSha,
         finishedAt: Date.now(),
       });
+      log.info("run_finished emitted", {
+        runId: this.runId,
+        status,
+        exitCode,
+        filesChanged,
+        commitSha,
+      });
     } catch (err) {
-      console.error(
-        `[ci-cd-run ${this.runId}] failed to emit run_finished:`,
-        err,
-      );
+      log.error("failed to emit run_finished", err, {
+        runId: this.runId,
+        status,
+      });
     }
 
     await this.dispose();
