@@ -396,11 +396,14 @@ function wrapShellWithSentinel(
 ): string {
   const envPrelude = env
     ? Object.entries(env)
-        .map(([k, v]) => `export ${k}=${shellSingleQuote(v)}; `)
+        .map(([k, v]) => `export ${k}=${shellSingleQuote(v)}\n`)
         .join("")
     : "";
-  // Quote the entire body for sh -c so script multi-line content survives.
-  const body = `${envPrelude}set +e; ${script}; STATUS=$?; echo $STATUS > ${shellSingleQuote(exitFile)}; exit $STATUS`;
+  // Separate statements with newlines, not `;`. The user's script comes
+  // from a YAML `|` literal and typically ends with a newline; a `;`
+  // right after that newline is a syntax error ("Syntax error: ';'
+  // unexpected"), whereas blank lines between statements are valid.
+  const body = `${envPrelude}set +e\n${script}\nSTATUS=$?\necho $STATUS > ${shellSingleQuote(exitFile)}\nexit $STATUS`;
   return `sh -c ${shellSingleQuote(body)}`;
 }
 
