@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 import { PullRequestStateBadge } from "@/components/features/pull-requests/pull-request-state-badge";
 import { Button } from "@/components/ui/button";
@@ -113,6 +114,11 @@ export function CreatePrButton({
     onCreatedRef.current = onCreated;
   });
 
+  // Toast id of the in-flight "Creating pull request…" toast. We promote
+  // it to success/error when the job settles so the user sees the result
+  // without needing to reopen the dialog.
+  const pendingToastIdRef = useRef<string | number | null>(null);
+
   const status: PrCreationStatus = jobInFlight
     ? "pending"
     : (localObservation?.status ?? prCreationStatus ?? "idle");
@@ -132,6 +138,23 @@ export function CreatePrButton({
       : url
         ? "Pull request"
         : "Create pull request";
+
+  // Promote the loading toast to success/error as soon as the job
+  // settles, regardless of whether the resolution arrived via the
+  // poller or the parent's `issue.updated` stream.
+  useEffect(() => {
+    const toastId = pendingToastIdRef.current;
+    if (toastId == null) return;
+    if (isPending) return;
+    if (url) {
+      toast.success("Pull request created", { id: toastId });
+    } else if (isFailed) {
+      toast.error(errorMessage ?? "Failed to create PR", { id: toastId });
+    } else {
+      toast.dismiss(toastId);
+    }
+    pendingToastIdRef.current = null;
+  }, [isPending, isFailed, url, errorMessage]);
 
   // While a job is in flight, poll the issue endpoint as a fallback so
   // the dedicated issue page (no project-issues subscription) still
@@ -206,13 +229,19 @@ export function CreatePrButton({
         draft,
         ...(trimmedBase ? { base: trimmedBase } : {}),
       });
-      // Server kicked off the job on a background promise. Flip the
-      // dialog to the pending view immediately; either the parent's
+      // Server kicked off the job on a background promise. Close the
+      // dialog and surface progress through a toast so the user isn't
+      // trapped in a modal while waiting — either the parent's
       // `issue.updated` subscription or our poll will deliver the
       // final URL / failure.
       setJobInFlight(true);
       setLocalObservation(null);
       setCreateAnother(false);
+      setOpen(false);
+      if (pendingToastIdRef.current != null) {
+        toast.dismiss(pendingToastIdRef.current);
+      }
+      pendingToastIdRef.current = toast.loading("Creating pull request…");
       router.refresh();
     } catch (err) {
       setFormError(
@@ -244,7 +273,6 @@ export function CreatePrButton({
   }
 
   const showLink = !!url && !createAnother && !isPending;
-  const showPending = isPending && !createAnother;
   const showFailure = isFailed && !createAnother && !url;
 
   return (
@@ -286,26 +314,7 @@ export function CreatePrButton({
             </DialogDescription>
           </DialogHeader>
 
-          {showPending ? (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 rounded-md border border-border/60 px-3 py-3">
-                <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-medium">Creating pull request…</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Committing any pending changes, pushing the branch, and
-                    opening the PR in the background. You can close this
-                    dialog — the icon will update once the URL is ready.
-                  </p>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button type="button" onClick={() => handleOpenChange(false)}>
-                  Close
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : showFailure ? (
+          {showFailure ? (
             <div className="space-y-4">
               <div className="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -471,6 +480,11 @@ export function CreatePrButton({
                   {formError}
                 </p>
               ) : null}
+              {isPending ? (
+                <p className="text-xs text-muted-foreground" role="status">
+                  A pull request is already being created in the background.
+                </p>
+              ) : null}
               <DialogFooter>
                 <Button
                   type="button"
@@ -480,7 +494,7 @@ export function CreatePrButton({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={submitting}>
+                <Button type="submit" disabled={submitting || isPending}>
                   {submitting ? "Submitting…" : "Create PR"}
                 </Button>
               </DialogFooter>
