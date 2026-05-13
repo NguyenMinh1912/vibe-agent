@@ -33,11 +33,14 @@ export const terminalOutputStream: StreamHandler = async (
   const { name, outputPath } = parsed.data;
 
   // Same approach as the in-process impl: only re-enable pipe-pane if the
-  // log file is missing.
+  // log file is missing. Skip entirely for file-only subscriptions (no
+  // tmux name) — those just tail the log directly.
   try {
     await stat(outputPath);
   } catch {
-    await tmuxPipePane(name, outputPath).catch(() => undefined);
+    if (name) {
+      await tmuxPipePane(name, outputPath).catch(() => undefined);
+    }
   }
 
   const startTail = (): ReturnType<typeof spawn> => {
