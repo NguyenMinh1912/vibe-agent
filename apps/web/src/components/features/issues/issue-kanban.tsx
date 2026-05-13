@@ -66,17 +66,24 @@ export function IssueKanban({ issues }: { issues: IssueDTO[] }) {
       const current = issues.find((i) => i.id === issueId);
       if (!current || current.status === status) return;
 
+      // Prompt for cleanup in parallel with the PATCH so the dialog isn't
+      // gated on the network round-trip.
+      const showingCleanupEagerly = isEndStatus(status);
+      if (showingCleanupEagerly) {
+        setCleanupTarget({ issueId, status });
+      }
+
       startTransition(async () => {
         applyOptimisticStatus({ id: issueId, status });
         try {
           await updateIssueRequest(issueId, { status });
           router.refresh();
-          if (isEndStatus(status)) {
-            setCleanupTarget({ issueId, status });
-          }
         } catch {
           // Optimistic value is discarded automatically when the transition
           // ends without a matching server update; nothing to revert.
+          if (showingCleanupEagerly) {
+            setCleanupTarget(null);
+          }
         }
       });
     },

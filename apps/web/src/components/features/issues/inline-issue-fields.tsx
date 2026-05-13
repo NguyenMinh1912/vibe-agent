@@ -70,18 +70,26 @@ export function useInlineIssue(initial: IssueDTO) {
     async (patch: UpdateIssueInput) => {
       setError(null);
       const previousStatus = issue.status;
+      // Prompt for cleanup in parallel with the status update — the dialog
+      // doesn't depend on the server response, so waiting for the PATCH
+      // round-trip just makes the UI feel sluggish.
+      const nextStatus = patch.status;
+      const showingCleanupEagerly =
+        nextStatus !== undefined &&
+        nextStatus !== previousStatus &&
+        isEndStatus(nextStatus);
+      if (showingCleanupEagerly && nextStatus) {
+        setCleanupForStatus(nextStatus);
+      }
       try {
         const updated = await updateIssueRequest(issue.id, patch);
         setIssue(updated);
         router.refresh();
-        if (
-          updated.status !== previousStatus &&
-          isEndStatus(updated.status)
-        ) {
-          setCleanupForStatus(updated.status);
-        }
         return true;
       } catch (err) {
+        if (showingCleanupEagerly) {
+          setCleanupForStatus(null);
+        }
         setError(
           err instanceof ApiClientError ? err.message : "Failed to save",
         );
