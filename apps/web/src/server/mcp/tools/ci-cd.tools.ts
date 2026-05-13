@@ -22,6 +22,7 @@ import {
   updateWorkflowSpec,
   validateWorkflowSpec,
 } from "@/server/ci-cd";
+import { getHostContextForUser, withHostContext } from "@/server/host";
 
 import { parseArgs } from "./helpers";
 import type { ToolDefinition } from "./types";
@@ -412,10 +413,16 @@ const triggerRunTool: ToolDefinition = {
       TriggerRunArgs,
       rawArgs,
     );
-    const run = await triggerRun({
-      workflowId,
-      triggeredBy: actor.user.id,
-    });
+    // Bind the actor's active host into AsyncLocalStorage so triggerRun's
+    // `currentHostId()` resolves to it; otherwise CICD_RUN_ON_HOST trips
+    // the "no host paired" guard even when the user has linked a host.
+    const hostCtx = await getHostContextForUser(actor.user.id);
+    const run = await withHostContext(hostCtx, () =>
+      triggerRun({
+        workflowId,
+        triggeredBy: actor.user.id,
+      }),
+    );
     return {
       content: [
         { type: "text", text: `Triggered ${summarizeRun(run)}` },
