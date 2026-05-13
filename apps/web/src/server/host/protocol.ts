@@ -21,6 +21,7 @@ import type {
   TmuxBootstrapRequest,
 } from "@vibe/host-protocol";
 
+import type { Step } from "@/lib/ci-cd/spec-schema";
 import type {
   WorktreeFileContentDTO,
   WorktreeTreeDTO,
@@ -257,4 +258,60 @@ export interface HostClient {
     path: string,
     options?: { sshHost?: string | null },
   ): Promise<OpenEditorResult>;
+
+  // ---- CI/CD -----------------------------------------------------------
+  // Workflow runs are sequential per the v1 spec. Each step gets its own
+  // tmux session + on-disk log file (mirroring the agent pattern) so the
+  // UI can stream and pass/fail one step at a time. Inline types stay
+  // here until the HTTP boundary is wired; at that point they move to
+  // `@vibe/host-protocol/schemas/ci-cd.ts`.
+  ensureCiCdWorktree(input: {
+    runId: string;
+    repoPath: string;
+    baseBranch: string;
+  }): Promise<{ worktreePath: string; runBranch: string }>;
+
+  startCiCdStep(input: {
+    runId: string;
+    stepRunId: string;
+    worktreePath: string;
+    step: Step;
+    // Pre-decrypted credential, only set when `step.type === "ssh"`. The
+    // host writes the secret to a 0600 tempfile under
+    // /tmp/vibe-ci-keys/<runId>/<stepRunId> and removes it on step finalize.
+    resolvedCredential?: {
+      host: string;
+      port: number;
+      user: string;
+      authType: "key" | "password";
+      secret: string;
+    };
+  }): Promise<{ tmuxSessionName: string; logPath: string }>;
+
+  streamCiCdStep(
+    stepRunId: string,
+    logPath: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  waitCiCdStep(input: {
+    stepRunId: string;
+    tmuxSessionName: string;
+    logPath: string;
+  }): Promise<{ exitCode: number; logOffset: number }>;
+
+  finalizeCiCdRun(input: {
+    runId: string;
+    worktreePath: string;
+    workflowName: string;
+    // When all attempted steps succeeded. The auto-commit only happens on
+    // success per §12 Q2 (commit only when run finished successfully).
+    allStepsSucceeded: boolean;
+  }): Promise<{ filesChanged: number; commitSha: string | null }>;
+
+  removeCiCdWorktree(input: {
+    runId: string;
+    repoPath: string;
+    worktreePath: string;
+  }): Promise<void>;
 }
