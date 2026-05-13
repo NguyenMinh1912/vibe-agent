@@ -21,7 +21,10 @@ import {
   removeRunOnHost,
   triggerRunOnHost,
 } from "./host-trigger";
+import { createCicdLogger } from "./log";
 import { runOrchestrator } from "./run-orchestrator";
+
+const log = createCicdLogger("ci-cd-service");
 import {
   deleteRun as deleteRunRow,
   findRunById,
@@ -94,6 +97,16 @@ export async function triggerRun(input: {
     hostId,
   });
 
+  log.info("triggerRun: run row inserted", {
+    runId: run.id,
+    workflowId: workflow.id,
+    workflowName: workflow.name,
+    hostId,
+    onHost: env.CICD_RUN_ON_HOST,
+    triggeredBy: input.triggeredBy,
+    steps: spec.steps.length,
+  });
+
   // Create the step_run rows up front so the UI has something to render
   // immediately. Status flips to running/skipped/etc. as the orchestrator
   // walks them.
@@ -128,7 +141,10 @@ export async function triggerRun(input: {
       // caller. The host's own state stayed clean (the run.startRun
       // handler is the dedupe boundary).
       await markRunFailedOnTriggerError(run.id);
-      console.error("[ci-cd] host trigger failed", err);
+      log.error("host trigger failed, run marked failed", err, {
+        runId: run.id,
+        hostId,
+      });
       throw ApiError.unprocessable(
         err instanceof ApiError
           ? err.message
@@ -191,7 +207,11 @@ export async function cancelRun(id: string): Promise<CicdRunSummaryDTO> {
     await cancelRunOnHost({ runId: id, hostId: run.hostId }).catch((err) => {
       // Host unreachable / not connected — log and proceed. The
       // reconciler will catch up when the host comes back.
-      console.warn("[ci-cd] host cancel RPC failed", err);
+      log.warn("host cancel RPC failed (will be reconciled)", {
+        runId: id,
+        hostId: run.hostId,
+        err: err instanceof Error ? err.message : String(err),
+      });
     });
   } else {
     // Legacy in-process path: mark every non-terminal step as
@@ -245,7 +265,11 @@ export async function deleteRun(id: string): Promise<void> {
         }).catch((err) => {
           // Host unreachable; the worktree may be left behind. The
           // user can `git worktree prune` once the host is back.
-          console.warn("[ci-cd] host removeWorktree RPC failed", err);
+          log.warn("host removeWorktree RPC failed (worktree may leak)", {
+            runId: run.id,
+            hostId: run.hostId,
+            err: err instanceof Error ? err.message : String(err),
+          });
         });
       } else {
         await removeCiCdWorktree({
@@ -255,7 +279,10 @@ export async function deleteRun(id: string): Promise<void> {
         }).catch((err) => {
           // Worst case the worktree is left behind; the row still goes.
           // User can `git worktree prune` if they really care.
-          console.warn("[ci-cd] removeCiCdWorktree failed", err);
+          log.warn("removeCiCdWorktree failed (worktree may leak)", {
+            runId: run.id,
+            err: err instanceof Error ? err.message : String(err),
+          });
         });
       }
     }

@@ -10,7 +10,10 @@ import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
 import type { CicdStepRun } from "@/lib/db/schema/ci-cd";
 import { getHostClient } from "@/server/host";
 
+import { createCicdLogger } from "./log";
 import { resolveCredential } from "./ssh-credential.service";
+
+const log = createCicdLogger("ci-cd-trigger");
 
 /**
  * Build the `cicd.startRun` RPC payload for a freshly-triggered run
@@ -89,8 +92,19 @@ export async function triggerRunOnHost(input: {
     steps,
   };
 
+  log.info("dispatching cicd.startRun RPC", {
+    runId: input.runId,
+    hostId: input.hostId,
+    workflow: input.workflowName,
+    baseBranch: input.spec.branch,
+    steps: steps.length,
+  });
   const host = getHostClient(input.hostId);
   await host.cicdStartRun(payload);
+  log.info("cicd.startRun accepted by host", {
+    runId: input.runId,
+    hostId: input.hostId,
+  });
 }
 
 /**
@@ -103,6 +117,10 @@ export async function cancelRunOnHost(input: {
   runId: string;
   hostId: string;
 }): Promise<void> {
+  log.info("dispatching cicd.cancelRun RPC", {
+    runId: input.runId,
+    hostId: input.hostId,
+  });
   const host = getHostClient(input.hostId);
   await host.cicdCancelRun(input.runId);
 }
@@ -118,6 +136,11 @@ export async function removeRunOnHost(input: {
   repoPath: string;
   worktreePath: string;
 }): Promise<void> {
+  log.info("dispatching cicd.removeWorktree RPC", {
+    runId: input.runId,
+    hostId: input.hostId,
+    worktreePath: input.worktreePath,
+  });
   const host = getHostClient(input.hostId);
   await host.cicdRemoveWorktreeAndState({
     runId: input.runId,
