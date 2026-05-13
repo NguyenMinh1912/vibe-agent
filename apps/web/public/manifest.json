@@ -1,0 +1,16 @@
+{
+  "name": "vibe-agent",
+  "short_name": "vibe-agent",
+  "description": "Issue tracker with live Claude Code sessions.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}

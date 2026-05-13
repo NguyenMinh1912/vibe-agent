@@ -2,78 +2,96 @@ import "server-only";
 
 import { z } from "zod";
 
-const EnvSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
+const EnvSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
 
-  DATABASE_URL: z.string().url().optional(),
+    DATABASE_URL: z.string().url().optional(),
 
-  AUTH_SECRET: z.string().min(32).optional(),
+    AUTH_SECRET: z.string().min(32).optional(),
 
-  AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),
+    AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),
 
-  AUTH_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24 * 7),
+    AUTH_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24 * 7),
 
-  // Public base URL the spawned `claude` CLI uses to reach this app's
-  // MCP endpoint. Written into the per-agent .mcp.json the launcher
-  // hands to `claude --mcp-config`. Loopback default is fine for local
-  // dev; set explicitly when running behind a reverse proxy or remote.
-  APP_URL: z.string().url().default("http://localhost:3000"),
+    // Public base URL the spawned `claude` CLI uses to reach this app's
+    // MCP endpoint. Written into the per-agent .mcp.json the launcher
+    // hands to `claude --mcp-config`. Loopback default is fine for local
+    // dev; set explicitly when running behind a reverse proxy or remote.
+    APP_URL: z.string().url().default("http://localhost:3000"),
 
-  // Base directory where per-provider Claude config folders are created
-  // when a provider is added with a custom baseUrl / apiKey.
-  // Defaults to ~/.vibe-agent/providers.
-  PROVIDER_CONFIGS_DIR: z.string().optional(),
+    // Base directory where per-provider Claude config folders are created
+    // when a provider is added with a custom baseUrl / apiKey.
+    // Defaults to ~/.vibe-agent/providers.
+    PROVIDER_CONFIGS_DIR: z.string().optional(),
 
-  // GitHub App credentials used by the per-project "Connect GitHub" flow.
-  // All optional so the rest of the app boots without them; the Connect
-  // endpoints return 422 GITHUB_NOT_CONFIGURED when client_id/secret are
-  // missing.
-  GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
-  GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
-  GITHUB_APP_NAME: z.string().min(1).optional(),
+    // GitHub App credentials used by the per-project "Connect GitHub" flow.
+    // All optional so the rest of the app boots without them; the Connect
+    // endpoints return 422 GITHUB_NOT_CONFIGURED when client_id/secret are
+    // missing.
+    GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
+    GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
+    GITHUB_APP_NAME: z.string().min(1).optional(),
 
-  // Object storage (S3-compatible: real AWS S3 or MinIO).
-  // All optional so the app boots without object storage configured;
-  // getObjectStorage() throws OBJECT_STORAGE_NOT_CONFIGURED until the
-  // required fields are set. Leave S3_ENDPOINT unset to target real
-  // AWS S3; set it (and S3_FORCE_PATH_STYLE=true) for MinIO/other
-  // S3-compatible services.
-  S3_ENDPOINT: z.string().url().optional(),
-  S3_REGION: z.string().min(1).optional(),
-  S3_BUCKET: z.string().min(1).optional(),
-  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
-  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  S3_FORCE_PATH_STYLE: z
-    .union([z.literal("true"), z.literal("false")])
-    .default("false")
-    .transform((v) => v === "true"),
-  S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
-}).superRefine((data, ctx) => {
-  // If any S3 var is set, all required ones must be set — half-configured
-  // object storage should fail at boot, not on first presign request.
-  const required = {
-    S3_REGION: data.S3_REGION,
-    S3_BUCKET: data.S3_BUCKET,
-    S3_ACCESS_KEY_ID: data.S3_ACCESS_KEY_ID,
-    S3_SECRET_ACCESS_KEY: data.S3_SECRET_ACCESS_KEY,
-  };
-  const anySet = Object.values(required).some(Boolean) || data.S3_ENDPOINT;
-  const allSet = Object.values(required).every(Boolean);
-  if (anySet && !allSet) {
-    for (const [key, value] of Object.entries(required)) {
-      if (!value) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: [key],
-          message:
-            "All of S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY must be set when object storage is configured.",
-        });
+    // Object storage (S3-compatible: real AWS S3 or MinIO).
+    // All optional so the app boots without object storage configured;
+    // getObjectStorage() throws OBJECT_STORAGE_NOT_CONFIGURED until the
+    // required fields are set. Leave S3_ENDPOINT unset to target real
+    // AWS S3; set it (and S3_FORCE_PATH_STYLE=true) for MinIO/other
+    // S3-compatible services.
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().min(1).optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    S3_FORCE_PATH_STYLE: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("false")
+      .transform((v) => v === "true"),
+    S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+
+    // Firebase Cloud Messaging — all three are required to enable the FCM
+    // channel. Missing/invalid means the channel skips registration and
+    // the system silently falls back to WebSocket-only delivery.
+    //
+    // Public config (sent to the browser, also injected into the dynamic
+    // service worker). One JSON blob keeps the env file readable —
+    // Firebase consoles already give you this shape in copy-paste form.
+    NEXT_PUBLIC_FIREBASE_CONFIG: z.string().min(1).optional(),
+    // VAPID public key from Firebase → Project settings → Cloud Messaging
+    // → Web push certificates. Required for `getToken()` on the browser.
+    NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().min(1).optional(),
+    // Server-only. Base64-encoded service account JSON downloaded from
+    // Firebase → Project settings → Service accounts. We use base64 so
+    // the value survives single-line env files and CI secret stores.
+    FCM_SERVICE_ACCOUNT_JSON_B64: z.string().min(1).optional(),
+  })
+  .superRefine((data, ctx) => {
+    // If any S3 var is set, all required ones must be set — half-configured
+    // object storage should fail at boot, not on first presign request.
+    const required = {
+      S3_REGION: data.S3_REGION,
+      S3_BUCKET: data.S3_BUCKET,
+      S3_ACCESS_KEY_ID: data.S3_ACCESS_KEY_ID,
+      S3_SECRET_ACCESS_KEY: data.S3_SECRET_ACCESS_KEY,
+    };
+    const anySet = Object.values(required).some(Boolean) || data.S3_ENDPOINT;
+    const allSet = Object.values(required).every(Boolean);
+    if (anySet && !allSet) {
+      for (const [key, value] of Object.entries(required)) {
+        if (!value) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message:
+              "All of S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY must be set when object storage is configured.",
+          });
+        }
       }
     }
-  }
-});
+  });
 
 export type Env = z.infer<typeof EnvSchema>;
 
