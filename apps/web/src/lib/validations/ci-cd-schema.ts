@@ -100,6 +100,11 @@ export type CicdStepRunDTO = {
   exitCode: number | null;
   startedAt: string | null;
   finishedAt: string | null;
+  // True once the host has allocated a log file for the step. The UI uses
+  // this to decide whether to open the log stream — connecting before the
+  // file exists produces an empty SSE response that EventSource reports
+  // as a disconnect.
+  hasLogs: boolean;
 };
 
 export type CicdRunDetailDTO = CicdRunSummaryDTO & {
@@ -219,5 +224,6 @@ export function toStepRunDTO(row: CicdStepRun): CicdStepRunDTO {
     exitCode: row.exitCode,
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
+    hasLogs: row.logPath != null,
   };
 }
