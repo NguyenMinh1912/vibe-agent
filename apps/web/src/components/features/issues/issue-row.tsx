@@ -114,7 +114,7 @@ export function IssueRow({
       <span className="min-w-0 flex-1 truncate">{issue.title}</span>
       <AgentStatusIndicator
         agent={issue.agent}
-        className="hidden max-w-[16rem] sm:flex"
+        className="max-w-[6rem] sm:max-w-[16rem]"
       />
       <PriorityIcon
         priority={dbPriorityToIcon(issue.priority)}
