@@ -33,6 +33,46 @@ const EnvSchema = z.object({
   GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
   GITHUB_APP_NAME: z.string().min(1).optional(),
+
+  // Object storage (S3-compatible: real AWS S3 or MinIO).
+  // All optional so the app boots without object storage configured;
+  // getObjectStorage() throws OBJECT_STORAGE_NOT_CONFIGURED until the
+  // required fields are set. Leave S3_ENDPOINT unset to target real
+  // AWS S3; set it (and S3_FORCE_PATH_STYLE=true) for MinIO/other
+  // S3-compatible services.
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().min(1).optional(),
+  S3_BUCKET: z.string().min(1).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  S3_FORCE_PATH_STYLE: z
+    .union([z.literal("true"), z.literal("false")])
+    .default("false")
+    .transform((v) => v === "true"),
+  S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+}).superRefine((data, ctx) => {
+  // If any S3 var is set, all required ones must be set — half-configured
+  // object storage should fail at boot, not on first presign request.
+  const required = {
+    S3_REGION: data.S3_REGION,
+    S3_BUCKET: data.S3_BUCKET,
+    S3_ACCESS_KEY_ID: data.S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY: data.S3_SECRET_ACCESS_KEY,
+  };
+  const anySet = Object.values(required).some(Boolean) || data.S3_ENDPOINT;
+  const allSet = Object.values(required).every(Boolean);
+  if (anySet && !allSet) {
+    for (const [key, value] of Object.entries(required)) {
+      if (!value) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message:
+            "All of S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY must be set when object storage is configured.",
+        });
+      }
+    }
+  }
 });
 
 export type Env = z.infer<typeof EnvSchema>;
