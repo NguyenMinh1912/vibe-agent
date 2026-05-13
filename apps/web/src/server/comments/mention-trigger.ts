@@ -10,6 +10,7 @@ import { findProjectById } from "@/server/projects/project.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
+import { findCommentWithAuthorById } from "./comment.repository";
 import {
   createAgentIssueComment,
   postAgentProcessingAck,
@@ -39,10 +40,18 @@ export type MentionDispatchHandlers = {
   skipSessionIds?: Set<string>;
 };
 
+export type MentionDispatchOptions = {
+  // When the mention came from a reply, the parent comment is fetched and
+  // its body is injected into the dispatched prompt so the mentioned agent
+  // can keep context across actor boundaries.
+  parentCommentId?: string | null;
+};
+
 export async function dispatchAgentMentions(
   issueId: string,
   content: string,
   handlers: MentionDispatchHandlers,
+  options: MentionDispatchOptions = {},
 ): Promise<void> {
   const { handles } = parseMentions(content);
   if (handles.length === 0) return;
@@ -52,6 +61,10 @@ export async function dispatchAgentMentions(
   for (const a of matched) byName.set(a.name.toLowerCase(), a);
 
   const skipSessions = handlers.skipSessionIds ?? new Set<string>();
+
+  // Build the reply-context prefix once per dispatch — the parent comment
+  // is the same for every mention in the same reply.
+  const replyContext = await buildReplyContextPrefix(options.parentCommentId);
 
   for (const handle of handles) {
     const agent = byName.get(handle);
@@ -65,6 +78,7 @@ export async function dispatchAgentMentions(
         issueId,
         content,
         agent,
+        replyContext,
         skipSessions,
         handlers,
       });
@@ -88,30 +102,55 @@ export async function triggerCommentMentions(
   content: string,
   opts: MentionTriggerOptions = {},
 ): Promise<void> {
-  await dispatchAgentMentions(issueId, content, {
-    postNotice: async (body, link) => {
-      try {
-        await createAgentIssueComment(
+  await dispatchAgentMentions(
+    issueId,
+    content,
+    {
+      postNotice: async (body, link) => {
+        try {
+          await createAgentIssueComment(
+            issueId,
+            link?.agentId ?? null,
+            link?.sessionId ?? null,
+            body,
+            parentCommentId,
+          );
+        } catch (err) {
+          console.error("Failed to post mention-trigger notice", err);
+        }
+      },
+      postAck: async (agentId, sessionId) => {
+        await postAgentProcessingAck(
           issueId,
-          link?.agentId ?? null,
-          link?.sessionId ?? null,
-          body,
           parentCommentId,
+          agentId,
+          sessionId,
         );
-      } catch (err) {
-        console.error("Failed to post mention-trigger notice", err);
-      }
+      },
+      skipSessionIds: opts.skipSessionIds,
     },
-    postAck: async (agentId, sessionId) => {
-      await postAgentProcessingAck(
-        issueId,
-        parentCommentId,
-        agentId,
-        sessionId,
-      );
-    },
-    skipSessionIds: opts.skipSessionIds,
-  });
+    { parentCommentId },
+  );
+}
+
+// Fetch the parent comment and format it as a quoted-block prefix so the
+// mentioned agent — which has no shared history with the parent's author —
+// can ground its response. Returns "" when there's no parent or it has no
+// usable content.
+async function buildReplyContextPrefix(
+  parentCommentId: string | null | undefined,
+): Promise<string> {
+  if (!parentCommentId) return "";
+  const parent = await findCommentWithAuthorById(parentCommentId);
+  if (!parent) return "";
+  const body = parent.content?.trim();
+  if (!body) return "";
+  const authorLabel =
+    parent.actorType === "agent"
+      ? `@${parent.agent?.name ?? "agent"}`
+      : (parent.user?.name ?? "the user");
+  const quoted = body.replace(/\r?\n/g, "\n> ");
+  return `[Replying to a previous comment by ${authorLabel}]\n> ${quoted}\n\n`;
 }
 
 // Extract the first word of message and check if it matches a named template.
@@ -136,10 +175,11 @@ async function dispatchToAgent(args: {
   issueId: string;
   content: string;
   agent: Agent;
+  replyContext: string;
   skipSessions: Set<string>;
   handlers: MentionDispatchHandlers;
 }): Promise<void> {
-  const { issueId, content, agent, skipSessions, handlers } = args;
+  const { issueId, content, agent, replyContext, skipSessions, handlers } = args;
 
   const { contentWithoutMentions } = parseMentions(content);
 
@@ -158,7 +198,7 @@ async function dispatchToAgent(args: {
         issueId,
         kind: "agent",
         agentId: agent.id,
-        promptTemplateOverride: templateMatch.template.promptTemplate,
+        promptTemplateOverride: replyContext + templateMatch.template.promptTemplate,
       });
       await handlers.postAck(agent.id, started.id);
     } else if (contentWithoutMentions) {
@@ -166,7 +206,18 @@ async function dispatchToAgent(args: {
         issueId,
         kind: "agent",
         agentId: agent.id,
-        promptTemplateOverride: contentWithoutMentions,
+        promptTemplateOverride: replyContext + contentWithoutMentions,
+      });
+      await handlers.postAck(agent.id, started.id);
+    } else if (replyContext) {
+      // Bare @mention reply with no body — the parent comment IS the
+      // message. Layer it on top of the agent's stock prompt template so
+      // the standard issue context still resolves.
+      const started = await startSession({
+        issueId,
+        kind: "agent",
+        agentId: agent.id,
+        promptTemplateOverride: replyContext + agent.promptTemplate,
       });
       await handlers.postAck(agent.id, started.id);
     } else {
@@ -208,12 +259,19 @@ async function dispatchToAgent(args: {
       agent_model: agent.model,
       agent_execution_mode: agent.executionMode,
     });
-    await sendAgentMessage(existing.id, { prompt });
+    await sendAgentMessage(existing.id, { prompt: replyContext + prompt });
     await handlers.postAck(agent.id, existing.id);
     return;
   }
 
   if (!contentWithoutMentions) {
+    if (replyContext) {
+      // Bare @mention reply on a returning session — forward the parent
+      // comment as the new turn so the agent has something to act on.
+      await sendAgentMessage(existing.id, { prompt: replyContext.trimEnd() });
+      await handlers.postAck(agent.id, existing.id);
+      return;
+    }
     await handlers.postNotice(NEEDS_MESSAGE_NOTICE(agent.name), {
       agentId: agent.id,
       sessionId: existing.id,
@@ -221,6 +279,8 @@ async function dispatchToAgent(args: {
     return;
   }
 
-  await sendAgentMessage(existing.id, { prompt: contentWithoutMentions });
+  await sendAgentMessage(existing.id, {
+    prompt: replyContext + contentWithoutMentions,
+  });
   await handlers.postAck(agent.id, existing.id);
 }
