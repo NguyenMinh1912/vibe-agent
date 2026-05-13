@@ -4,6 +4,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
   Sheet,
   SheetContent,
@@ -11,14 +14,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
   ApiClientError,
   createIssueRequest,
   listIssueTypesRequest,
 } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   CreateIssueSchema,
   type IssueDTO,
@@ -27,14 +28,8 @@ import {
 } from "@/lib/validations/issue-schema";
 import type { IssueTypeDTO } from "@/lib/validations/issue-type-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
-import { cn } from "@/lib/utils";
 
-import {
-  PRIORITY_LABEL_DB,
-  PRIORITY_OPTIONS,
-  STATUS_LABEL_DB,
-  STATUS_OPTIONS,
-} from "./issue-display";
+import { PriorityDropdown, StatusDropdown, TypeDropdown } from "./inline-issue-fields";
 import { readLastProjectId, rememberLastProjectId } from "./last-project";
 
 type Props = {
@@ -50,7 +45,7 @@ type Props = {
     }
 );
 
-const selectClass = cn(
+const nativeSelectClass = cn(
   "flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-sm transition-colors",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
   "disabled:cursor-not-allowed disabled:opacity-50",
@@ -192,7 +187,7 @@ function CreateIssueForm({
             <Label htmlFor="issue-project">Project</Label>
             <select
               id="issue-project"
-              className={selectClass}
+              className={nativeSelectClass}
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
               disabled={projects.length === 0}
@@ -236,52 +231,23 @@ function CreateIssueForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="issue-status">Status</Label>
-            <select
-              id="issue-status"
-              className={selectClass}
-              value={status}
-              onChange={(e) => setStatus(e.target.value as IssueStatus)}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL_DB[s]}
-                </option>
-              ))}
-            </select>
+            <Label>Status</Label>
+            <StatusDropdown value={status} onChange={setStatus} variant="field" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="issue-priority">Priority</Label>
-            <select
-              id="issue-priority"
-              className={selectClass}
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as IssuePriority)}
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY_LABEL_DB[p]}
-                </option>
-              ))}
-            </select>
+            <Label>Priority</Label>
+            <PriorityDropdown value={priority} onChange={setPriority} variant="field" />
           </div>
         </div>
         {issueTypes.length > 0 ? (
           <div className="space-y-2">
-            <Label htmlFor="issue-type">Type</Label>
-            <select
-              id="issue-type"
-              className={selectClass}
+            <Label>Type</Label>
+            <TypeDropdown
               value={typeId}
-              onChange={(e) => setTypeId(e.target.value)}
-            >
-              <option value="">No type</option>
-              {issueTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              onChange={setTypeId}
+              issueTypes={issueTypes}
+              variant="field"
+            />
           </div>
         ) : null}
         {error ? (
