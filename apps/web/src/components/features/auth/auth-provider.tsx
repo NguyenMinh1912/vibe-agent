@@ -13,6 +13,7 @@ import {
   loginRequest,
   logoutRequest,
   registerRequest,
+  revokePushTokenRequest,
 } from "@/lib/api-client";
 import type {
   LoginInput,
@@ -52,6 +53,10 @@ export function AuthProvider({
   }, []);
 
   const logout = useCallback(async () => {
+    // Revoke push tokens before the session cookie is cleared so the
+    // request is still authenticated. Best-effort — a network failure
+    // here shouldn't block the user from signing out.
+    await revokePushTokenRequest().catch(() => undefined);
     await logoutRequest();
     setUser(null);
     router.replace("/login");

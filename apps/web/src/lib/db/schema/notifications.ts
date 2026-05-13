@@ -41,6 +41,7 @@ export const notificationSubjectTypeEnum = pgEnum(
 // channel implementation registers itself with the dispatcher.
 export const notificationChannelEnum = pgEnum("notification_channel", [
   "websocket",
+  "fcm",
 ]);
 
 // Per-target delivery state. The notification row is the canonical event;

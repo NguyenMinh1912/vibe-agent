@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Bell, BellOff } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { NotificationDTO } from "@/lib/validations/notification-schema";
 
 import { NotificationItem } from "./notification-item";
 import { useNotifications } from "./use-notifications";
+import { usePushNotifications } from "./use-push-notifications";
 
 type Props = {
   open: boolean;
@@ -46,6 +48,7 @@ export function NotificationPanel({
 
   return (
     <div className="flex h-[28rem] w-[22rem] flex-col">
+      <PushNotificationsCta />
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex items-center gap-1">
           <FilterTab
@@ -127,6 +130,48 @@ export function NotificationPanel({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function PushNotificationsCta() {
+  // Only renders when Firebase is configured and the user hasn't yet
+  // made a permission choice. After grant/deny we hide entirely — the
+  // OS surface is the right place to re-grant a denied permission.
+  const { supported, permission, enabling, enable, error } =
+    usePushNotifications();
+  if (!supported) return null;
+  if (permission !== "default" && permission !== "denied") return null;
+
+  if (permission === "denied") {
+    return (
+      <div className="flex items-start gap-2 border-b border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+        <BellOff className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          Browser notifications are blocked. Re-enable them in your browser
+          site settings.
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-2 text-xs">
+      <div className="flex items-start gap-2 text-muted-foreground">
+        <Bell className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          Get notified when this tab is closed.
+          {error && <span className="block text-destructive">{error}</span>}
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={() => void enable()}
+        disabled={enabling}
+        className="shrink-0 rounded bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground disabled:opacity-60"
+      >
+        {enabling ? "Enabling…" : "Enable"}
+      </button>
     </div>
   );
 }

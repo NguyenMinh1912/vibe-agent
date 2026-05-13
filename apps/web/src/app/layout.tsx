@@ -18,6 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "vibe-agent",
   description: "Issue tracker with live Claude Code sessions.",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({
