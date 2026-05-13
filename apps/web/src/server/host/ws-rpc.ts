@@ -101,9 +101,12 @@ export function createWsRpcHostClient(hostId: string): HostClient {
    * <base64>\n\n` wire format the existing route handlers expect plus
    * a 15s `: ping\n\n` heartbeat. Mirrors `terminalOutputSseStream`
    * in `http.ts` so swapping transports is a no-op for the browser.
+   *
+   * `name` is optional — omit it for CI/CD step streams, which point at
+   * a plain log file with no live tmux session to re-attach to.
    */
   function terminalOutputSseStream(
-    name: string,
+    name: string | undefined,
     outputPath: string,
     signal: AbortSignal,
   ): ReadableStream<Uint8Array> {
@@ -120,9 +123,11 @@ export function createWsRpcHostClient(hostId: string): HostClient {
         const heartbeat = setInterval(() => send(`: ping\n\n`), 15_000);
         try {
           const conn = requireConnection();
+          const params: { name?: string; outputPath: string } = { outputPath };
+          if (name) params.name = name;
           for await (const payload of conn.openStream(
             "terminal-output",
-            { name, outputPath },
+            params,
             signal,
           )) {
             send(`data: ${String(payload)}\n\n`);
@@ -452,11 +457,11 @@ export function createWsRpcHostClient(hostId: string): HostClient {
 
     // The host's `terminal-output` stream is keyed by tmux name +
     // output path; for CI/CD steps we don't need the tmux name (the
-    // log is already a plain file), so pass an empty `name`. The host
-    // stream subscribes to the file directly. Off-flag callers keep
-    // using the in-process tail-f via the spread fallback above.
+    // log is already a plain file and the tmux session is gone by the
+    // time the user opens the run), so omit `name` so the host tails
+    // the file directly without trying to re-attach pipe-pane.
     streamCiCdStep: async (_stepRunId, logPath, signal) =>
-      terminalOutputSseStream("", logPath, signal),
+      terminalOutputSseStream(undefined, logPath, signal),
   };
 }
 
