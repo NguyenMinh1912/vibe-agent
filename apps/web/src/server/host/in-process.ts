@@ -2,6 +2,7 @@ import "server-only";
 
 import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 
+import * as ciCdHost from "@/server/ci-cd/host";
 import { openInVSCode } from "@/server/editor";
 import {
   listWorktreeTree,
@@ -174,26 +175,11 @@ export const inProcessHostClient: HostClient = {
   openInVSCode,
 
   // ---- CI/CD ----------------------------------------------------------
-  // Stubs only — the runtime (tmux/git/ssh orchestration + auto-commit
-  // finalize step) lands in a follow-up commit. Calling any of these
-  // from a route today is a programmer error and will throw rather than
-  // silently no-op.
-  ensureCiCdWorktree: async () => {
-    throw new Error("ensureCiCdWorktree not implemented yet");
-  },
-  startCiCdStep: async () => {
-    throw new Error("startCiCdStep not implemented yet");
-  },
-  streamCiCdStep: async () => {
-    throw new Error("streamCiCdStep not implemented yet");
-  },
-  waitCiCdStep: async () => {
-    throw new Error("waitCiCdStep not implemented yet");
-  },
-  finalizeCiCdRun: async () => {
-    throw new Error("finalizeCiCdRun not implemented yet");
-  },
-  removeCiCdWorktree: async () => {
-    throw new Error("removeCiCdWorktree not implemented yet");
-  },
+  ensureCiCdWorktree: (input) => ciCdHost.ensureCiCdWorktree(input),
+  startCiCdStep: (input) => ciCdHost.startCiCdStep(input),
+  streamCiCdStep: async (stepRunId, logPath, signal) =>
+    ciCdHost.streamCiCdStep(stepRunId, logPath, signal),
+  waitCiCdStep: (input) => ciCdHost.waitCiCdStep(input),
+  finalizeCiCdRun: (input) => ciCdHost.finalizeCiCdRun(input),
+  removeCiCdWorktree: (input) => ciCdHost.removeCiCdWorktree(input),
 };
