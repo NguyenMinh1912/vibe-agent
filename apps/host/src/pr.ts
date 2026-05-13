@@ -16,6 +16,11 @@ export async function createPullRequest(
 ): Promise<CreatePullRequestResponse> {
   const { worktreePath, branchName } = input;
 
+  // Roll any pending edits in the worktree into a commit so the push
+  // below ships them. Title doubles as the commit subject — same
+  // one-liner the user already typed for the PR.
+  await autoCommitWorktreeChanges(worktreePath, input.title);
+
   // -u sets the upstream on first push.
   try {
     await execFileP(
@@ -66,6 +71,45 @@ export async function createPullRequest(
     );
   }
   return { url };
+}
+
+async function autoCommitWorktreeChanges(
+  worktreePath: string,
+  prTitle: string,
+): Promise<void> {
+  let porcelain = "";
+  try {
+    const { stdout } = await execFileP(
+      "git",
+      ["-C", worktreePath, "status", "--porcelain"],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+    );
+    porcelain = stdout;
+  } catch {
+    return;
+  }
+  if (!porcelain.trim()) return;
+
+  try {
+    await execFileP("git", ["-C", worktreePath, "add", "-A"], {
+      encoding: "utf8",
+      maxBuffer: MAX_BUFFER,
+    });
+    await execFileP(
+      "git",
+      ["-C", worktreePath, "commit", "-m", prTitle],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+    );
+  } catch (err) {
+    const stderr = extractStderr(err);
+    if (
+      stderr.includes("nothing to commit") ||
+      stderr.includes("no changes added to commit")
+    ) {
+      return;
+    }
+    throw HostError.unprocessable(`auto-commit failed: ${stderr.trim()}`);
+  }
 }
 
 function extractPrUrl(stdout: string): string | null {

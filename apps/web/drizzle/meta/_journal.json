@@ -330,6 +330,13 @@
       "when": 1778640622052,
       "tag": "0046_flimsy_retro_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1778642483435,
+      "tag": "0047_bright_stark_industries",
+      "breakpoints": true
     }
   ]
 }

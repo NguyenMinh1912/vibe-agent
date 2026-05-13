@@ -39,7 +39,11 @@ import {
   HostRpcTimeoutError,
 } from "@/server/host-agent/registry";
 import { findIssueById } from "@/server/issues/issue.repository";
-import { finalizePullRequest } from "@/server/issues/pr";
+import {
+  failPullRequestCreation,
+  finalizePullRequest,
+  markPrCreationPending,
+} from "@/server/issues/pr";
 import { findProjectById } from "@/server/projects/project.repository";
 import {
   issueBranchName,
@@ -282,28 +286,36 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       const project = await findProjectById(issue.projectId);
       if (!project) throw ApiError.notFound("Project not found");
 
-      // Same pre-step the HTTP adapter does — the host needs the
-      // worktree before `gh pr create` will push.
-      await ensureIssueWorktreeImpl({
-        repoPath: project.repoPath,
-        issueKey: issue.key,
-      });
+      await markPrCreationPending(issueId);
 
-      const body: CreatePullRequestRequest = {
-        worktreePath: issueWorktreePath(project.repoPath, issue.key),
-        branchName: issueBranchName(issue.key),
-        title: input.title,
-        body: input.body,
-        draft: input.draft,
-        base: input.base,
-      };
-      const result = await rpc("git.pr", body).then((raw) =>
-        CreatePullRequestResponseSchema.parse(raw),
-      );
+      // Fire-and-forget: the slow path (worktree ensure → git push → gh
+      // pr create) drains in the background. The UI flips to the
+      // pending state on this method's return and picks up the URL or
+      // the failure reason from the next `issue.updated` event.
+      void (async () => {
+        try {
+          await ensureIssueWorktreeImpl({
+            repoPath: project.repoPath,
+            issueKey: issue.key,
+          });
+          const body: CreatePullRequestRequest = {
+            worktreePath: issueWorktreePath(project.repoPath, issue.key),
+            branchName: issueBranchName(issue.key),
+            title: input.title,
+            body: input.body,
+            draft: input.draft,
+            base: input.base,
+          };
+          const result = await rpc("git.pr", body).then((raw) =>
+            CreatePullRequestResponseSchema.parse(raw),
+          );
+          await finalizePullRequest(issueId, result.url);
+        } catch (err) {
+          await failPullRequestCreation(issueId, err);
+        }
+      })();
 
-      // DB write stays on the web side — same boundary as http.ts.
-      await finalizePullRequest(issueId, result.url);
-      return result;
+      return { status: "pending" };
     },
 
     // ---- Global terminals ----------------------------------------------

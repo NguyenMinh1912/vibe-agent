@@ -1,8 +1,16 @@
 "use client";
 
-import { ExternalLink, GitBranch, GitMerge, GitPullRequest, GitPullRequestArrow, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  ExternalLink,
+  GitBranch,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestArrow,
+  Loader2,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PullRequestStateBadge } from "@/components/features/pull-requests/pull-request-state-badge";
 import { Button } from "@/components/ui/button";
@@ -29,9 +37,18 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiClientError, createPullRequestRequest, getIssuePullRequestRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  createPullRequestRequest,
+  getIssuePullRequestRequest,
+  getIssueRequest,
+} from "@/lib/api-client";
 import { mergePullRequestRequest } from "@/lib/api-client/projects";
-import type { MergePullRequestInput, PullRequestDTO } from "@/lib/validations/pull-request-schema";
+import type { PrCreationStatus } from "@/lib/validations/issue-schema";
+import type {
+  MergePullRequestInput,
+  PullRequestDTO,
+} from "@/lib/validations/pull-request-schema";
 
 const MERGE_METHODS: Array<{ value: MergePullRequestInput["mergeMethod"]; label: string }> = [
   { value: "merge", label: "Create a merge commit" },
@@ -39,12 +56,23 @@ const MERGE_METHODS: Array<{ value: MergePullRequestInput["mergeMethod"]; label:
   { value: "rebase", label: "Rebase and merge" },
 ];
 
+type LocalObservation = {
+  // "settled" observations only — the status the polling effect saw
+  // after the server finished. Polling never writes a pending status
+  // here; pending is covered by the `jobInFlight` flag.
+  status: "idle" | "failed";
+  url: string | null;
+  error: string | null;
+};
+
 type Props = {
   issueId: string;
   projectId: string;
   defaultTitle: string;
   defaultBody: string;
   existingPrUrl?: string | null;
+  prCreationStatus?: PrCreationStatus;
+  prCreationError?: string | null;
   onCreated?: (url: string) => void;
 };
 
@@ -54,6 +82,8 @@ export function CreatePrButton({
   defaultTitle,
   defaultBody,
   existingPrUrl,
+  prCreationStatus,
+  prCreationError,
   onCreated,
 }: Props) {
   const router = useRouter();
@@ -63,15 +93,81 @@ export function CreatePrButton({
   const [base, setBase] = useState("");
   const [draft, setDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [createdUrl, setCreatedUrl] = useState<string | null>(
-    existingPrUrl ?? null,
-  );
+  const [formError, setFormError] = useState<string | null>(null);
   const [createAnother, setCreateAnother] = useState(false);
   const [pr, setPr] = useState<PullRequestDTO | null>(null);
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
-  const tooltip = existingPrUrl ? "Pull request" : "Create pull request";
+  // True while a job we submitted is in flight and we haven't seen it
+  // settle yet — covers the dedicated issue page (server-rendered, no
+  // live `issue.updated` stream) where `prCreationStatus` stays stale
+  // until the next navigation.
+  const [jobInFlight, setJobInFlight] = useState(false);
+  // Last settled observation from our poller. Lets us beat stale
+  // server-rendered props by preferring this when present.
+  const [localObservation, setLocalObservation] =
+    useState<LocalObservation | null>(null);
+
+  const onCreatedRef = useRef(onCreated);
+  useEffect(() => {
+    onCreatedRef.current = onCreated;
+  });
+
+  const status: PrCreationStatus = jobInFlight
+    ? "pending"
+    : (localObservation?.status ?? prCreationStatus ?? "idle");
+  const url = jobInFlight
+    ? null
+    : (localObservation?.url ?? existingPrUrl ?? null);
+  const errorMessage = jobInFlight
+    ? null
+    : (localObservation?.error ?? prCreationError ?? null);
+  const isPending = status === "pending";
+  const isFailed = status === "failed";
+
+  const tooltip = isPending
+    ? "Creating pull request…"
+    : isFailed
+      ? `PR creation failed: ${errorMessage ?? "unknown error"}`
+      : url
+        ? "Pull request"
+        : "Create pull request";
+
+  // While a job is in flight, poll the issue endpoint as a fallback so
+  // the dedicated issue page (no project-issues subscription) still
+  // settles. Stops as soon as the status leaves "pending".
+  useEffect(() => {
+    if (!isPending) return;
+    let cancelled = false;
+    const interval = setInterval(async () => {
+      try {
+        const issue = await getIssueRequest(issueId);
+        if (cancelled) return;
+        if (issue.prCreationStatus === "pending") return;
+        setJobInFlight(false);
+        setLocalObservation({
+          status: issue.prCreationStatus,
+          url: issue.prUrl,
+          error: issue.prCreationError,
+        });
+        if (issue.prUrl) {
+          onCreatedRef.current?.(issue.prUrl);
+          router.refresh();
+          getIssuePullRequestRequest(issueId)
+            .then((data) => {
+              if (!cancelled) setPr(data);
+            })
+            .catch(() => undefined);
+        }
+      } catch {
+        // Network blip — keep polling on the next tick.
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isPending, issueId, router]);
 
   function handleOpenChange(next: boolean) {
     if (submitting) return;
@@ -81,12 +177,11 @@ export function CreatePrButton({
       setBody(defaultBody);
       setBase("");
       setDraft(false);
-      setError(null);
-      setCreatedUrl(existingPrUrl ?? null);
+      setFormError(null);
       setCreateAnother(false);
       setPr(null);
       setMergeError(null);
-      if (existingPrUrl) {
+      if (url) {
         getIssuePullRequestRequest(issueId)
           .then((data) => setPr(data))
           .catch(() => undefined);
@@ -98,29 +193,29 @@ export function CreatePrButton({
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setError("Title is required");
+      setFormError("Title is required");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setFormError(null);
     try {
       const trimmedBase = base.trim();
-      const result = await createPullRequestRequest(issueId, {
+      await createPullRequestRequest(issueId, {
         title: trimmedTitle,
         body: body.trim(),
         draft,
         ...(trimmedBase ? { base: trimmedBase } : {}),
       });
-      setCreatedUrl(result.url);
+      // Server kicked off the job on a background promise. Flip the
+      // dialog to the pending view immediately; either the parent's
+      // `issue.updated` subscription or our poll will deliver the
+      // final URL / failure.
+      setJobInFlight(true);
+      setLocalObservation(null);
       setCreateAnother(false);
-      onCreated?.(result.url);
-      // Pull the persisted prUrl back into any server-rendered parent.
       router.refresh();
-      getIssuePullRequestRequest(issueId)
-        .then((data) => setPr(data))
-        .catch(() => undefined);
     } catch (err) {
-      setError(
+      setFormError(
         err instanceof ApiClientError ? err.message : "Failed to create PR",
       );
     } finally {
@@ -148,7 +243,9 @@ export function CreatePrButton({
     }
   }
 
-  const showLink = createdUrl && !createAnother;
+  const showLink = !!url && !createAnother && !isPending;
+  const showPending = isPending && !createAnother;
+  const showFailure = isFailed && !createAnother && !url;
 
   return (
     <>
@@ -161,8 +258,14 @@ export function CreatePrButton({
               size="icon-sm"
               onClick={() => handleOpenChange(true)}
               aria-label={tooltip}
+              className="relative"
             >
               <GitPullRequestArrow className="size-4" />
+              {isPending ? (
+                <Loader2 className="absolute -right-0.5 -top-0.5 size-3 animate-spin text-primary" />
+              ) : isFailed ? (
+                <AlertCircle className="absolute -right-0.5 -top-0.5 size-3 text-destructive" />
+              ) : null}
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">{tooltip}</TooltipContent>
@@ -178,14 +281,60 @@ export function CreatePrButton({
               <code className="rounded bg-muted px-1 py-0.5 text-xs">
                 gh pr create
               </code>{" "}
-              from the worktree.
+              from the worktree. Uncommitted changes are auto-committed
+              before the push.
             </DialogDescription>
           </DialogHeader>
 
-          {showLink ? (
+          {showPending ? (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-md border border-border/60 px-3 py-3">
+                <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-medium">Creating pull request…</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Committing any pending changes, pushing the branch, and
+                    opening the PR in the background. You can close this
+                    dialog — the icon will update once the URL is ready.
+                  </p>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" onClick={() => handleOpenChange(false)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : showFailure ? (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
+                <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-medium text-destructive">
+                    PR creation failed
+                  </p>
+                  <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                    {errorMessage ?? "Unknown error"}
+                  </p>
+                </div>
+              </div>
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCreateAnother(true)}
+                >
+                  Try again
+                </Button>
+                <Button type="button" onClick={() => handleOpenChange(false)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : showLink ? (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                {existingPrUrl && createdUrl === existingPrUrl
+                {existingPrUrl
                   ? "A pull request already exists for this issue."
                   : "Pull request created successfully."}
               </p>
@@ -197,7 +346,7 @@ export function CreatePrButton({
                     <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
                   )}
                   <a
-                    href={createdUrl}
+                    href={url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="min-w-0 flex-1 text-sm transition-colors"
@@ -317,9 +466,9 @@ export function CreatePrButton({
                   Draft
                 </label>
               </div>
-              {error ? (
+              {formError ? (
                 <p className="text-sm text-destructive" role="alert">
-                  {error}
+                  {formError}
                 </p>
               ) : null}
               <DialogFooter>
@@ -332,7 +481,7 @@ export function CreatePrButton({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? "Creating…" : "Create PR"}
+                  {submitting ? "Submitting…" : "Create PR"}
                 </Button>
               </DialogFooter>
             </form>

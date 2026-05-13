@@ -2,12 +2,12 @@ import type { GlobalTerminalDTO } from "@/lib/validations/global-terminal-schema
 import type {
   CreateIssueInput,
   CreatePrInput,
+  CreatePullRequestAccepted,
   IssueDiffDTO,
   IssueDTO,
   IssueKind,
   IssuePriority,
   IssueStatus,
-  PullRequestDTO,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
 import type { PullRequestDTO as GithubPullRequestDTO } from "@/lib/validations/pull-request-schema";
@@ -157,11 +157,14 @@ export function getIssueDiffRequest(issueId: string): Promise<IssueDiffDTO> {
 export function createPullRequestRequest(
   issueId: string,
   input: CreatePrInput,
-): Promise<PullRequestDTO> {
-  return apiFetch<PullRequestDTO>(`/api/v1/issues/${issueId}/pr`, {
-    method: "POST",
-    json: input,
-  });
+): Promise<CreatePullRequestAccepted> {
+  return apiFetch<CreatePullRequestAccepted>(
+    `/api/v1/issues/${issueId}/pr`,
+    {
+      method: "POST",
+      json: input,
+    },
+  );
 }
 
 export function getIssuePullRequestRequest(

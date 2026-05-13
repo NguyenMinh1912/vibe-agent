@@ -55,6 +55,8 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
     priority: row.priority,
     typeId: row.typeId ?? null,
     prUrl: row.prUrl,
+    prCreationStatus: row.prCreationStatus,
+    prCreationError: row.prCreationError,
     agent: agent ? sessionToAgentSnapshot(agent) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

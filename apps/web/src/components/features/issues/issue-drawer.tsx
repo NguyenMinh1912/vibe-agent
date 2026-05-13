@@ -227,6 +227,8 @@ export function IssueDrawer({
                     defaultTitle={issue.title}
                     defaultBody={issue.description ?? ""}
                     existingPrUrl={issue.prUrl}
+                    prCreationStatus={issue.prCreationStatus}
+                    prCreationError={issue.prCreationError}
                     onCreated={(url) =>
                       onIssueUpdate?.({ ...issue, prUrl: url })
                     }

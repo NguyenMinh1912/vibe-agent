@@ -66,6 +66,8 @@ export default async function IssueDetailPage({
             defaultTitle={issue.title}
             defaultBody={issue.description ?? ""}
             existingPrUrl={issue.prUrl}
+            prCreationStatus={issue.prCreationStatus}
+            prCreationError={issue.prCreationError}
           />
           <OpenOnlineEditorButton projectId={project.id} issueId={issue.id} />
           <OpenInVSCodeButton issueId={issue.id} />

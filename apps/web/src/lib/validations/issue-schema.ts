@@ -84,6 +84,13 @@ export type IssueAgentSnapshot = {
   updatedAt: string;
 };
 
+// State of the most recent async `gh pr create` job for an issue. The
+// API now returns immediately and the actual push + PR creation runs in
+// the background — clients watch this field on `issue.updated` events to
+// know when the URL lands or the job fails.
+export const PrCreationStatusSchema = z.enum(["idle", "pending", "failed"]);
+export type PrCreationStatus = z.infer<typeof PrCreationStatusSchema>;
+
 export type IssueDTO = {
   id: string;
   projectId: string;
@@ -97,6 +104,8 @@ export type IssueDTO = {
   priority: IssuePriority;
   typeId: string | null;
   prUrl: string | null;
+  prCreationStatus: PrCreationStatus;
+  prCreationError: string | null;
   agent: IssueAgentSnapshot | null;
   createdAt: string;
   updatedAt: string;
@@ -139,6 +148,10 @@ export const CreatePrSchema = z.object({
 });
 export type CreatePrInput = z.infer<typeof CreatePrSchema>;
 
-export type PullRequestDTO = {
-  url: string;
+// Response from POST /issues/:id/pr. The endpoint accepts the job and
+// returns before the background work finishes — clients should pick the
+// final URL up from the next `issue.updated` event (or by polling the
+// issue) and surface `prCreationError` when status flips to "failed".
+export type CreatePullRequestAccepted = {
+  status: PrCreationStatus;
 };
