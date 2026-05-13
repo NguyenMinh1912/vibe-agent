@@ -2,6 +2,7 @@ export {
   createAgentIssueComment,
   createIssueComment,
   deleteComment,
+  getCommentById,
   listIssueComments,
   postAgentProcessingAck,
   updateComment,
