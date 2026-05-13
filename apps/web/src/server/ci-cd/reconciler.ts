@@ -1,5 +1,10 @@
 import "server-only";
 
+import { and, eq, isNull, lt } from "drizzle-orm";
+
+import { db } from "@/lib/db";
+import { cicdRuns, cicdStepRuns } from "@/lib/db/schema/ci-cd";
+
 import { cancelCiCdStep } from "./host";
 import {
   listNonTerminalRuns,
@@ -59,5 +64,107 @@ export async function reconcileStuckCiCdRuns(): Promise<void> {
         err,
       );
     }
+  }
+}
+
+/**
+ * Default time-to-live for a `pending` run that has never received a
+ * `run_started` event. 60s comfortably covers a slow `git fetch` /
+ * `git worktree add` on a cold repo without leaving the UI staring at
+ * an indefinite "pending" badge when the host-side pipeline is broken.
+ */
+const DEFAULT_PENDING_TTL_MS = 60_000;
+
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Periodic watchdog that fails any run sitting in `pending` past
+ * {@link DEFAULT_PENDING_TTL_MS} without ever receiving a
+ * `run_started` event from the host (i.e. `started_at IS NULL`).
+ *
+ * Why this exists (VIBE-150): when the host receives `cicd.startRun`
+ * but its lifecycle events never make it back to web — outbox relay
+ * not running, host died between `accepted: true` and the first emit,
+ * ingest rejecting on a hostId mismatch — the run row sits at
+ * `pending` indefinitely. The UI just renders "Waiting for step to
+ * start…" forever and the user has no signal that something broke.
+ *
+ * Scope is deliberately narrow:
+ *  - `status = 'pending'` (no `run_started` ingested),
+ *  - `started_at IS NULL` (defence in depth — `applyRunStarted` is the
+ *    only path that sets it, but pin both predicates anyway so a future
+ *    refactor can't silently widen the sweep),
+ *  - `created_at` older than the TTL.
+ *
+ * `running` rows are left alone — they have an active host working on
+ * them and the existing startup reconciler already handles the
+ * crash-mid-run case.
+ */
+export async function sweepStuckPendingRuns(
+  ttlMs: number = DEFAULT_PENDING_TTL_MS,
+): Promise<void> {
+  const cutoff = new Date(Date.now() - ttlMs);
+  const stuck = await db
+    .select({ id: cicdRuns.id })
+    .from(cicdRuns)
+    .where(
+      and(
+        eq(cicdRuns.status, "pending"),
+        isNull(cicdRuns.startedAt),
+        lt(cicdRuns.createdAt, cutoff),
+      ),
+    );
+  if (stuck.length === 0) return;
+
+  const now = new Date();
+  for (const { id } of stuck) {
+    try {
+      await updateRun(id, { status: "failed", finishedAt: now });
+      await db
+        .update(cicdStepRuns)
+        .set({ status: "cancelled", finishedAt: now })
+        .where(
+          and(
+            eq(cicdStepRuns.runId, id),
+            eq(cicdStepRuns.status, "pending"),
+          ),
+        );
+      console.log(
+        `[ci-cd watchdog] failed pending run ${id} (no run_started after ${ttlMs}ms)`,
+      );
+    } catch (err) {
+      console.error(`[ci-cd watchdog] failed to sweep run ${id}`, err);
+    }
+  }
+}
+
+/**
+ * Start the periodic watchdog. Safe to call once at server boot —
+ * subsequent calls are no-ops so HMR doesn't stack timers. Returns a
+ * `stop` handle for tests/teardown.
+ */
+export function startPendingRunWatchdog(opts?: {
+  intervalMs?: number;
+  ttlMs?: number;
+}): { stop: () => void } {
+  if (watchdogTimer) {
+    return { stop: stopPendingRunWatchdog };
+  }
+  const interval = opts?.intervalMs ?? 15_000;
+  const ttl = opts?.ttlMs ?? DEFAULT_PENDING_TTL_MS;
+  watchdogTimer = setInterval(() => {
+    void sweepStuckPendingRuns(ttl).catch((err) => {
+      console.error("[ci-cd watchdog] sweep failed", err);
+    });
+  }, interval);
+  // Don't keep the process alive just for the watchdog tick.
+  watchdogTimer.unref?.();
+  return { stop: stopPendingRunWatchdog };
+}
+
+export function stopPendingRunWatchdog(): void {
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
   }
 }
