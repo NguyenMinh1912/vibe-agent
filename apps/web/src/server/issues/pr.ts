@@ -4,7 +4,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
-import type { CreatePrInput } from "@/lib/validations/issue-schema";
+import type {
+  CreatePrInput,
+  CreatePullRequestAccepted,
+} from "@/lib/validations/issue-schema";
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { getValidGithubAccessToken } from "@/server/projects/github/access-token";
 import { findProjectById } from "@/server/projects/project.repository";
@@ -13,124 +16,190 @@ import {
   issueBranchName,
 } from "@/server/sessions/worktree";
 
-import { findLatestAgentSessionByIssue } from "@/server/sessions/session.repository";
-
-import { publishIssueEvent } from "./issue.events";
+import { refreshIssueAgentSnapshot } from "./issue.service";
 import { findIssueById, updateIssue } from "./issue.repository";
 
 const execFileP = promisify(execFile);
 
 const MAX_BUFFER = 8 * 1024 * 1024;
 
-export type CreatePullRequestResult = {
-  url: string;
-};
-
 export async function createPullRequest(
   issueId: string,
   input: CreatePrInput,
-): Promise<CreatePullRequestResult> {
+): Promise<CreatePullRequestAccepted> {
   const issue = await findIssueById(issueId);
   if (!issue) throw ApiError.notFound("Issue not found");
   const project = await findProjectById(issue.projectId);
   if (!project) throw ApiError.notFound("Project not found");
 
-  const worktreePath = await ensureIssueWorktree({
-    repoPath: project.repoPath,
-    issueKey: issue.key,
-  });
-  const branchName = issueBranchName(issue.key);
+  await markPrCreationPending(issueId);
+  void runCreatePullRequestJob(issueId, input);
+  return { status: "pending" };
+}
 
-  // Push the branch so gh can target it. -u sets the upstream on first push.
+async function runCreatePullRequestJob(
+  issueId: string,
+  input: CreatePrInput,
+): Promise<void> {
   try {
-    await execFileP(
-      "git",
-      ["-C", worktreePath, "push", "-u", "origin", branchName],
-      { encoding: "utf8", maxBuffer: MAX_BUFFER },
-    );
-  } catch (err) {
-    const stderr = extractStderr(err);
-    if (isMissingBinary(stderr, "git")) {
-      throw ApiError.unprocessable("git is not installed on the server");
-    }
-    throw ApiError.unprocessable(`git push failed: ${stderr.trim()}`);
-  }
+    const issue = await findIssueById(issueId);
+    if (!issue) return;
+    const project = await findProjectById(issue.projectId);
+    if (!project) return;
 
-  const args = ["pr", "create", "--title", input.title];
-  args.push("--body", input.body ?? "");
-  if (input.draft) args.push("--draft");
-  if (input.base) args.push("--base", input.base);
-
-  let stdout: string;
-  try {
-    const result = await execFileP("gh", args, {
-      cwd: worktreePath,
-      encoding: "utf8",
-      maxBuffer: MAX_BUFFER,
+    const worktreePath = await ensureIssueWorktree({
+      repoPath: project.repoPath,
+      issueKey: issue.key,
     });
-    stdout = result.stdout;
-  } catch (err) {
-    const stderr = extractStderr(err);
-    if (isMissingBinary(stderr, "gh")) {
-      throw ApiError.unprocessable(
-        "gh CLI is not installed on the server. Install it from https://cli.github.com/",
-      );
-    }
-    if (/not (logged in|authenticated)/i.test(stderr)) {
-      throw ApiError.unprocessable(
-        "gh CLI is not authenticated. Run `gh auth login` on the server.",
-      );
-    }
-    throw ApiError.unprocessable(`gh pr create failed: ${stderr.trim()}`);
-  }
+    const branchName = issueBranchName(issue.key);
 
-  const url = extractPrUrl(stdout);
-  if (!url) {
-    throw ApiError.unprocessable(
-      `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
-    );
+    // Roll any pending edits in the worktree into a commit so the push
+    // below actually ships them. The PR title doubles as the commit
+    // subject — it's the same one-liner the user already typed.
+    await autoCommitWorktreeChanges(worktreePath, input.title);
+
+    try {
+      await execFileP(
+        "git",
+        ["-C", worktreePath, "push", "-u", "origin", branchName],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      );
+    } catch (err) {
+      const stderr = extractStderr(err);
+      if (isMissingBinary(stderr, "git")) {
+        throw new Error("git is not installed on the server");
+      }
+      throw new Error(`git push failed: ${stderr.trim()}`);
+    }
+
+    const args = ["pr", "create", "--title", input.title];
+    args.push("--body", input.body ?? "");
+    if (input.draft) args.push("--draft");
+    if (input.base) args.push("--base", input.base);
+
+    let stdout: string;
+    try {
+      const result = await execFileP("gh", args, {
+        cwd: worktreePath,
+        encoding: "utf8",
+        maxBuffer: MAX_BUFFER,
+      });
+      stdout = result.stdout;
+    } catch (err) {
+      const stderr = extractStderr(err);
+      if (isMissingBinary(stderr, "gh")) {
+        throw new Error(
+          "gh CLI is not installed on the server. Install it from https://cli.github.com/",
+        );
+      }
+      if (/not (logged in|authenticated)/i.test(stderr)) {
+        throw new Error(
+          "gh CLI is not authenticated. Run `gh auth login` on the server.",
+        );
+      }
+      throw new Error(`gh pr create failed: ${stderr.trim()}`);
+    }
+
+    const url = extractPrUrl(stdout);
+    if (!url) {
+      throw new Error(
+        `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
+      );
+    }
+    await finalizePullRequest(issueId, url);
+  } catch (err) {
+    await failPullRequestCreation(issueId, err);
   }
-  await finalizePullRequest(issueId, url);
-  return { url };
 }
 
 /**
- * Persist the PR URL on the issue row and broadcast an `issue.updated`
- * event. Shared between the in-process `createPullRequest` above and the
- * HTTP HostClient impl that delegates the actual git/gh work to the host
- * service — both still need the DB write and the live UI refresh.
+ * Mark the issue's PR-creation job as `pending` and broadcast the update
+ * so the UI flips into a spinner immediately. Shared by the in-process
+ * orchestrator and the ws-rpc adapter — both need to do this before
+ * kicking the actual git work onto a background promise.
+ */
+export async function markPrCreationPending(issueId: string): Promise<void> {
+  const updated = await updateIssue(issueId, {
+    prCreationStatus: "pending",
+    prCreationError: null,
+  });
+  if (!updated) return;
+  await refreshIssueAgentSnapshot(issueId);
+}
+
+/**
+ * Persist the PR URL on the issue row, reset the creation status, and
+ * broadcast an `issue.updated` event. Shared between the in-process
+ * runner and the ws-rpc adapter so the UI sees the final URL via the
+ * standard project-issues stream.
  */
 export async function finalizePullRequest(
   issueId: string,
   url: string,
 ): Promise<void> {
-  const updated = await updateIssue(issueId, { prUrl: url });
-  if (!updated) return;
-  const agent = await findLatestAgentSessionByIssue(updated.id);
-  publishIssueEvent(updated.projectId, {
-    type: "issue.updated",
-    issue: {
-      id: updated.id,
-      projectId: updated.projectId,
-      key: updated.key,
-      title: updated.title,
-      description: updated.description,
-      kind: updated.kind,
-      status: updated.status,
-      priority: updated.priority,
-      typeId: updated.typeId ?? null,
-      prUrl: updated.prUrl,
-      agent: agent
-        ? {
-            status: agent.agentRunStatus,
-            currentTask: agent.currentTask,
-            updatedAt: agent.updatedAt.toISOString(),
-          }
-        : null,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    },
+  const updated = await updateIssue(issueId, {
+    prUrl: url,
+    prCreationStatus: "idle",
+    prCreationError: null,
   });
+  if (!updated) return;
+  await refreshIssueAgentSnapshot(issueId);
+}
+
+/**
+ * Record a failed `gh pr create` attempt so the UI can surface the
+ * reason inline next to the button. Shared with the ws-rpc adapter.
+ */
+export async function failPullRequestCreation(
+  issueId: string,
+  err: unknown,
+): Promise<void> {
+  const message = err instanceof Error ? err.message : String(err);
+  const updated = await updateIssue(issueId, {
+    prCreationStatus: "failed",
+    prCreationError: message,
+  });
+  if (!updated) return;
+  await refreshIssueAgentSnapshot(issueId);
+}
+
+async function autoCommitWorktreeChanges(
+  worktreePath: string,
+  prTitle: string,
+): Promise<void> {
+  let porcelain = "";
+  try {
+    const { stdout } = await execFileP(
+      "git",
+      ["-C", worktreePath, "status", "--porcelain"],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+    );
+    porcelain = stdout;
+  } catch {
+    return;
+  }
+  if (!porcelain.trim()) return;
+
+  try {
+    await execFileP("git", ["-C", worktreePath, "add", "-A"], {
+      encoding: "utf8",
+      maxBuffer: MAX_BUFFER,
+    });
+    await execFileP(
+      "git",
+      ["-C", worktreePath, "commit", "-m", prTitle],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+    );
+  } catch (err) {
+    const stderr = extractStderr(err);
+    if (
+      stderr.includes("nothing to commit") ||
+      stderr.includes("no changes added to commit")
+    ) {
+      return;
+    }
+    throw new Error(`auto-commit failed: ${stderr.trim()}`);
+  }
 }
 
 function extractPrUrl(stdout: string): string | null {

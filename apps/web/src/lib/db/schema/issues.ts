@@ -26,6 +26,16 @@ export const issuePriorityEnum = pgEnum("issue_priority", [
 // `issue_types` taxonomy).
 export const issueKindEnum = pgEnum("issue_kind", ["issue", "conversation"]);
 
+// Tracks an async `gh pr create` job kicked off from the UI. The actual
+// push + PR creation happens on a background promise so the request
+// returns immediately; consumers watch `prCreationStatus` (and the live
+// `issue.updated` stream) to know when the URL is ready.
+export const prCreationStatusEnum = pgEnum("pr_creation_status", [
+  "idle",
+  "pending",
+  "failed",
+]);
+
 export const issues = pgTable("issues", {
   id: uuid("id").primaryKey().defaultRandom(),
   projectId: uuid("project_id")
@@ -44,6 +54,10 @@ export const issues = pgTable("issues", {
     onDelete: "set null",
   }),
   prUrl: text("pr_url"),
+  prCreationStatus: prCreationStatusEnum("pr_creation_status")
+    .notNull()
+    .default("idle"),
+  prCreationError: text("pr_creation_error"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

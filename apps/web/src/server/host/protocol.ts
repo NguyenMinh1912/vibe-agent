@@ -33,7 +33,10 @@ import type {
   ProjectFileEntryDTO,
   SearchProjectFilesQuery,
 } from "@/lib/validations/filesystem-schema";
-import type { CreatePrInput } from "@/lib/validations/issue-schema";
+import type {
+  CreatePrInput,
+  CreatePullRequestAccepted,
+} from "@/lib/validations/issue-schema";
 import type {
   ListProjectPullRequestsQuery,
   MergePullRequestInput,
@@ -48,7 +51,6 @@ import type {
 } from "@/lib/validations/session-schema";
 import type { OpenEditorResult } from "@/server/editor";
 import type { IssueDiff } from "@/server/issues/diff";
-import type { CreatePullRequestResult } from "@/server/issues/pr";
 import type {
   CommitResult,
   ScmFileDiff,
@@ -228,7 +230,7 @@ export interface HostClient {
   createPullRequest(
     issueId: string,
     input: CreatePrInput,
-  ): Promise<CreatePullRequestResult>;
+  ): Promise<CreatePullRequestAccepted>;
   getIssuePullRequest(issueId: string): Promise<PullRequestDTO | null>;
   listProjectPullRequests(
     projectId: string,

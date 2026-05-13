@@ -1,5 +1,4 @@
 import {
-  created,
   handler,
   ok,
   parseJson,
@@ -18,11 +17,15 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
   return ok(pr);
 });
 
+// Async-accept handler. The PR job (git push + gh pr create + optional
+// auto-commit) drains on a background promise so the request returns
+// in <100ms even on slow networks. The UI listens to the issue stream
+// (`issue.updated`) for the final `prUrl` or `prCreationError`.
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
   const input = await parseJson(req, CreatePrSchema);
   const host = await getHostClientForUser(session.user.id);
   const result = await host.createPullRequest(id, input);
-  return created(result);
+  return ok(result, { status: 202 });
 });
