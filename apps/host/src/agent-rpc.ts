@@ -4,6 +4,9 @@ import {
   AgentReattachRequestSchema,
   AgentRunRequestSchema,
   BrowseFolderRequestSchema,
+  CicdCancelRunRequestSchema,
+  CicdRemoveWorktreeRequestSchema,
+  CicdStartRunRequestSchema,
   CreateFolderRequestSchema,
   CreatePullRequestRequestSchema,
   EnsureIssueWorktreeRequestSchema,
@@ -25,6 +28,7 @@ import {
   reattachAgentRun,
   startAgentRun,
 } from "./agent/runtime";
+import * as cicdRuntime from "./ci-cd/runtime";
 import { getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
@@ -169,5 +173,22 @@ export const methods: Record<string, MethodHandler> = {
     const input = AgentCleanupRequestSchema.parse(params);
     await cleanupAgentRun(input);
     return null;
+  },
+
+  // ---- CI/CD runtime -------------------------------------------------
+
+  "cicd.startRun": async (params) => {
+    const input = CicdStartRunRequestSchema.parse(params);
+    return cicdRuntime.startRun(input);
+  },
+
+  "cicd.cancelRun": async (params) => {
+    const input = CicdCancelRunRequestSchema.parse(params);
+    return cicdRuntime.cancelRun(input.runId);
+  },
+
+  "cicd.removeWorktree": async (params) => {
+    const input = CicdRemoveWorktreeRequestSchema.parse(params);
+    return cicdRuntime.removeWorktree(input);
   },
 };

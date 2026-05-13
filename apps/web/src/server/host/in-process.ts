@@ -182,4 +182,27 @@ export const inProcessHostClient: HostClient = {
   waitCiCdStep: (input) => ciCdHost.waitCiCdStep(input),
   finalizeCiCdRun: (input) => ciCdHost.finalizeCiCdRun(input),
   removeCiCdWorktree: (input) => ciCdHost.removeCiCdWorktree(input),
+
+  // ---- CI/CD host runtime (VIBE-145) ----------------------------------
+  // The host-routed CI/CD path requires a paired host service. In the
+  // pure in-process path (no agent-link WS, CICD_RUN_ON_HOST=true)
+  // there's no apps/host runtime to dispatch into; refuse loudly so
+  // the operator knows to start one or flip the flag off.
+  cicdStartRun: () => {
+    throw cicdNotAvailable();
+  },
+  cicdCancelRun: () => {
+    throw cicdNotAvailable();
+  },
+  cicdRemoveWorktreeAndState: () => {
+    throw cicdNotAvailable();
+  },
 };
+
+function cicdNotAvailable(): Error {
+  return new Error(
+    "CICD_RUN_ON_HOST=true requires a paired host service. " +
+      "Start it with `pnpm host:dev` (and register it via /hosts) or " +
+      "set CICD_RUN_ON_HOST=false to use the legacy in-process orchestrator.",
+  );
+}

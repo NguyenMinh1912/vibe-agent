@@ -1,6 +1,8 @@
 import {
   bigint,
+  index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -161,6 +163,29 @@ export const cicdSshCredentials = pgTable(
   ],
 );
 
+// Idempotency ledger written by the internal CI/CD events ingest endpoint
+// (host outbox relay → web). Pure debugging + dedupe surface: the actual
+// run / step state lives on `cicd_runs` / `cicd_step_runs`. No FK to
+// `cicd_runs` so a deleted run leaves the log intact for incident review;
+// cascade only on the host that produced the events.
+export const cicdEventLog = pgTable(
+  "cicd_event_log",
+  {
+    eventId: text("event_id").primaryKey(),
+    runId: uuid("run_id").notNull(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => hosts.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    payload: jsonb("payload").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("cicd_event_log_run_seq_unique").on(table.runId, table.seq),
+    index("cicd_event_log_run_id_idx").on(table.runId),
+  ],
+);
+
 export type CicdWorkflow = typeof cicdWorkflows.$inferSelect;
 export type NewCicdWorkflow = typeof cicdWorkflows.$inferInsert;
 export type CicdRun = typeof cicdRuns.$inferSelect;
@@ -169,3 +194,5 @@ export type CicdStepRun = typeof cicdStepRuns.$inferSelect;
 export type NewCicdStepRun = typeof cicdStepRuns.$inferInsert;
 export type CicdSshCredential = typeof cicdSshCredentials.$inferSelect;
 export type NewCicdSshCredential = typeof cicdSshCredentials.$inferInsert;
+export type CicdEventLogEntry = typeof cicdEventLog.$inferSelect;
+export type NewCicdEventLogEntry = typeof cicdEventLog.$inferInsert;

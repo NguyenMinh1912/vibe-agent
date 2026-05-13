@@ -1,8 +1,13 @@
 import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 
 import { startAgentClient } from "./agent-client";
+import { reconcileCicdRuns } from "./ci-cd/reconciler";
 import { closeHostDb, openHostDb, resolveDbPath } from "./db";
-import { startOutboxRelay, type RelayHandle } from "./outbox/relay";
+import {
+  startAgentEventOutboxRelay,
+  startCicdEventOutboxRelay,
+  type RelayHandle,
+} from "./outbox/relay";
 
 // Streaming registration kept for the agent runtime's internal use —
 // the WS streaming server that used to consume these has been retired
@@ -61,19 +66,35 @@ export async function startHostService(
 
   registerStreamsOnce();
 
-  // The outbox relay drains agent_events / event_outbox to the web's
-  // ingest endpoint. When no app URL is configured (e.g. dev with the
-  // web app off) events still queue durably in SQLite and drain on the
-  // next boot — there's no other writer/reader for the outbox so
-  // nothing is lost.
-  let relayHandle: RelayHandle | null = null;
+  // CI/CD reconciler must run BEFORE the outbox relay so any catch-up
+  // events (synthesised step_finished / run_finished for runs whose
+  // tmux is gone) are queued before the relay's first tick — otherwise
+  // the relay races the reconciler and web's view of the run can be
+  // briefly inconsistent. See VIBE-145 plan §12 risk 4.
+  try {
+    await reconcileCicdRuns();
+  } catch (err) {
+    console.error("[host] ci-cd reconciler failed:", err);
+  }
+
+  // Outbox relays drain agent_events / event_outbox and
+  // cicd_event_outbox to the web's ingest endpoints. When no app URL
+  // is configured (e.g. dev with the web app off) events still queue
+  // durably in SQLite and drain on the next boot — there's no other
+  // writer/reader for the outbox so nothing is lost.
+  const relayHandles: RelayHandle[] = [];
   const webBaseUrl = (options.webBaseUrl ?? process.env.APP_URL)?.trim();
   if (webBaseUrl) {
-    relayHandle = startOutboxRelay({ webBaseUrl, apiKey: agentApiKey });
-    console.log(`[host] outbox relay -> ${webBaseUrl}`);
+    relayHandles.push(
+      startAgentEventOutboxRelay({ webBaseUrl, apiKey: agentApiKey }),
+    );
+    relayHandles.push(
+      startCicdEventOutboxRelay({ webBaseUrl, apiKey: agentApiKey }),
+    );
+    console.log(`[host] outbox relays -> ${webBaseUrl}`);
   } else {
     console.log(
-      "[host] no app URL configured — outbox relay disabled (events stay queued in SQLite)",
+      "[host] no app URL configured — outbox relays disabled (events stay queued in SQLite)",
     );
   }
 
@@ -104,9 +125,9 @@ export async function startHostService(
         console.error("[host] error stopping agent client:", err);
       }
     }
-    if (relayHandle) {
+    for (const handle of relayHandles) {
       try {
-        await relayHandle.stop();
+        await handle.stop();
       } catch (err) {
         console.error("[host] error stopping relay:", err);
       }
@@ -130,9 +151,9 @@ export async function startHostService(
           // best-effort
         }
       }
-      if (relayHandle) {
+      for (const handle of relayHandles) {
         try {
-          await relayHandle.stop();
+          await handle.stop();
         } catch {
           // best-effort
         }
