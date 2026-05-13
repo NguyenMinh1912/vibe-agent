@@ -1,9 +1,12 @@
 "use client";
 
+import { Square } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { getRunRequest } from "@/lib/api-client";
+import { cancelRunRequest, getRunRequest } from "@/lib/api-client";
+import { ApiClientError } from "@/lib/api-client/fetch";
 import { formatDateTime } from "@/lib/date-format";
 import type { CicdRunDetailDTO } from "@/lib/validations/ci-cd-schema";
 
@@ -20,11 +23,28 @@ export function RunDetailPanel({
   const [selectedStepId, setSelectedStepId] = useState<string>(
     pickInterestingStep(initialRun) ?? initialRun.steps[0]?.id ?? "",
   );
+  const [cancelling, setCancelling] = useState(false);
 
   const inFlight =
     run.status === "pending" ||
     run.status === "running" ||
     run.steps.some((s) => s.status === "running");
+
+  async function handleCancel() {
+    if (!confirm("Cancel this run?")) return;
+    setCancelling(true);
+    try {
+      const updated = await cancelRunRequest(run.id);
+      setRun((prev) => ({ ...prev, ...updated }));
+      toast.success("Cancellation requested");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiClientError ? err.message : "Failed to cancel run",
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   useEffect(() => {
     if (!inFlight) return;
@@ -69,6 +89,17 @@ export function RunDetailPanel({
           <span className="font-mono text-xs text-muted-foreground">
             commit {run.commitSha.slice(0, 8)}
           </span>
+        )}
+        {inFlight && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleCancel}
+            disabled={cancelling}
+          >
+            <Square className="size-3.5" />
+            {cancelling ? "Cancelling…" : "Cancel"}
+          </Button>
         )}
       </header>
 

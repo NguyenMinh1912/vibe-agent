@@ -5,12 +5,15 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   cicdRuns,
+  cicdSshCredentials,
   cicdStepRuns,
   cicdWorkflows,
   type CicdRun,
+  type CicdSshCredential,
   type CicdStepRun,
   type CicdWorkflow,
   type NewCicdRun,
+  type NewCicdSshCredential,
   type NewCicdStepRun,
   type NewCicdWorkflow,
 } from "@/lib/db/schema/ci-cd";
@@ -115,6 +118,10 @@ export async function updateRun(
   return row ?? null;
 }
 
+export async function deleteRun(id: string): Promise<void> {
+  await db.delete(cicdRuns).where(eq(cicdRuns.id, id));
+}
+
 // ---- Step runs ----------------------------------------------------------
 
 export async function insertStepRun(
@@ -157,4 +164,68 @@ export async function findStepRun(
     .where(and(eq(cicdStepRuns.runId, runId), eq(cicdStepRuns.id, stepRunId)))
     .limit(1);
   return row ?? null;
+}
+
+// ---- SSH credentials ----------------------------------------------------
+
+export async function listSshCredentialsByProject(
+  projectId: string,
+): Promise<CicdSshCredential[]> {
+  return db
+    .select()
+    .from(cicdSshCredentials)
+    .where(eq(cicdSshCredentials.projectId, projectId))
+    .orderBy(asc(cicdSshCredentials.name));
+}
+
+export async function findSshCredentialById(
+  id: string,
+): Promise<CicdSshCredential | null> {
+  const [row] = await db
+    .select()
+    .from(cicdSshCredentials)
+    .where(eq(cicdSshCredentials.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function findSshCredentialByName(
+  projectId: string,
+  name: string,
+): Promise<CicdSshCredential | null> {
+  const [row] = await db
+    .select()
+    .from(cicdSshCredentials)
+    .where(
+      and(
+        eq(cicdSshCredentials.projectId, projectId),
+        eq(cicdSshCredentials.name, name),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function insertSshCredential(
+  data: NewCicdSshCredential,
+): Promise<CicdSshCredential> {
+  const [row] = await db.insert(cicdSshCredentials).values(data).returning();
+  if (!row) throw new Error("Failed to insert SSH credential");
+  return row;
+}
+
+export async function updateSshCredential(
+  id: string,
+  data: Partial<NewCicdSshCredential>,
+): Promise<CicdSshCredential | null> {
+  const [row] = await db
+    .update(cicdSshCredentials)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(cicdSshCredentials.id, id))
+    .returning();
+  return row ?? null;
+}
+
+export async function deleteSshCredential(id: string): Promise<void> {
+  await db.delete(cicdSshCredentials).where(eq(cicdSshCredentials.id, id));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayCircle, Plus } from "lucide-react";
+import { KeyRound, PlayCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -29,10 +29,18 @@ export function WorkflowListPanel({
             Manually-triggered pipelines defined in YAML.
           </p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          New workflow
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" asChild>
+            <Link href={`/projects/${projectId}/ci-cd/credentials`}>
+              <KeyRound className="size-4" />
+              Credentials
+            </Link>
+          </Button>
+          <Button onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            New workflow
+          </Button>
+        </div>
       </div>
 
       {workflows.length === 0 ? (

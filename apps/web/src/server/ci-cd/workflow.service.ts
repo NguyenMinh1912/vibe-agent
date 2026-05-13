@@ -2,6 +2,7 @@ import "server-only";
 
 import { ApiError } from "@/lib/api";
 import { parseWorkflowSpec, type SpecError } from "@/lib/ci-cd/spec-parse";
+import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
 import {
   toRunSummaryDTO,
   toWorkflowDTO,
@@ -15,6 +16,7 @@ import {
   findLatestRunByWorkflow,
   findWorkflowById,
   insertWorkflow,
+  listSshCredentialsByProject,
   listWorkflowsByProject,
   updateWorkflow as updateRow,
 } from "./repository";
@@ -58,6 +60,7 @@ export async function createWorkflow(input: {
 
   const parsed = parseWorkflowSpec(input.spec);
   if (!parsed.ok) throw specError(parsed.errors);
+  await assertCredentialsExist(input.projectId, parsed.spec);
 
   const existing = (await listWorkflowsByProject(input.projectId)).find(
     (w) => w.name === parsed.spec.name,
@@ -86,6 +89,7 @@ export async function updateWorkflowSpec(input: {
 
   const parsed = parseWorkflowSpec(input.spec);
   if (!parsed.ok) throw specError(parsed.errors);
+  await assertCredentialsExist(existing.projectId, parsed.spec);
 
   // If the name changed, enforce per-project uniqueness.
   if (parsed.spec.name !== existing.name) {
@@ -105,6 +109,25 @@ export async function updateWorkflowSpec(input: {
   });
   if (!row) throw ApiError.notFound("Workflow not found");
   return toWorkflowDTO(row);
+}
+
+async function assertCredentialsExist(
+  projectId: string,
+  spec: WorkflowSpec,
+): Promise<void> {
+  const sshSteps = spec.steps.filter((s) => s.type === "ssh");
+  if (sshSteps.length === 0) return;
+  const credentials = await listSshCredentialsByProject(projectId);
+  const known = new Set(credentials.map((c) => c.name));
+  const missing = sshSteps
+    .filter((s) => !known.has(s.credential))
+    .map((s) => ({ step: s.name, credential: s.credential }));
+  if (missing.length > 0) {
+    throw ApiError.unprocessable(
+      `Unknown SSH credential(s): ${missing.map((m) => `"${m.credential}"`).join(", ")}. Create them under CI/CD settings first.`,
+      { missing },
+    );
+  }
 }
 
 export async function deleteWorkflow(id: string): Promise<void> {

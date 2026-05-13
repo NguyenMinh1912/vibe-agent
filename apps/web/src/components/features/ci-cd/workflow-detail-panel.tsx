@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, Save, Trash2 } from "lucide-react";
+import { Play, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  deleteRunRequest,
   deleteWorkflowRequest,
   listRunsRequest,
   triggerRunRequest,
@@ -128,6 +129,21 @@ export function WorkflowDetailPanel({
     }
   }
 
+  async function handleDeleteRun(e: React.MouseEvent, runId: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm("Delete this run and its worktree?")) return;
+    try {
+      await deleteRunRequest(runId);
+      setRuns((prev) => prev.filter((r) => r.id !== runId));
+      toast.success("Run deleted");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiClientError ? err.message : "Failed to delete run",
+      );
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -213,6 +229,16 @@ export function WorkflowDetailPanel({
                   <span className="text-xs text-muted-foreground">
                     {run.filesChanged} file{run.filesChanged === 1 ? "" : "s"} changed
                   </span>
+                )}
+                {run.status !== "pending" && run.status !== "running" && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteRun(e, run.id)}
+                    aria-label="Delete run"
+                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
                 )}
               </Link>
             ))}

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type {
   CicdRun,
+  CicdSshCredential,
   CicdStepRun,
   CicdWorkflow,
 } from "@/lib/db/schema/ci-cd";
@@ -132,6 +133,77 @@ export function toRunSummaryDTO(row: CicdRun): CicdRunSummaryDTO {
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// ---- SSH credentials ----------------------------------------------------
+
+export const CicdSshAuthTypeSchema = z.enum(["key", "password"]);
+export type CicdSshAuthType = z.infer<typeof CicdSshAuthTypeSchema>;
+
+const SshNameSchema = z.string().trim().min(1).max(100);
+const SshHostSchema = z.string().trim().min(1).max(255);
+const SshUserSchema = z.string().trim().min(1).max(64);
+const SshPortSchema = z.number().int().min(1).max(65535);
+const SshSecretSchema = z.string().min(1).max(64_000);
+
+export const CreateSshCredentialSchema = z.object({
+  name: SshNameSchema,
+  host: SshHostSchema,
+  port: SshPortSchema.optional(),
+  user: SshUserSchema,
+  authType: CicdSshAuthTypeSchema,
+  secret: SshSecretSchema,
+});
+export type CreateSshCredentialInput = z.infer<typeof CreateSshCredentialSchema>;
+
+// Secret is optional on update so the user can rename without re-entering
+// the private key. Auth type changes require the secret too (server
+// enforces this).
+export const UpdateSshCredentialSchema = z.object({
+  name: SshNameSchema.optional(),
+  host: SshHostSchema.optional(),
+  port: SshPortSchema.optional(),
+  user: SshUserSchema.optional(),
+  authType: CicdSshAuthTypeSchema.optional(),
+  secret: SshSecretSchema.optional(),
+});
+export type UpdateSshCredentialInput = z.infer<typeof UpdateSshCredentialSchema>;
+
+export const CicdSshCredentialIdParamsSchema = z.object({
+  id: z.string().uuid(),
+});
+
+// Public DTO never includes the ciphertext/nonce — secrets are write-only
+// over the API. The fingerprint is the only thing about the secret that
+// shows up in lists.
+export type CicdSshCredentialDTO = {
+  id: string;
+  projectId: string;
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  authType: CicdSshAuthType;
+  fingerprint: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export function toSshCredentialDTO(
+  row: CicdSshCredential,
+): CicdSshCredentialDTO {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    host: row.host,
+    port: row.port,
+    user: row.user,
+    authType: row.authType,
+    fingerprint: row.fingerprint,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 

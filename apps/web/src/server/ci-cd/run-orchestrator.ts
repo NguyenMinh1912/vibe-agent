@@ -3,24 +3,31 @@ import "server-only";
 import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
 import { getHostClient } from "@/server/host";
 
-import { listStepRunsByRun, updateRun, updateStepRun } from "./repository";
+import {
+  findRunById,
+  listStepRunsByRun,
+  updateRun,
+  updateStepRun,
+} from "./repository";
+import { resolveCredential } from "./ssh-credential.service";
 
 /**
  * Sequential step orchestrator. Runs in the background after a manual
  * trigger; we don't await it from the route. Errors are caught and
  * surfaced as a failed run row so the UI can show what happened.
  *
- * v1 scope: script steps only. SSH steps are accepted by the parser but
- * the orchestrator will fail them with a clear message until credential
- * resolution lands.
+ * Resolves SSH credentials by name at trigger time. Missing credentials
+ * fail the step with a clear message rather than letting the host error
+ * out on a confusing keyfile path.
  */
 export async function runOrchestrator(input: {
   runId: string;
+  projectId: string;
   repoPath: string;
   workflowName: string;
   spec: WorkflowSpec;
 }): Promise<void> {
-  const { runId, repoPath, workflowName, spec } = input;
+  const { runId, projectId, repoPath, workflowName, spec } = input;
   const host = getHostClient();
 
   let worktreePath: string | null = null;
@@ -47,22 +54,10 @@ export async function runOrchestrator(input: {
         throw new Error(`step row for index ${i} not found`);
       }
 
+      if (await isCancelled(runId)) return;
+
       if (firstFailureExitCode != null) {
         await updateStepRun(stepRow.id, { status: "skipped" });
-        continue;
-      }
-
-      // SSH credential resolution is a follow-up. Fail loudly so the user
-      // sees what's missing rather than getting a confusing tmux error.
-      if (step.type === "ssh") {
-        await updateStepRun(stepRow.id, {
-          status: "failed",
-          exitCode: 1,
-          startedAt: new Date(),
-          finishedAt: new Date(),
-        });
-        allSucceeded = false;
-        firstFailureExitCode = 1;
         continue;
       }
 
@@ -72,11 +67,22 @@ export async function runOrchestrator(input: {
       });
 
       try {
+        let resolvedCredential: Awaited<
+          ReturnType<typeof resolveCredential>
+        > | undefined;
+        if (step.type === "ssh") {
+          resolvedCredential = await resolveCredential({
+            projectId,
+            name: step.credential,
+          });
+        }
+
         const { tmuxSessionName, logPath } = await host.startCiCdStep({
           runId,
           stepRunId: stepRow.id,
           worktreePath: wt,
           step,
+          resolvedCredential,
         });
         await updateStepRun(stepRow.id, { tmuxSessionName, logPath });
 
@@ -85,6 +91,12 @@ export async function runOrchestrator(input: {
           tmuxSessionName,
           logPath,
         });
+
+        // If a cancel landed while we were waiting on tmux, leave the
+        // step row alone — the cancel route already set it to
+        // "cancelled" and reading back the exit code from a killed
+        // process would write the wrong status.
+        if (await isCancelled(runId)) return;
 
         await updateStepRun(stepRow.id, {
           status: exitCode === 0 ? "success" : "failed",
@@ -100,6 +112,7 @@ export async function runOrchestrator(input: {
           }
         }
       } catch (err) {
+        if (await isCancelled(runId)) return;
         await updateStepRun(stepRow.id, {
           status: "failed",
           exitCode: 1,
@@ -110,6 +123,8 @@ export async function runOrchestrator(input: {
         console.error("[ci-cd] step failed", err);
       }
     }
+
+    if (await isCancelled(runId)) return;
 
     const finalize = worktreePath
       ? await host.finalizeCiCdRun({
@@ -128,10 +143,16 @@ export async function runOrchestrator(input: {
       finishedAt: new Date(),
     });
   } catch (err) {
+    if (await isCancelled(runId)) return;
     console.error("[ci-cd] orchestrator failed", err);
     await updateRun(runId, {
       status: "failed",
       finishedAt: new Date(),
     });
   }
+}
+
+async function isCancelled(runId: string): Promise<boolean> {
+  const row = await findRunById(runId);
+  return row?.status === "cancelled";
 }

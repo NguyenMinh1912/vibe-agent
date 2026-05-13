@@ -2,9 +2,12 @@ import type { SpecError } from "@/lib/ci-cd/spec-parse";
 import type {
   CicdRunDetailDTO,
   CicdRunSummaryDTO,
+  CicdSshCredentialDTO,
   CicdWorkflowDTO,
   CicdWorkflowSummaryDTO,
+  CreateSshCredentialInput,
   CreateWorkflowInput,
+  UpdateSshCredentialInput,
   UpdateWorkflowInput,
 } from "@/lib/validations/ci-cd-schema";
 
@@ -86,5 +89,52 @@ export function triggerRunRequest(
 export function getRunRequest(id: string): Promise<CicdRunDetailDTO> {
   return apiFetch<CicdRunDetailDTO>(`/api/v1/ci-cd/runs/${id}`, {
     method: "GET",
+  });
+}
+
+export function cancelRunRequest(id: string): Promise<CicdRunSummaryDTO> {
+  return apiFetch<CicdRunSummaryDTO>(`/api/v1/ci-cd/runs/${id}/cancel`, {
+    method: "POST",
+  });
+}
+
+export function deleteRunRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/ci-cd/runs/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function listSshCredentialsRequest(
+  projectId: string,
+): Promise<CicdSshCredentialDTO[]> {
+  return apiFetch<CicdSshCredentialDTO[]>(
+    `/api/v1/projects/${projectId}/ci-cd/ssh-credentials`,
+    { method: "GET" },
+  );
+}
+
+export function createSshCredentialRequest(
+  projectId: string,
+  input: CreateSshCredentialInput,
+): Promise<CicdSshCredentialDTO> {
+  return apiFetch<CicdSshCredentialDTO>(
+    `/api/v1/projects/${projectId}/ci-cd/ssh-credentials`,
+    { method: "POST", json: input },
+  );
+}
+
+export function updateSshCredentialRequest(
+  id: string,
+  input: UpdateSshCredentialInput,
+): Promise<CicdSshCredentialDTO> {
+  return apiFetch<CicdSshCredentialDTO>(
+    `/api/v1/ci-cd/ssh-credentials/${id}`,
+    { method: "PATCH", json: input },
+  );
+}
+
+export function deleteSshCredentialRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/ci-cd/ssh-credentials/${id}`, {
+    method: "DELETE",
   });
 }

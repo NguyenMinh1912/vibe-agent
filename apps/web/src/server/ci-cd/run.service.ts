@@ -11,17 +11,21 @@ import {
   type CicdRunDetailDTO,
   type CicdRunSummaryDTO,
 } from "@/lib/validations/ci-cd-schema";
+import { cancelCiCdStep, removeCiCdWorktree } from "@/server/ci-cd/host";
 import { currentHostId } from "@/server/host";
 import { findProjectById } from "@/server/projects/project.repository";
 
 import { runOrchestrator } from "./run-orchestrator";
 import {
+  deleteRun as deleteRunRow,
   findRunById,
   findWorkflowById,
   insertRun,
   insertStepRun,
   listRunsByWorkflow,
   listStepRunsByRun,
+  updateRun,
+  updateStepRun,
 } from "./repository";
 
 export async function listRuns(
@@ -96,6 +100,7 @@ export async function triggerRun(input: {
   // a failed run.
   void runOrchestrator({
     runId: run.id,
+    projectId: project.id,
     repoPath: project.repoPath,
     workflowName: workflow.name,
     spec,
@@ -106,4 +111,70 @@ export async function triggerRun(input: {
 
 function deriveStepId(name: string, index: number): string {
   return createHash("sha1").update(`${index}:${name}`).digest("hex").slice(0, 12);
+}
+
+export async function cancelRun(id: string): Promise<CicdRunSummaryDTO> {
+  const run = await findRunById(id);
+  if (!run) throw ApiError.notFound("Run not found");
+  if (run.status !== "pending" && run.status !== "running") {
+    throw ApiError.conflict(`Run is already ${run.status}`);
+  }
+
+  // Flip the row to cancelled FIRST so the orchestrator's post-step
+  // status check sees the cancellation and stops marking subsequent
+  // steps; otherwise a race between this update and the next step could
+  // leave a stray "running"/"failed" step.
+  await updateRun(id, { status: "cancelled", finishedAt: new Date() });
+
+  // Mark every non-terminal step as cancelled. The currently-running
+  // step's tmux session gets a SIGKILL below so its waitCiCdStep
+  // returns; the orchestrator's post-wait check then no-ops because the
+  // row is already terminal.
+  const stepRows = await listStepRunsByRun(id);
+  for (const s of stepRows) {
+    if (s.status === "running") {
+      if (s.tmuxSessionName) {
+        await cancelCiCdStep({ tmuxSessionName: s.tmuxSessionName }).catch(
+          () => undefined,
+        );
+      }
+      await updateStepRun(s.id, {
+        status: "cancelled",
+        finishedAt: new Date(),
+      });
+    } else if (s.status === "pending") {
+      await updateStepRun(s.id, { status: "cancelled" });
+    }
+  }
+
+  const updated = await findRunById(id);
+  return toRunSummaryDTO(updated ?? run);
+}
+
+export async function deleteRun(id: string): Promise<void> {
+  const run = await findRunById(id);
+  if (!run) throw ApiError.notFound("Run not found");
+  if (run.status === "running" || run.status === "pending") {
+    throw ApiError.conflict(
+      "Cancel the run before deleting it so its worktree is freed cleanly",
+    );
+  }
+
+  if (run.worktreePath) {
+    const workflow = await findWorkflowById(run.workflowId);
+    const project = workflow ? await findProjectById(workflow.projectId) : null;
+    if (project) {
+      await removeCiCdWorktree({
+        runId: run.id,
+        repoPath: project.repoPath,
+        worktreePath: run.worktreePath,
+      }).catch((err) => {
+        // Worst case the worktree is left behind; the row still goes.
+        // User can `git worktree prune` if they really care.
+        console.warn("[ci-cd] removeCiCdWorktree failed", err);
+      });
+    }
+  }
+
+  await deleteRunRow(id);
 }
