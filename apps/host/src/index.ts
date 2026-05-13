@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 
 import { startAgentClient } from "./agent-client";
+import { reconcileCicdRuns } from "./ci-cd/reconciler";
 import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import { startOutboxRelay, type RelayHandle } from "./outbox/relay";
 
@@ -60,6 +61,17 @@ export async function startHostService(
   console.log(`[host] protocol ${PROTOCOL_VERSION}`);
 
   registerStreamsOnce();
+
+  // CI/CD reconciler must run BEFORE the outbox relay so any catch-up
+  // events (synthesised step_finished / run_finished for runs whose
+  // tmux is gone) are queued before the relay's first tick — otherwise
+  // the relay races the reconciler and web's view of the run can be
+  // briefly inconsistent. See VIBE-145 plan §12 risk 4.
+  try {
+    await reconcileCicdRuns();
+  } catch (err) {
+    console.error("[host] ci-cd reconciler failed:", err);
+  }
 
   // The outbox relay drains agent_events / event_outbox to the web's
   // ingest endpoint. When no app URL is configured (e.g. dev with the

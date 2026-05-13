@@ -95,6 +95,18 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_cicd_outbox_due ON cicd_event_outbox(next_attempt);
     `,
   },
+  {
+    id: 3,
+    name: "cicd_run_state_next_seq",
+    // Per-run monotonic seq counter for the outbox. Bumped inside the
+    // same SQLite transaction that inserts the outbox row, so the seq
+    // survives an outbox row being deleted after delivery (we can't
+    // compute MAX(seq) from cicd_event_outbox alone — rows are pruned
+    // as soon as web ACKs them).
+    sql: `
+      ALTER TABLE cicd_run_state ADD COLUMN next_seq INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): {
