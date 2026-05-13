@@ -1,0 +1,127 @@
+import "server-only";
+
+import type {
+  CicdStartRunRequest,
+  CicdStepInput,
+} from "@vibe/host-protocol";
+
+import { ApiError } from "@/lib/api";
+import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
+import type { CicdStepRun } from "@/lib/db/schema/ci-cd";
+import { getHostClient } from "@/server/host";
+
+import { resolveCredential } from "./ssh-credential.service";
+
+/**
+ * Build the `cicd.startRun` RPC payload for a freshly-triggered run
+ * and dispatch it to the paired host. Mirrors the work the legacy
+ * `run-orchestrator.ts` does at the trigger boundary — credential
+ * resolution + step ordering — and hands the orchestration off to
+ * apps/host's runtime.
+ *
+ * Step ordering: we pass `stepRows` (already inserted in PG) zipped
+ * with `spec.steps` so each item carries its `stepRunId` (PG primary
+ * key) and `index`. The host uses that pairing to write the matching
+ * outbox events back.
+ *
+ * Credentials: SSH steps' plaintext secrets travel in the RPC payload
+ * once and only once (Plan §9 Q2). The host wipes them from memory +
+ * keyfiles on run finalize.
+ */
+export async function triggerRunOnHost(input: {
+  runId: string;
+  hostId: string;
+  projectId: string;
+  repoPath: string;
+  workflowName: string;
+  spec: WorkflowSpec;
+  stepRows: CicdStepRun[];
+}): Promise<void> {
+  if (input.stepRows.length !== input.spec.steps.length) {
+    throw ApiError.unprocessable(
+      `step rows / spec mismatch (rows=${input.stepRows.length} vs spec=${input.spec.steps.length})`,
+    );
+  }
+
+  const steps: CicdStepInput[] = await Promise.all(
+    input.spec.steps.map(async (step, index) => {
+      const row = input.stepRows[index];
+      if (!row || row.stepIndex !== index) {
+        throw ApiError.unprocessable(
+          `step row for index ${index} missing or out of order`,
+        );
+      }
+      const base = {
+        stepRunId: row.id,
+        index,
+        name: step.name,
+        workingDir: step.workingDir,
+        env: step.env,
+        continueOnError: step.continueOnError,
+        script: step.script,
+      };
+      if (step.type === "script") {
+        return { kind: "script", ...base } satisfies CicdStepInput;
+      }
+      const credential = await resolveCredential({
+        projectId: input.projectId,
+        name: step.credential,
+      });
+      return {
+        kind: "ssh",
+        ...base,
+        credential: {
+          host: credential.host,
+          port: credential.port,
+          user: credential.user,
+          authType: credential.authType,
+          secret: credential.secret,
+        },
+      } satisfies CicdStepInput;
+    }),
+  );
+
+  const payload: CicdStartRunRequest = {
+    runId: input.runId,
+    repoPath: input.repoPath,
+    workflowName: input.workflowName,
+    baseBranch: input.spec.branch,
+    steps,
+  };
+
+  const host = getHostClient(input.hostId);
+  await host.cicdStartRun(payload);
+}
+
+/**
+ * Optimistic cancel: web flips `cicd_runs.status` first (so the UI
+ * updates instantly), then RPCs the host to stop the controller.
+ * Failures on the RPC don't roll back the optimistic flip — the
+ * outbox will reconcile when the host comes back.
+ */
+export async function cancelRunOnHost(input: {
+  runId: string;
+  hostId: string;
+}): Promise<void> {
+  const host = getHostClient(input.hostId);
+  await host.cicdCancelRun(input.runId);
+}
+
+/**
+ * Delete: web waits for terminal status (enforced by run.service)
+ * then asks the host to drop the worktree + SQLite state. Web's PG
+ * row is deleted by the caller after this resolves.
+ */
+export async function removeRunOnHost(input: {
+  runId: string;
+  hostId: string;
+  repoPath: string;
+  worktreePath: string;
+}): Promise<void> {
+  const host = getHostClient(input.hostId);
+  await host.cicdRemoveWorktreeAndState({
+    runId: input.runId,
+    repoPath: input.repoPath,
+    worktreePath: input.worktreePath,
+  });
+}

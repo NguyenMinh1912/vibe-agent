@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/api";
 import { parseWorkflowSpec } from "@/lib/ci-cd/spec-parse";
 import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
+import { env } from "@/config/env";
 import {
   toRunSummaryDTO,
   toStepRunDTO,
@@ -15,6 +16,11 @@ import { cancelCiCdStep, removeCiCdWorktree } from "@/server/ci-cd/host";
 import { currentHostId } from "@/server/host";
 import { findProjectById } from "@/server/projects/project.repository";
 
+import {
+  cancelRunOnHost,
+  removeRunOnHost,
+  triggerRunOnHost,
+} from "./host-trigger";
 import { runOrchestrator } from "./run-orchestrator";
 import {
   deleteRun as deleteRunRow,
@@ -67,6 +73,14 @@ export async function triggerRun(input: {
   }
   const spec: WorkflowSpec = parsed.spec;
 
+  const hostId = currentHostId() ?? null;
+  if (env.CICD_RUN_ON_HOST && !hostId) {
+    throw ApiError.unprocessable(
+      "CICD_RUN_ON_HOST is enabled but no host is paired — register one " +
+        "via /hosts or unset CICD_RUN_ON_HOST.",
+    );
+  }
+
   const run = await insertRun({
     workflowId: workflow.id,
     status: "pending",
@@ -77,15 +91,16 @@ export async function triggerRun(input: {
     worktreePath: "",
     specSnapshot: workflow.spec,
     triggeredBy: input.triggeredBy,
-    hostId: currentHostId() ?? null,
+    hostId,
   });
 
   // Create the step_run rows up front so the UI has something to render
   // immediately. Status flips to running/skipped/etc. as the orchestrator
   // walks them.
+  const stepRows = [] as Awaited<ReturnType<typeof insertStepRun>>[];
   for (let i = 0; i < spec.steps.length; i++) {
     const step = spec.steps[i]!;
-    await insertStepRun({
+    const row = await insertStepRun({
       runId: run.id,
       stepIndex: i,
       stepId: deriveStepId(step.name, i),
@@ -93,20 +108,61 @@ export async function triggerRun(input: {
       name: step.name,
       status: "pending",
     });
+    stepRows.push(row);
   }
 
-  // Detach the orchestrator. We don't await it so the trigger route can
-  // respond immediately; orchestrator errors are caught and surfaced as
-  // a failed run.
-  void runOrchestrator({
-    runId: run.id,
-    projectId: project.id,
-    repoPath: project.repoPath,
-    workflowName: workflow.name,
-    spec,
-  });
+  if (env.CICD_RUN_ON_HOST) {
+    try {
+      await triggerRunOnHost({
+        runId: run.id,
+        hostId: hostId!,
+        projectId: project.id,
+        repoPath: project.repoPath,
+        workflowName: workflow.name,
+        spec,
+        stepRows,
+      });
+    } catch (err) {
+      // RPC failed — mark the run failed synchronously so the UI sees
+      // it instead of a permanent `pending`, then surface 503 to the
+      // caller. The host's own state stayed clean (the run.startRun
+      // handler is the dedupe boundary).
+      await markRunFailedOnTriggerError(run.id);
+      console.error("[ci-cd] host trigger failed", err);
+      throw ApiError.unprocessable(
+        err instanceof ApiError
+          ? err.message
+          : "Host unreachable — could not start CI/CD run on the paired host.",
+      );
+    }
+  } else {
+    // Legacy path: detach the in-process orchestrator. We don't await it
+    // so the trigger route can respond immediately; orchestrator errors
+    // are caught and surfaced as a failed run.
+    void runOrchestrator({
+      runId: run.id,
+      projectId: project.id,
+      repoPath: project.repoPath,
+      workflowName: workflow.name,
+      spec,
+    });
+  }
 
   return toRunSummaryDTO(run);
+}
+
+async function markRunFailedOnTriggerError(runId: string): Promise<void> {
+  await updateRun(runId, {
+    status: "failed",
+    finishedAt: new Date(),
+  }).catch(() => undefined);
+  const rows = await listStepRunsByRun(runId);
+  for (const row of rows) {
+    await updateStepRun(row.id, {
+      status: "cancelled",
+      finishedAt: new Date(),
+    }).catch(() => undefined);
+  }
 }
 
 function deriveStepId(name: string, index: number): string {
@@ -126,24 +182,38 @@ export async function cancelRun(id: string): Promise<CicdRunSummaryDTO> {
   // leave a stray "running"/"failed" step.
   await updateRun(id, { status: "cancelled", finishedAt: new Date() });
 
-  // Mark every non-terminal step as cancelled. The currently-running
-  // step's tmux session gets a SIGKILL below so its waitCiCdStep
-  // returns; the orchestrator's post-wait check then no-ops because the
-  // row is already terminal.
-  const stepRows = await listStepRunsByRun(id);
-  for (const s of stepRows) {
-    if (s.status === "running") {
-      if (s.tmuxSessionName) {
-        await cancelCiCdStep({ tmuxSessionName: s.tmuxSessionName }).catch(
-          () => undefined,
-        );
+  if (env.CICD_RUN_ON_HOST && run.hostId) {
+    // Host-routed path: ask the host to stop the controller. Its
+    // outbox events will flip step rows to terminal status as they
+    // wind down. We don't pre-emptively cancel step rows here so the
+    // host's authoritative status (including `cancelled` with exit
+    // code 137 for the active step) lands cleanly via the ingest.
+    await cancelRunOnHost({ runId: id, hostId: run.hostId }).catch((err) => {
+      // Host unreachable / not connected — log and proceed. The
+      // reconciler will catch up when the host comes back.
+      console.warn("[ci-cd] host cancel RPC failed", err);
+    });
+  } else {
+    // Legacy in-process path: mark every non-terminal step as
+    // cancelled. The currently-running step's tmux session gets a
+    // SIGKILL below so its waitCiCdStep returns; the orchestrator's
+    // post-wait check then no-ops because the row is already
+    // terminal.
+    const stepRows = await listStepRunsByRun(id);
+    for (const s of stepRows) {
+      if (s.status === "running") {
+        if (s.tmuxSessionName) {
+          await cancelCiCdStep({ tmuxSessionName: s.tmuxSessionName }).catch(
+            () => undefined,
+          );
+        }
+        await updateStepRun(s.id, {
+          status: "cancelled",
+          finishedAt: new Date(),
+        });
+      } else if (s.status === "pending") {
+        await updateStepRun(s.id, { status: "cancelled" });
       }
-      await updateStepRun(s.id, {
-        status: "cancelled",
-        finishedAt: new Date(),
-      });
-    } else if (s.status === "pending") {
-      await updateStepRun(s.id, { status: "cancelled" });
     }
   }
 
@@ -164,15 +234,30 @@ export async function deleteRun(id: string): Promise<void> {
     const workflow = await findWorkflowById(run.workflowId);
     const project = workflow ? await findProjectById(workflow.projectId) : null;
     if (project) {
-      await removeCiCdWorktree({
-        runId: run.id,
-        repoPath: project.repoPath,
-        worktreePath: run.worktreePath,
-      }).catch((err) => {
-        // Worst case the worktree is left behind; the row still goes.
-        // User can `git worktree prune` if they really care.
-        console.warn("[ci-cd] removeCiCdWorktree failed", err);
-      });
+      if (env.CICD_RUN_ON_HOST && run.hostId) {
+        // Host-routed path: host owns the worktree + the SQLite state
+        // for this run. One RPC drops both.
+        await removeRunOnHost({
+          runId: run.id,
+          hostId: run.hostId,
+          repoPath: project.repoPath,
+          worktreePath: run.worktreePath,
+        }).catch((err) => {
+          // Host unreachable; the worktree may be left behind. The
+          // user can `git worktree prune` once the host is back.
+          console.warn("[ci-cd] host removeWorktree RPC failed", err);
+        });
+      } else {
+        await removeCiCdWorktree({
+          runId: run.id,
+          repoPath: project.repoPath,
+          worktreePath: run.worktreePath,
+        }).catch((err) => {
+          // Worst case the worktree is left behind; the row still goes.
+          // User can `git worktree prune` if they really care.
+          console.warn("[ci-cd] removeCiCdWorktree failed", err);
+        });
+      }
     }
   }
 

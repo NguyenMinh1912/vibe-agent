@@ -438,6 +438,25 @@ export function createWsRpcHostClient(hostId: string): HostClient {
         signal,
       );
     },
+
+    // ---- CI/CD host runtime (VIBE-145) ----------------------------------
+
+    cicdStartRun: (input) =>
+      rpc<{ accepted: true }>("cicd.startRun", input),
+
+    cicdCancelRun: (runId) =>
+      rpc<{ accepted: true }>("cicd.cancelRun", { runId }),
+
+    cicdRemoveWorktreeAndState: (input) =>
+      rpc<{ ok: true }>("cicd.removeWorktree", input),
+
+    // The host's `terminal-output` stream is keyed by tmux name +
+    // output path; for CI/CD steps we don't need the tmux name (the
+    // log is already a plain file), so pass an empty `name`. The host
+    // stream subscribes to the file directly. Off-flag callers keep
+    // using the in-process tail-f via the spread fallback above.
+    streamCiCdStep: async (_stepRunId, logPath, signal) =>
+      terminalOutputSseStream("", logPath, signal),
   };
 }
 

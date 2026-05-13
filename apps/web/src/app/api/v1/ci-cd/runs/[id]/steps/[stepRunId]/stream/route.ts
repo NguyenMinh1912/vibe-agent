@@ -38,7 +38,12 @@ export async function GET(
       });
     }
 
-    const host = getHostClient();
+    // Route through the run's owning host so the SSE follows the same
+    // process that wrote the log file. For runs started on a paired
+    // host (CICD_RUN_ON_HOST=true), this resolves to a host
+    // `terminal-output` subscription over the agent-link WS; for
+    // legacy in-process runs it falls back to a local `tail -f`.
+    const host = getHostClient(run.hostId ?? null);
     const stream = await host.streamCiCdStep(stepRunId, logPath, req.signal);
     return new Response(stream, {
       headers: {

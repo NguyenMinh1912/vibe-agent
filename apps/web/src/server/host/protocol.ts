@@ -16,6 +16,7 @@ import type {
   AgentRunChunk,
   AgentRunRequest,
   AgentRunResponse,
+  CicdStartRunRequest,
   HealthResponse,
   ListRunningSessionsResponse,
   TmuxBootstrapRequest,
@@ -316,4 +317,25 @@ export interface HostClient {
     repoPath: string;
     worktreePath: string;
   }): Promise<void>;
+
+  // ---- CI/CD host runtime (VIBE-145) ----------------------------------
+  // Single RPC that hands the host the ordered, fully-resolved step
+  // list. The host owns the orchestrator state machine from there;
+  // lifecycle updates land on web via the outbox-ingest endpoint.
+  //
+  // Idempotent on `runId`: a second call with the same id (e.g. WS
+  // reconnect-mid-RPC retry) is a no-op. Steps with `kind: "ssh"`
+  // carry the decrypted credential — web is the only side with the
+  // encryption key (see plan §9 Q2).
+  cicdStartRun(input: CicdStartRunRequest): Promise<{ accepted: true }>;
+
+  /** Optimistic cancel — host marks intent, controller stops at the next boundary. */
+  cicdCancelRun(runId: string): Promise<{ accepted: true }>;
+
+  /** Tear down host SQLite + worktree + credential tempfiles for a finished run. */
+  cicdRemoveWorktreeAndState(input: {
+    runId: string;
+    repoPath: string;
+    worktreePath: string;
+  }): Promise<{ ok: true }>;
 }
