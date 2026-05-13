@@ -9,19 +9,20 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "../lib/error";
+import { normalizeAbsolutePath } from "../lib/path-validator";
 
 export async function browseFolder(
   input: BrowseFolderRequest,
 ): Promise<BrowseFolderResponse> {
   const home = homedir();
   const requested = input.path?.trim();
+  // Default to the user's home directory when no path is supplied —
+  // matches the legacy HTTP behavior (operators wanted "open the
+  // browser anywhere" to land in $HOME, not 500).
   const target = requested && requested.length > 0 ? requested : home;
-
-  if (!isAbsolute(target)) {
-    throw HostError.badRequest("Path must be absolute");
-  }
-
-  const normalized = resolve(target);
+  const normalized = isAbsolute(target)
+    ? resolve(target)
+    : normalizeAbsolutePath(target, "Path");
 
   let stats;
   try {

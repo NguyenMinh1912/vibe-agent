@@ -4,6 +4,7 @@ import {
   isMissingBinary,
   runCommand,
 } from "./lib/shell";
+import { shellQuote } from "./lib/shell-quote";
 import { TMUX_BOOTSTRAP_RENDER_WAIT_MS } from "./lib/timings";
 
 export async function tmuxHasSession(name: string): Promise<boolean> {
@@ -122,16 +123,20 @@ export async function tmuxPipePane(
   name: string,
   outputPath: string,
 ): Promise<void> {
-  // tmux's pipe-pane shell-command argument is itself shelled out by tmux,
-  // so it accepts a single string. Output paths are server-controlled, never
-  // user input.
+  // tmux's pipe-pane shell-command argument is run through /bin/sh -c by
+  // tmux itself, so any shell metacharacters in `outputPath` would be
+  // interpreted (e.g. `; rm -rf /`). Callers today supply paths derived
+  // from server-side templates, but we still single-quote-escape so a
+  // future caller — or a misconfigured path — can't slip a payload in.
+  // `name` is passed as a tmux argv (not re-shelled), so it doesn't need
+  // the same treatment.
   try {
     await runCommand("tmux", [
       "pipe-pane",
       "-o",
       "-t",
       name,
-      `cat >> ${outputPath}`,
+      `cat >> ${shellQuote(outputPath)}`,
     ]);
   } catch (err) {
     throw tmuxError(err);

@@ -1,5 +1,5 @@
-import { mkdir, stat } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 
 import type {
   CreateFolderRequest,
@@ -7,32 +7,19 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "../lib/error";
+import {
+  assertDirectory,
+  assertSingleSegmentName,
+  normalizeAbsolutePath,
+} from "../lib/path-validator";
 
 export async function createFolder(
   input: CreateFolderRequest,
 ): Promise<CreateFolderResponse> {
-  const parent = input.parent.trim();
+  const normalizedParent = normalizeAbsolutePath(input.parent, "Parent path");
   const name = input.name.trim();
-
-  if (!isAbsolute(parent)) {
-    throw HostError.badRequest("Parent path must be absolute");
-  }
-  if (name.includes("/") || name.includes("\\") || name === "." || name === "..") {
-    throw HostError.badRequest("Folder name must be a single path segment");
-  }
-
-  const normalizedParent = resolve(parent);
-  let parentStats;
-  try {
-    parentStats = await stat(normalizedParent);
-  } catch {
-    throw HostError.notFound(`Parent does not exist: ${normalizedParent}`);
-  }
-  if (!parentStats.isDirectory()) {
-    throw HostError.badRequest(
-      `Parent is not a directory: ${normalizedParent}`,
-    );
-  }
+  assertSingleSegmentName(name, "Folder name");
+  await assertDirectory(normalizedParent, "Parent");
 
   const target = join(normalizedParent, name);
 

@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 
 import type {
@@ -6,7 +5,7 @@ import type {
   SearchProjectFilesRequest,
 } from "@vibe/host-protocol";
 
-import { HostError } from "../lib/error";
+import { assertDirectory } from "../lib/path-validator";
 import { LARGE_MAX_BUFFER, runCommand } from "../lib/shell";
 
 export async function searchProjectFiles(
@@ -14,15 +13,7 @@ export async function searchProjectFiles(
 ): Promise<ProjectFileEntry[]> {
   const { repoPath, query, limit } = input;
 
-  try {
-    const s = await stat(repoPath);
-    if (!s.isDirectory()) {
-      throw HostError.badRequest("repoPath is not a directory");
-    }
-  } catch (err) {
-    if (err instanceof HostError) throw err;
-    throw HostError.notFound(`repoPath does not exist: ${repoPath}`);
-  }
+  await assertDirectory(repoPath, "repoPath");
 
   let lines: string[];
   try {

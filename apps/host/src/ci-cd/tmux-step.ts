@@ -8,6 +8,7 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "../lib/error";
+import { shellQuote } from "../lib/shell-quote";
 import { tmuxKillSession } from "../tmux";
 
 import { createCicdLogger } from "./log";
@@ -18,7 +19,6 @@ import {
 } from "./paths";
 import {
   buildSshCommand,
-  shellSingleQuote,
   writeSshKeyfileIfNeeded,
 } from "./ssh-credentials";
 
@@ -220,7 +220,7 @@ async function spawnTmuxAndPipe(input: {
       "-o",
       "-t",
       input.name,
-      `cat >> ${input.log}`,
+      `cat >> ${shellQuote(input.log)}`,
     ]);
     await execFileP("tmux", [
       "respawn-pane",
@@ -263,16 +263,16 @@ function wrapShellWithSentinel(
 ): string {
   const envPrelude = env
     ? Object.entries(env)
-        .map(([k, v]) => `export ${k}=${shellSingleQuote(v)}\n`)
+        .map(([k, v]) => `export ${k}=${shellQuote(v)}\n`)
         .join("")
     : "";
   // Newlines as statement separators. The user's script comes from a
   // YAML `|` literal and typically ends with a newline; a `;` right
   // after that newline is a shell syntax error.
-  const body = `${envPrelude}set +e\n${script}\nSTATUS=$?\necho $STATUS > ${shellSingleQuote(
+  const body = `${envPrelude}set +e\n${script}\nSTATUS=$?\necho $STATUS > ${shellQuote(
     exitFile,
   )}\nexit $STATUS`;
-  return `sh -c ${shellSingleQuote(body)}`;
+  return `sh -c ${shellQuote(body)}`;
 }
 
 function sleep(ms: number): Promise<void> {

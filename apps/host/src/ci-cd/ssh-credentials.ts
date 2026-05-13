@@ -5,6 +5,8 @@ import type {
   CicdSshStepInput,
 } from "@vibe/host-protocol";
 
+import { shellQuote } from "../lib/shell-quote";
+
 import {
   CI_CD_KEYS_ROOT,
   ciCdSshKeyDir,
@@ -78,11 +80,11 @@ export function buildSshCommand(input: {
   const { step, credential } = input;
   const remoteEnvPrelude = step.env
     ? Object.entries(step.env)
-        .map(([k, v]) => `export ${k}=${shellSingleQuote(v)}; `)
+        .map(([k, v]) => `export ${k}=${shellQuote(v)}; `)
         .join("")
     : "";
   const cdPrelude = step.workingDir
-    ? `cd ${shellSingleQuote(step.workingDir)}; `
+    ? `cd ${shellQuote(step.workingDir)}; `
     : "";
   const remoteScript = `${remoteEnvPrelude}${cdPrelude}${step.script}`;
 
@@ -101,30 +103,22 @@ export function buildSshCommand(input: {
     return [
       "ssh",
       "-i",
-      shellSingleQuote(keyPath),
+      shellQuote(keyPath),
       ...commonArgs,
       target,
-      shellSingleQuote(remoteScript),
+      shellQuote(remoteScript),
     ].join(" ");
   }
   // Password auth via sshpass; password fed via env to keep it off
   // argv (so `ps` listings don't reveal it).
   return [
-    `SSHPASS=${shellSingleQuote(credential.secret)}`,
+    `SSHPASS=${shellQuote(credential.secret)}`,
     "sshpass",
     "-e",
     "ssh",
     ...commonArgs,
     target,
-    shellSingleQuote(remoteScript),
+    shellQuote(remoteScript),
   ].join(" ");
 }
 
-/**
- * POSIX single-quote escape. Exported because `tmux-step` reuses it
- * for its `wrapShellWithSentinel` env preludes. Phase 3 will dedupe
- * against the existing `agent/shell-quote.ts` helper.
- */
-export function shellSingleQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`;
-}

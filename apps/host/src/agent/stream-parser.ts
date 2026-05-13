@@ -2,6 +2,18 @@
 // stdout chunks from `claude -p --output-format stream-json` and emits
 // one parsed event per NDJSON line. Lines that fail to parse are
 // wrapped as `{ type: "raw", text }` so they still surface in the UI.
+//
+// UTF-8 invariant: every `feed()` call receives a string that is valid
+// UTF-8 from the caller's perspective. The current caller spawns
+// `tail -f` with `tail.stdout.setEncoding("utf8")`, which routes every
+// `data` event through Node's StringDecoder. StringDecoder buffers
+// partial multi-byte sequences across event boundaries, so even when a
+// multi-byte codepoint lands across two read syscalls we receive the
+// fully-decoded character on this side. That means `Buffer.byteLength`
+// below always agrees with the byte count `tail -c +N` is tracking, and
+// `offset` cannot silently drift on a UTF-8 boundary. If a future
+// caller wires the parser to a raw byte stream, set the same encoding
+// at the source.
 
 export type ParsedLine = {
   raw: unknown;
