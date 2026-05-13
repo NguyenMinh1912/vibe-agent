@@ -2,6 +2,7 @@ import "server-only";
 
 import { parseMentions } from "@/lib/comments/mentions";
 import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
+import type { CommentDTO } from "@/lib/validations/comment-schema";
 import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
 import { findTemplateByAgentAndName } from "@/server/agents/agent-template.repository";
@@ -12,8 +13,22 @@ import { findLatestAgentSessionByAgent } from "@/server/sessions/session.reposit
 
 import {
   createAgentIssueComment,
+  listIssueComments,
   postAgentProcessingAck,
 } from "./comment.service";
+
+function buildConversationHistory(comments: CommentDTO[]): string {
+  if (comments.length === 0) return "";
+  const lines = comments.map((c) => {
+    const name =
+      c.author.type === "agent"
+        ? `Agent:${c.author.name}`
+        : (c.author.name ?? "User");
+    const ts = c.createdAt.slice(0, 16).replace("T", " ");
+    return `[${name}] ${ts}: ${c.content}`;
+  });
+  return `<conversation_history>\n${lines.join("\n")}\n</conversation_history>\n\n`;
+}
 
 const RUNNING_NOTICE = (name: string) =>
   `@${name} is currently running — wait for it to finish before mentioning it again.`;
@@ -143,6 +158,15 @@ async function dispatchToAgent(args: {
 
   const { contentWithoutMentions } = parseMentions(content);
 
+  // Fetch conversation history so the agent has full context of what was discussed.
+  let history = "";
+  try {
+    const comments = await listIssueComments(issueId);
+    history = buildConversationHistory(comments);
+  } catch {
+    // Non-fatal: proceed without history if fetch fails.
+  }
+
   // Check if the message starts with a named template keyword.
   const templateMatch = await resolveTemplateKeyword(
     agent.id,
@@ -158,7 +182,7 @@ async function dispatchToAgent(args: {
         issueId,
         kind: "agent",
         agentId: agent.id,
-        promptTemplateOverride: templateMatch.template.promptTemplate,
+        promptTemplateOverride: history + templateMatch.template.promptTemplate,
       });
       await handlers.postAck(agent.id, started.id);
     } else if (contentWithoutMentions) {
@@ -166,7 +190,7 @@ async function dispatchToAgent(args: {
         issueId,
         kind: "agent",
         agentId: agent.id,
-        promptTemplateOverride: contentWithoutMentions,
+        promptTemplateOverride: history + contentWithoutMentions,
       });
       await handlers.postAck(agent.id, started.id);
     } else {
@@ -174,6 +198,7 @@ async function dispatchToAgent(args: {
         issueId,
         kind: "agent",
         agentId: agent.id,
+        promptTemplateOverride: history + agent.promptTemplate,
       });
       await handlers.postAck(agent.id, started.id);
     }
@@ -195,7 +220,7 @@ async function dispatchToAgent(args: {
     const project = issue?.projectId
       ? await findProjectById(issue.projectId)
       : null;
-    const prompt = buildAgentPrompt(templateMatch.template.promptTemplate, {
+    const rendered = buildAgentPrompt(templateMatch.template.promptTemplate, {
       issue_id: issue?.id ?? "",
       issue_key: issue?.key ?? "",
       title: issue?.title ?? "",
@@ -208,7 +233,7 @@ async function dispatchToAgent(args: {
       agent_model: agent.model,
       agent_execution_mode: agent.executionMode,
     });
-    await sendAgentMessage(existing.id, { prompt });
+    await sendAgentMessage(existing.id, { prompt: history + rendered });
     await handlers.postAck(agent.id, existing.id);
     return;
   }
@@ -221,6 +246,6 @@ async function dispatchToAgent(args: {
     return;
   }
 
-  await sendAgentMessage(existing.id, { prompt: contentWithoutMentions });
+  await sendAgentMessage(existing.id, { prompt: history + contentWithoutMentions });
   await handlers.postAck(agent.id, existing.id);
 }
