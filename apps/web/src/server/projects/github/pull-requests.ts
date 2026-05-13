@@ -10,9 +10,9 @@ import type {
   PullRequestDTO,
   PullRequestStateDTO,
 } from "@/lib/validations/pull-request-schema";
-import { decryptString } from "@/server/security/crypto";
-
 import { findProjectById } from "../project.repository";
+
+import { getValidGithubAccessToken } from "./access-token";
 
 const execFileP = promisify(execFile);
 
@@ -51,7 +51,7 @@ export async function listProjectPullRequests(
   }
 
   const { owner, repo } = await resolveGithubRepoFromRemote(project.repoPath);
-  const accessToken = decryptString(project.githubAccessToken);
+  const accessToken = await getValidGithubAccessToken(project);
 
   const url = new URL(`https://api.github.com/repos/${owner}/${repo}/pulls`);
   url.searchParams.set("state", query.state);
@@ -185,7 +185,7 @@ export async function mergePullRequest(
   }
 
   const { owner, repo } = await resolveGithubRepoFromRemote(project.repoPath);
-  const accessToken = decryptString(project.githubAccessToken);
+  const accessToken = await getValidGithubAccessToken(project);
 
   const res = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}/merge`,

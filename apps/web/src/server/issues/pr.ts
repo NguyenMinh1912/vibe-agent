@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 import { ApiError } from "@/lib/api";
 import type { CreatePrInput } from "@/lib/validations/issue-schema";
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
+import { getValidGithubAccessToken } from "@/server/projects/github/access-token";
 import { findProjectById } from "@/server/projects/project.repository";
-import { decryptString } from "@/server/security/crypto";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -166,7 +166,12 @@ export async function getIssuePullRequest(
   if (!match) return null;
 
   const [, owner, repo, prNumber] = match;
-  const accessToken = decryptString(project.githubAccessToken);
+  let accessToken: string;
+  try {
+    accessToken = await getValidGithubAccessToken(project);
+  } catch {
+    return null;
+  }
 
   const res = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}`,

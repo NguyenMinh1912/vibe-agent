@@ -53,44 +53,91 @@ export type ExchangedToken = {
   expiresAt: Date | null;
 };
 
-export async function exchangeCode(args: {
-  clientId: string;
-  clientSecret: string;
-  code: string;
-  redirectUri: string;
-}): Promise<ExchangedToken> {
+export class GithubRefreshTokenInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GithubRefreshTokenInvalidError";
+  }
+}
+
+async function postToTokenEndpoint(
+  body: Record<string, string>,
+): Promise<AccessTokenResponse> {
   const res = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      client_id: args.clientId,
-      client_secret: args.clientSecret,
-      code: args.code,
-      redirect_uri: args.redirectUri,
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw ApiError.badRequest(
-      `GitHub token exchange failed (${res.status})`,
+      `GitHub token request failed (${res.status})`,
     );
   }
-  const body = (await res.json()) as AccessTokenResponse;
+  return (await res.json()) as AccessTokenResponse;
+}
+
+function toExchangedToken(body: AccessTokenResponse): ExchangedToken {
+  const expiresAt = body.expires_in
+    ? new Date(Date.now() + body.expires_in * 1000)
+    : null;
+  return {
+    accessToken: body.access_token!,
+    refreshToken: body.refresh_token ?? null,
+    expiresAt,
+  };
+}
+
+export async function exchangeCode(args: {
+  clientId: string;
+  clientSecret: string;
+  code: string;
+  redirectUri: string;
+}): Promise<ExchangedToken> {
+  const body = await postToTokenEndpoint({
+    client_id: args.clientId,
+    client_secret: args.clientSecret,
+    code: args.code,
+    redirect_uri: args.redirectUri,
+  });
   if (body.error || !body.access_token) {
     throw ApiError.badRequest(
       body.error_description ?? body.error ?? "GitHub token exchange failed",
     );
   }
-  const expiresAt = body.expires_in
-    ? new Date(Date.now() + body.expires_in * 1000)
-    : null;
-  return {
-    accessToken: body.access_token,
-    refreshToken: body.refresh_token ?? null,
-    expiresAt,
-  };
+  return toExchangedToken(body);
+}
+
+// GitHub App user-to-server access tokens expire after 8 hours; the
+// matching refresh token lasts 6 months and can be exchanged for a new
+// pair via the same /login/oauth/access_token endpoint with
+// grant_type=refresh_token. The response shape matches an initial code
+// exchange. A used refresh token is invalidated, and a fresh one is
+// returned alongside the new access token.
+export async function refreshAccessToken(args: {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}): Promise<ExchangedToken> {
+  const body = await postToTokenEndpoint({
+    client_id: args.clientId,
+    client_secret: args.clientSecret,
+    grant_type: "refresh_token",
+    refresh_token: args.refreshToken,
+  });
+  if (body.error || !body.access_token) {
+    const message =
+      body.error_description ??
+      body.error ??
+      "GitHub token refresh failed";
+    if (body.error === "bad_refresh_token" || body.error === "invalid_grant") {
+      throw new GithubRefreshTokenInvalidError(message);
+    }
+    throw ApiError.badRequest(message);
+  }
+  return toExchangedToken(body);
 }
 
 export type GithubUser = {
