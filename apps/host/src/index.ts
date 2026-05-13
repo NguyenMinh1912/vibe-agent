@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 
 import { startAgentClient } from "./agent-client";
+import { countCicdOutbox } from "./ci-cd/repository";
 import { reconcileCicdRuns } from "./ci-cd/reconciler";
 import { closeHostDb, openHostDb, resolveDbPath } from "./db";
 import {
@@ -82,8 +83,19 @@ export async function startHostService(
   // is configured (e.g. dev with the web app off) events still queue
   // durably in SQLite and drain on the next boot — there's no other
   // writer/reader for the outbox so nothing is lost.
+  //
+  // URL resolution mirrors the agent-link below: APP_URL is the
+  // primary, VIBE_WEB_URL the fallback. A common dev footgun was
+  // setting only VIBE_WEB_URL — the agent link came up, runs could be
+  // triggered, but the relay sat disabled and CI/CD events stayed in
+  // SQLite forever (VIBE-154).
   const relayHandles: RelayHandle[] = [];
-  const webBaseUrl = (options.webBaseUrl ?? process.env.APP_URL)?.trim();
+  const webBaseUrl = (
+    options.webBaseUrl ??
+    process.env.APP_URL ??
+    process.env.VIBE_WEB_URL
+  )?.trim();
+  const cicdBacklog = countCicdOutbox();
   if (webBaseUrl) {
     relayHandles.push(
       startAgentEventOutboxRelay({ webBaseUrl, apiKey: agentApiKey }),
@@ -92,10 +104,22 @@ export async function startHostService(
       startCicdEventOutboxRelay({ webBaseUrl, apiKey: agentApiKey }),
     );
     console.log(`[host] outbox relays -> ${webBaseUrl}`);
+    if (cicdBacklog > 0) {
+      console.log(
+        `[host] ${cicdBacklog} ci-cd events queued at startup — relay will drain`,
+      );
+    }
   } else {
-    console.log(
-      "[host] no app URL configured — outbox relays disabled (events stay queued in SQLite)",
-    );
+    const msg =
+      "[host] no app URL configured — outbox relays disabled " +
+      "(set APP_URL or VIBE_WEB_URL; events stay queued in SQLite)";
+    if (cicdBacklog > 0) {
+      console.error(
+        `${msg}. ${cicdBacklog} ci-cd events are already queued and will not reach the web app until a URL is configured.`,
+      );
+    } else {
+      console.log(msg);
+    }
   }
 
   // VIBE-87 agent link. The host dials the paired web app and serves
