@@ -13,7 +13,10 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   // Each issue has a single worktree shared by all of its sessions. Make
   // sure it exists, then open it.
   const issue = await getIssueById(issueId);
-  const project = await getProjectById(issue.projectId);
+  const project = await getProjectById(issue.projectId, {
+    userId: session.user.id,
+    userRole: session.user.role,
+  });
   const host = await getHostClientForUser(session.user.id);
   const pathToOpen = await host.ensureIssueWorktree({
     repoPath: project.repoPath,

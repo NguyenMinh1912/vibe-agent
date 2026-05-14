@@ -6,7 +6,6 @@ import { ProjectSettings } from "@/components/features/projects/settings/project
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { getCurrentUser } from "@/server/auth";
-import { assertCanAccessProject } from "@/server/auth/access";
 import { getProjectById } from "@/server/projects";
 
 export default async function ProjectSettingsPage({
@@ -23,8 +22,10 @@ export default async function ProjectSettingsPage({
 
   let project;
   try {
-    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
-    project = await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

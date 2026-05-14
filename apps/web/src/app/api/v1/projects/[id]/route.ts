@@ -14,8 +14,10 @@ import { deleteProject, getProjectById, updateProject } from "@/server/projects"
 export const GET = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
-  await assertCanAccessProject(session.user.id, session.user.role, id, "view");
-  const project = await getProjectById(id);
+  const project = await getProjectById(id, {
+    userId: session.user.id,
+    userRole: session.user.role,
+  });
   return ok(project);
 });
 

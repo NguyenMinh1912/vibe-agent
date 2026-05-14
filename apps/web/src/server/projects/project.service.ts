@@ -20,10 +20,12 @@ import { toGithubConnectionDTO } from "./github/github.service";
 import { generateUniqueProjectKey } from "./key";
 import {
   deleteProject as deleteProjectRow,
-  findProjectById,
+  findAccessibleProjectById,
+  findAccessibleProjectByKey,
   findProjectByKey,
   listProjectsPage,
   updateProject as updateProjectRow,
+  type ProjectActor,
 } from "./project.repository";
 
 function toProjectDTO(row: Project): ProjectDTO {
@@ -115,14 +117,23 @@ export async function createProject(
   return toProjectDTO(row);
 }
 
-export async function getProjectById(id: string): Promise<ProjectDTO> {
-  const row = await findProjectById(id);
+// The actor is required so the membership filter is applied at the query
+// layer: a caller that forgets to assert access cannot read another
+// user's project, the SQL simply returns no row.
+export async function getProjectById(
+  id: string,
+  actor: ProjectActor,
+): Promise<ProjectDTO> {
+  const row = await findAccessibleProjectById(id, actor);
   if (!row) throw ApiError.notFound("Project not found");
   return toProjectDTO(row);
 }
 
-export async function getProjectByKey(key: string): Promise<ProjectDTO> {
-  const row = await findProjectByKey(key);
+export async function getProjectByKey(
+  key: string,
+  actor: ProjectActor,
+): Promise<ProjectDTO> {
+  const row = await findAccessibleProjectByKey(key, actor);
   if (!row) throw ApiError.notFound("Project not found");
   return toProjectDTO(row);
 }

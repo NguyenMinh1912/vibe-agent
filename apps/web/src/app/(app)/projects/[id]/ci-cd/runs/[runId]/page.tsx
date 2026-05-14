@@ -6,7 +6,6 @@ import { z } from "zod";
 import { RunDetailPanel } from "@/components/features/ci-cd/run-detail-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { getCurrentUser } from "@/server/auth";
-import { assertCanAccessProject } from "@/server/auth/access";
 import { getRun } from "@/server/ci-cd";
 import { getProjectById } from "@/server/projects";
 
@@ -29,8 +28,10 @@ export default async function RunDetailPage({
 
   let project;
   try {
-    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
-    project = await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

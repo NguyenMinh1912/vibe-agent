@@ -7,10 +7,7 @@ import {
   ProjectKeyField,
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
-import {
-  assertCanAccessProject,
-  getAccessibleProjectIds,
-} from "@/server/auth/access";
+import { getAccessibleProjectIds } from "@/server/auth/access";
 import { getProjectByKey, listProjects } from "@/server/projects";
 
 import { parseArgs } from "./helpers";
@@ -89,13 +86,10 @@ const getProjectByKeyTool: ToolDefinition = {
   },
   async handler(actor, rawArgs) {
     const { key } = parseArgs("get_project_by_key", GetProjectByKeyArgs, rawArgs);
-    const project = await getProjectByKey(key);
-    await assertCanAccessProject(
-      actor.user.id,
-      actor.user.role,
-      project.id,
-      "view",
-    );
+    const project = await getProjectByKey(key, {
+      userId: actor.user.id,
+      userRole: actor.user.role,
+    });
     return {
       content: [
         { type: "text", text: summarizeProject(project) },

@@ -12,6 +12,7 @@ import {
   WorktreeFileWriteSchema,
 } from "@/lib/validations/editor-schema";
 import { assertCanAccessIssue } from "@/server/auth/access";
+import type { UserRole } from "@/server/auth/session";
 import {
   type HostClient,
   getHostClientForUser,
@@ -20,9 +21,13 @@ import {
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
-async function resolveWorktree(host: HostClient, issueId: string) {
+async function resolveWorktree(
+  host: HostClient,
+  issueId: string,
+  actor: { userId: string; userRole: UserRole },
+) {
   const issue = await getIssueById(issueId);
-  const project = await getProjectById(issue.projectId);
+  const project = await getProjectById(issue.projectId, actor);
   return host.ensureIssueWorktree({
     repoPath: project.repoPath,
     issueKey: issue.key,
@@ -37,7 +42,10 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
 
   const host = await getHostClientForUser(auth.user.id);
   const file = await withHostClient(host, async () => {
-    const worktreePath = await resolveWorktree(host, issueId);
+    const worktreePath = await resolveWorktree(host, issueId, {
+      userId: auth.user.id,
+      userRole: auth.user.role,
+    });
     return host.readWorktreeFile({ worktreePath, relPath });
   });
   return ok(file);
@@ -51,7 +59,10 @@ export const PUT = handler<{ id: string }>(async (req, ctx) => {
 
   const host = await getHostClientForUser(auth.user.id);
   const file = await withHostClient(host, async () => {
-    const worktreePath = await resolveWorktree(host, issueId);
+    const worktreePath = await resolveWorktree(host, issueId, {
+      userId: auth.user.id,
+      userRole: auth.user.role,
+    });
     return host.writeWorktreeFile({
       worktreePath,
       relPath: input.path,

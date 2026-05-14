@@ -8,7 +8,6 @@ import { CircleIssuesPanel } from "@/components/features/circles/circle-issues-p
 import { ErrorCode, isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/date-format";
 import { getCurrentUser } from "@/server/auth";
-import { assertCanAccessProject } from "@/server/auth/access";
 import {
   getIssueCircleById,
   listIssuesInCircle,
@@ -35,9 +34,11 @@ export default async function CircleDetailPage({
   let project;
   let circle;
   try {
-    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     [project, circle] = await Promise.all([
-      getProjectById(parsed.data.id),
+      getProjectById(parsed.data.id, {
+        userId: user.id,
+        userRole: user.role,
+      }),
       getIssueCircleById(parsed.data.circleId),
     ]);
   } catch (err) {

@@ -12,7 +12,6 @@ import { OpenOnlineEditorButton } from "@/components/features/issues/open-online
 import { PreviewButton } from "@/components/features/issues/preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { getCurrentUser } from "@/server/auth";
-import { assertCanAccessProject } from "@/server/auth/access";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -36,9 +35,11 @@ export default async function IssueDetailPage({
   let project;
   let issue;
   try {
-    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     [project, issue] = await Promise.all([
-      getProjectById(parsed.data.id),
+      getProjectById(parsed.data.id, {
+        userId: user.id,
+        userRole: user.role,
+      }),
       getIssueById(parsed.data.issueId),
     ]);
   } catch (err) {

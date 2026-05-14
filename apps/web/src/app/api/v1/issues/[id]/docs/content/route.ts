@@ -17,7 +17,10 @@ export const PUT = handler<{ id: string }>(async (req, ctx) => {
   const input = await parseJson(req, DocFileWriteSchema);
 
   const issue = await getIssueById(issueId);
-  const project = await getProjectById(issue.projectId);
+  const project = await getProjectById(issue.projectId, {
+    userId: auth.user.id,
+    userRole: auth.user.role,
+  });
   const host = await getHostClientForUser(auth.user.id);
   const file = await withHostClient(host, async () => {
     const worktreePath = await host.ensureIssueWorktree({
