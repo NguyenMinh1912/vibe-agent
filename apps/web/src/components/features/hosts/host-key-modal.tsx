@@ -12,6 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 
 type Props = {
   open: boolean;
@@ -35,7 +41,8 @@ export function HostKeyModal({
   webOrigin,
 }: Props) {
   const [copiedToken, setCopiedToken] = useState(false);
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [copiedDocker, setCopiedDocker] = useState(false);
+  const [copiedPnpm, setCopiedPnpm] = useState(false);
 
   // Prefer wss/https; the host accepts either since it only swaps the
   // ws/wss prefix internally.
@@ -43,7 +50,19 @@ export function HostKeyModal({
     webOrigin ??
     (typeof window !== "undefined" ? window.location.origin : "");
 
-  const snippet = [
+  const dockerSnippet = [
+    `docker run -d \\`,
+    `  --name vibe-host \\`,
+    `  -e VIBE_WEB_URL=${inferredOrigin} \\`,
+    `  -e VIBE_HOST_KEY=${token} \\`,
+    `  -v vibe-host-data:/data \\`,
+    `  -v /path/to/your/repos:/workspace \\`,
+    `  -v $HOME/.claude:/home/node/.claude \\`,
+    `  --restart unless-stopped \\`,
+    `  vibe-agent:host`,
+  ].join("\n");
+
+  const pnpmSnippet = [
     `# In apps/host/.env on the machine you want to register:`,
     `VIBE_WEB_URL=${inferredOrigin}`,
     `VIBE_HOST_KEY=${token}`,
@@ -52,15 +71,18 @@ export function HostKeyModal({
     `pnpm host:dev`,
   ].join("\n");
 
-  async function copy(value: string, kind: "token" | "snippet") {
+  async function copy(value: string, kind: "token" | "docker" | "pnpm") {
     try {
       await navigator.clipboard.writeText(value);
       if (kind === "token") {
         setCopiedToken(true);
         setTimeout(() => setCopiedToken(false), 1500);
+      } else if (kind === "docker") {
+        setCopiedDocker(true);
+        setTimeout(() => setCopiedDocker(false), 1500);
       } else {
-        setCopiedSnippet(true);
-        setTimeout(() => setCopiedSnippet(false), 1500);
+        setCopiedPnpm(true);
+        setTimeout(() => setCopiedPnpm(false), 1500);
       }
     } catch {
       // Clipboard API can fail in non-secure contexts; user can select
@@ -106,30 +128,84 @@ export function HostKeyModal({
             </div>
           </div>
 
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">
-              Setup snippet
-            </p>
-            <div className="relative rounded-md border border-border/60 bg-muted/30">
-              <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-relaxed">
-                {snippet}
-              </pre>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => copy(snippet, "snippet")}
-                aria-label="Copy snippet"
-                className="absolute right-1 top-1"
-              >
-                {copiedSnippet ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
-              </Button>
-            </div>
-          </div>
+          <Tabs defaultValue="docker">
+            <TabsList>
+              <TabsTrigger value="docker">Docker</TabsTrigger>
+              <TabsTrigger value="pnpm">Local dev (pnpm)</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="docker" className="mt-2 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Build the image once from the repo root, then start the
+                container:
+              </p>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  1. Build image
+                </p>
+                <div className="rounded-md border border-border/60 bg-muted/30">
+                  <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-relaxed">
+                    docker build -f apps/host/Dockerfile -t vibe-agent:host .
+                  </pre>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  2. Start container
+                </p>
+                <div className="relative rounded-md border border-border/60 bg-muted/30">
+                  <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-relaxed">
+                    {dockerSnippet}
+                  </pre>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => copy(dockerSnippet, "docker")}
+                    aria-label="Copy Docker command"
+                    className="absolute right-1 top-1"
+                  >
+                    {copiedDocker ? (
+                      <Check className="size-4" />
+                    ) : (
+                      <Copy className="size-4" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Replace{" "}
+                <code className="font-mono">/path/to/your/repos</code> with
+                the parent directory of the git repositories this host will
+                operate on.
+              </p>
+            </TabsContent>
+
+            <TabsContent value="pnpm" className="mt-2 space-y-1">
+              <div className="relative rounded-md border border-border/60 bg-muted/30">
+                <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-relaxed">
+                  {pnpmSnippet}
+                </pre>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => copy(pnpmSnippet, "pnpm")}
+                  aria-label="Copy snippet"
+                  className="absolute right-1 top-1"
+                >
+                  {copiedPnpm ? (
+                    <Check className="size-4" />
+                  ) : (
+                    <Copy className="size-4" />
+                  )}
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
         </div>
 
         <DialogFooter>
