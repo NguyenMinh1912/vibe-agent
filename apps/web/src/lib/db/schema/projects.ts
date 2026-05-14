@@ -1,7 +1,12 @@
 import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
+import { organizations } from "./organizations";
+
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id")
+    .notNull()
+    .references(() => organizations.id, { onDelete: "restrict" }),
   name: text("name").notNull(),
   // Short, human-readable, Jira-style identifier (e.g. "ABC", "PROJ").
   // Unique across all projects; used as the prefix for issue keys.

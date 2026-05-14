@@ -20,8 +20,8 @@ export const GET = handler(async (req) => {
 });
 
 export const POST = handler(async (req) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const input = await parseJson(req, CreateProjectSchema);
-  const project = await createProject(input);
+  const project = await createProject(input, { userId: session.user.id });
   return created(project);
 });
