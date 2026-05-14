@@ -17,6 +17,87 @@ import {
 import { getAgentBus, getAgentStore } from "./singleton";
 import { updateSessionAndPublish } from "./session-state";
 
+// Recursively replace U+0000 (NUL) inside any string value. Postgres
+// jsonb/text reject NUL bytes ("invalid byte sequence", SQLSTATE 22021)
+// but the host's SQLite stores them happily, so a single NUL emitted by
+// claude (e.g. inside captured tool output) jams the outbox: the insert
+// keeps failing on receive and the host keeps retrying. Stripping at the
+// ingest boundary is cheap, idempotent, and only mutates payloads that
+// would otherwise never persist.
+function stripNullBytes<T>(value: T): T {
+  if (typeof value === "string") {
+    return (value.includes("\u0000") ? value.replace(/\u0000/g, "") : value) as T;
+  }
+  if (Array.isArray(value)) {
+    let mutated = false;
+    const out = value.map((item) => {
+      const next = stripNullBytes(item);
+      if (next !== item) mutated = true;
+      return next;
+    });
+    return (mutated ? out : value) as T;
+  }
+  if (value !== null && typeof value === "object") {
+    let mutated = false;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const next = stripNullBytes(v);
+      if (next !== v) mutated = true;
+      out[k] = next;
+    }
+    return (mutated ? (out as T) : value);
+  }
+  return value;
+}
+
+// Drizzle's "Failed query: <SQL>" message hides the real postgres error
+// (code, detail, constraint) on err.cause. Pull those out so the log
+// line is actually diagnosable and so we can classify permanent vs
+// transient failures.
+type PgErrorShape = {
+  code?: string;
+  message?: string;
+  detail?: string;
+  constraint?: string;
+};
+function pgErrorInfo(err: unknown): PgErrorShape {
+  if (!err || typeof err !== "object") return {};
+  const cause = (err as { cause?: unknown }).cause;
+  const src = (cause && typeof cause === "object" ? cause : err) as Record<
+    string,
+    unknown
+  >;
+  return {
+    code: typeof src.code === "string" ? src.code : undefined,
+    message: typeof src.message === "string" ? src.message : undefined,
+    detail: typeof src.detail === "string" ? src.detail : undefined,
+    constraint:
+      typeof src.constraint === "string" ? src.constraint : undefined,
+  };
+}
+
+// SQLSTATEs we will never recover from by retrying — ACK them so the
+// host's outbox prunes the row, and emit a structured warning so the
+// data loss is visible. Anything else (connection drops, serialization
+// failures, lock timeouts) stays on the retry path.
+function isPermanentPgError(code: string | undefined): boolean {
+  if (!code) return false;
+  // 22xxx — data exception (includes 22021 invalid byte sequence /
+  // untranslatable character, 22001 string_data_right_truncation, 22P02
+  // invalid_text_representation, etc.).
+  if (code.startsWith("22")) return true;
+  // 23502 not_null_violation, 23503 foreign_key_violation,
+  // 23514 check_violation. 23505 unique_violation is excluded — it
+  // means the row already exists, which the repository already handles
+  // by returning the existing row; if we get here with 23505 something
+  // odd is going on, but retrying still won't help, so treat as
+  // permanent.
+  if (code === "23502" || code === "23503" || code === "23514" || code === "23505") {
+    return true;
+  }
+  return false;
+}
+
 // Pull the latest in-progress todo label from a TodoWrite assistant
 // event, mirroring the WS path's logic in event-store.ts. Kept inline
 // here so the ingest route doesn't import the store class (which owns
@@ -106,6 +187,12 @@ export async function ingestAgentEvents(
   // bus broadcast order) match arrival order. The host's outbox sends
   // batches that are already seq-ordered.
   for (const entry of batch) {
+    // Postgres jsonb/text reject NUL bytes; SQLite on the host accepts
+    // them. Sanitize once at this boundary so a single offending byte
+    // (which has been observed in claude tool output) doesn't park the
+    // event in the host's outbox forever.
+    const safePayload = stripNullBytes(entry.payload);
+
     let row;
     try {
       // Use the host's seq directly — it's per-session monotonic and
@@ -114,22 +201,40 @@ export async function ingestAgentEvents(
       row = await insertAgentEvent({
         sessionId: entry.sessionId,
         seq: entry.seq,
-        event: entry.payload as object,
+        event: safePayload as object,
         eventId: entry.eventId,
         createdAt: new Date(entry.createdAt),
       });
     } catch (err) {
-      // FK violation (session deleted): still ack so the outbox prunes.
-      // Anything else: log + skip; relay will retry on next tick.
+      // Drizzle wraps the postgres error; the real SQLSTATE lives on
+      // err.cause. Classify so we don't retry forever on poison rows.
+      const pg = pgErrorInfo(err);
       const msg = err instanceof Error ? err.message : String(err);
-      const isFkError = msg.includes("violates foreign key");
-      if (isFkError) {
+      if (isPermanentPgError(pg.code)) {
+        // ACK so the host's outbox stops resending this row; log loudly
+        // so the data loss is visible.
         accepted.push(entry.eventId);
+        console.warn("[ingest] dropping permanent failure", {
+          eventId: entry.eventId,
+          sessionId: entry.sessionId,
+          seq: entry.seq,
+          code: pg.code,
+          constraint: pg.constraint,
+          detail: pg.detail,
+          message: pg.message,
+        });
         continue;
       }
+      // Transient (connection, serialization, lock timeout, unknown):
+      // skip and let the relay retry on its next tick.
       console.error("[ingest] failed to insert agent event", {
         eventId: entry.eventId,
         sessionId: entry.sessionId,
+        seq: entry.seq,
+        code: pg.code,
+        constraint: pg.constraint,
+        detail: pg.detail,
+        cause: pg.message,
         err: msg,
       });
       continue;
@@ -147,7 +252,7 @@ export async function ingestAgentEvents(
       createdAt: row.createdAt.toISOString(),
     });
 
-    const nextTask = pickTodoFromAssistantEvent(entry.payload);
+    const nextTask = pickTodoFromAssistantEvent(safePayload);
     if (nextTask !== undefined) {
       try {
         await updateSessionAndPublish(entry.sessionId, {
