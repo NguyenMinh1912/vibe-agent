@@ -4,9 +4,10 @@ import { db } from "@/lib/db";
 import { seeds as seedsTable } from "@/lib/db/schema";
 
 import type { SeedModule } from "../seed";
+import tenantBackfill from "./001-tenant-backfill";
 import masterAdmin from "./master-admin-seed";
 
-const ALL_SEEDS: SeedModule[] = [masterAdmin];
+const ALL_SEEDS: SeedModule[] = [masterAdmin, tenantBackfill];
 
 async function main() {
   const applied = await db.select({ name: seedsTable.name }).from(seedsTable);

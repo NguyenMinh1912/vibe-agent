@@ -103,16 +103,25 @@ async function effectiveLevel(
     )
     .limit(1);
 
-  const [om] = await db
-    .select({ role: organizationMembers.role })
-    .from(organizationMembers)
-    .where(
-      and(
-        eq(organizationMembers.organizationId, project.organizationId),
-        eq(organizationMembers.userId, userId),
-      ),
-    )
-    .limit(1);
+  // Pre-seed legacy rows may have null organization_id; in that case there
+  // is no org membership to inherit from.
+  const om = project.organizationId
+    ? (
+        await db
+          .select({ role: organizationMembers.role })
+          .from(organizationMembers)
+          .where(
+            and(
+              eq(
+                organizationMembers.organizationId,
+                project.organizationId,
+              ),
+              eq(organizationMembers.userId, userId),
+            ),
+          )
+          .limit(1)
+      )[0]
+    : undefined;
 
   // Highest rank wins. Org owner/admin grants project-admin; org member alone
   // grants nothing on a project they have not been explicitly added to.

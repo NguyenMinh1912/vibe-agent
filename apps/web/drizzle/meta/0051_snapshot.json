@@ -1,5 +1,5 @@
 {
-  "id": "1fa43476-e51d-4938-8e91-f4114e910a7e",
+  "id": "ed90b2db-0351-46d1-98e7-21857d836647",
   "prevId": "604ff95e-02d4-4e43-b810-900b7fa1ee03",
   "version": "7",
   "dialect": "postgresql",
@@ -431,7 +431,7 @@
           "name": "organization_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "name": {
           "name": "name",

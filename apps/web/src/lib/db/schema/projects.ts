@@ -4,9 +4,14 @@ import { organizations } from "./organizations";
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
-  organizationId: uuid("organization_id")
-    .notNull()
-    .references(() => organizations.id, { onDelete: "restrict" }),
+  // Nullable so the schema migration is pure DDL; the prod seed
+  // `001-tenant-backfill` populates this for every existing project,
+  // and `createProject` always sets it for new ones. A follow-up
+  // migration can ALTER … SET NOT NULL once the seed has run in prod.
+  organizationId: uuid("organization_id").references(
+    () => organizations.id,
+    { onDelete: "restrict" },
+  ),
   name: text("name").notNull(),
   // Short, human-readable, Jira-style identifier (e.g. "ABC", "PROJ").
   // Unique across all projects; used as the prefix for issue keys.
