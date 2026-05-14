@@ -14,8 +14,8 @@ export default async function OnboardingDonePage() {
           You&apos;re all set.
         </h1>
         <p className="text-sm text-muted-foreground">
-          Your workspace and first project are ready. From here you can
-          create issues and spawn Claude sessions inside isolated worktrees.
+          Your workspace is ready. From here you can create projects,
+          open issues, and spawn Claude sessions inside isolated worktrees.
         </p>
       </div>
       <DoneCard />

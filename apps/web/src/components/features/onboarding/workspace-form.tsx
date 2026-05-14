@@ -43,8 +43,8 @@ export function WorkspaceForm({
     setSubmitting(true);
     try {
       await updateOrganizationRequest(organizationId, parsed.data);
-      await advanceOnboardingStepRequest("project");
-      router.replace("/onboarding/project");
+      await advanceOnboardingStepRequest("done");
+      router.replace("/onboarding/done");
       router.refresh();
     } catch (err) {
       setError(

@@ -7,7 +7,6 @@ const STEP_TO_PATH: Record<OnboardingStep, string> = {
   welcome: "/onboarding/welcome",
   profile: "/onboarding/profile",
   workspace: "/onboarding/workspace",
-  project: "/onboarding/project",
   done: "/onboarding/done",
 };
 
