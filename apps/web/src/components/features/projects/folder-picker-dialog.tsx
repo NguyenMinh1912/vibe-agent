@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowUp,
   Folder,
   FolderGit2,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -39,6 +41,13 @@ import type { BrowseFolderDTO } from "@/lib/validations/filesystem-schema";
 type Props = {
   open: boolean;
   initialPath?: string;
+  /**
+   * The user's currently-selected host. When `null`/`undefined` the
+   * picker can't browse anything (the backend would reject with
+   * `HOST_NOT_CONFIGURED` — VIBE-169), so the dialog renders a
+   * "configure a host first" empty state instead.
+   */
+  activeHostId?: string | null;
   onOpenChange: (open: boolean) => void;
   onSelect: (path: string) => void;
 };
@@ -46,9 +55,11 @@ type Props = {
 export function FolderPickerDialog({
   open,
   initialPath,
+  activeHostId,
   onOpenChange,
   onSelect,
 }: Props) {
+  const hasHost = Boolean(activeHostId);
   const [data, setData] = useState<BrowseFolderDTO | null>(null);
   const [pathInput, setPathInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -87,6 +98,7 @@ export function FolderPickerDialog({
 
   useEffect(() => {
     if (!open) return;
+    if (!hasHost) return;
     const ref = requestIdRef;
     let cancelled = false;
     queueMicrotask(() => {
@@ -96,7 +108,7 @@ export function FolderPickerDialog({
       cancelled = true;
       ref.current++;
     };
-  }, [open, initialPath, loadPath]);
+  }, [open, initialPath, loadPath, hasHost]);
 
   useEffect(() => {
     if (open) return;
@@ -160,6 +172,41 @@ export function FolderPickerDialog({
         )
       : data.entries
     : [];
+
+  if (!hasHost) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>No host configured</DialogTitle>
+            <DialogDescription>
+              You must configure a host before you can browse folders.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <p className="text-muted-foreground">
+              The folder picker reads files from the host machine running
+              your sessions. Connect a host first so we know whose
+              filesystem to read.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button asChild>
+              <Link href="/hosts">Configure host</Link>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
