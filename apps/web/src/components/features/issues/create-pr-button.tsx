@@ -57,6 +57,33 @@ const MERGE_METHODS: Array<{ value: MergePullRequestInput["mergeMethod"]; label:
   { value: "rebase", label: "Rebase and merge" },
 ];
 
+const PR_SETTLEMENT_POLL_MS = 2000;
+// Bail after ~5 minutes — well past any normal `git push` + `gh pr create`.
+// If we hit this, the toast surfaces a timeout error and the polling
+// `useEffect` keeps watching in the background.
+const PR_SETTLEMENT_TIMEOUT_MS = 5 * 60_000;
+
+async function waitForPrSettlement(
+  issueId: string,
+): Promise<{ url: string | null }> {
+  const start = Date.now();
+  while (Date.now() - start < PR_SETTLEMENT_TIMEOUT_MS) {
+    await new Promise((r) => setTimeout(r, PR_SETTLEMENT_POLL_MS));
+    let issue: Awaited<ReturnType<typeof getIssueRequest>>;
+    try {
+      issue = await getIssueRequest(issueId);
+    } catch {
+      continue;
+    }
+    if (issue.prCreationStatus === "pending") continue;
+    if (issue.prCreationStatus === "failed") {
+      throw new Error(issue.prCreationError ?? "PR creation failed");
+    }
+    return { url: issue.prUrl };
+  }
+  throw new Error("Timed out waiting for pull request creation");
+}
+
 type LocalObservation = {
   // "settled" observations only — the status the polling effect saw
   // after the server finished. Polling never writes a pending status
@@ -114,11 +141,6 @@ export function CreatePrButton({
     onCreatedRef.current = onCreated;
   });
 
-  // Toast id of the in-flight "Creating pull request…" toast. We promote
-  // it to success/error when the job settles so the user sees the result
-  // without needing to reopen the dialog.
-  const pendingToastIdRef = useRef<string | number | null>(null);
-
   const status: PrCreationStatus = jobInFlight
     ? "pending"
     : (localObservation?.status ?? prCreationStatus ?? "idle");
@@ -138,23 +160,6 @@ export function CreatePrButton({
       : url
         ? "Pull request"
         : "Create pull request";
-
-  // Promote the loading toast to success/error as soon as the job
-  // settles, regardless of whether the resolution arrived via the
-  // poller or the parent's `issue.updated` stream.
-  useEffect(() => {
-    const toastId = pendingToastIdRef.current;
-    if (toastId == null) return;
-    if (isPending) return;
-    if (url) {
-      toast.success("Pull request created", { id: toastId });
-    } else if (isFailed) {
-      toast.error(errorMessage ?? "Failed to create PR", { id: toastId });
-    } else {
-      toast.dismiss(toastId);
-    }
-    pendingToastIdRef.current = null;
-  }, [isPending, isFailed, url, errorMessage]);
 
   // While a job is in flight, poll the issue endpoint as a fallback so
   // the dedicated issue page (no project-issues subscription) still
@@ -221,35 +226,62 @@ export function CreatePrButton({
     }
     setSubmitting(true);
     setFormError(null);
+    const trimmedBase = base.trim();
     try {
-      const trimmedBase = base.trim();
+      // Validate + accept the job synchronously so we can surface
+      // server-side validation errors inline in the dialog rather than
+      // through a generic toast.
       await createPullRequestRequest(issueId, {
         title: trimmedTitle,
         body: body.trim(),
         draft,
         ...(trimmedBase ? { base: trimmedBase } : {}),
       });
-      // Server kicked off the job on a background promise. Close the
-      // dialog and surface progress through a toast so the user isn't
-      // trapped in a modal while waiting — either the parent's
-      // `issue.updated` subscription or our poll will deliver the
-      // final URL / failure.
-      setJobInFlight(true);
-      setLocalObservation(null);
-      setCreateAnother(false);
-      setOpen(false);
-      if (pendingToastIdRef.current != null) {
-        toast.dismiss(pendingToastIdRef.current);
-      }
-      pendingToastIdRef.current = toast.loading("Creating pull request…");
-      router.refresh();
     } catch (err) {
       setFormError(
         err instanceof ApiClientError ? err.message : "Failed to create PR",
       );
-    } finally {
       setSubmitting(false);
+      return;
     }
+
+    // The 202 is in. Close the dialog and let a single `toast.promise`
+    // own the loading → success/error transition so the two can't drift.
+    setJobInFlight(true);
+    setLocalObservation(null);
+    setCreateAnother(false);
+    setOpen(false);
+    router.refresh();
+
+    const completion = waitForPrSettlement(issueId);
+    toast.promise(completion, {
+      loading: "Creating pull request…",
+      success: "Pull request created",
+      error: (err) =>
+        err instanceof Error ? err.message : "Failed to create PR",
+    });
+
+    completion
+      .then((result) => {
+        setJobInFlight(false);
+        setLocalObservation({ status: "idle", url: result.url, error: null });
+        if (result.url) {
+          onCreatedRef.current?.(result.url);
+          router.refresh();
+          getIssuePullRequestRequest(issueId)
+            .then((data) => setPr(data))
+            .catch(() => undefined);
+        }
+      })
+      .catch((err) => {
+        setJobInFlight(false);
+        setLocalObservation({
+          status: "failed",
+          url: null,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      })
+      .finally(() => setSubmitting(false));
   }
 
   async function handleMerge(method: MergePullRequestInput["mergeMethod"]) {
