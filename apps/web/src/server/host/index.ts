@@ -2,9 +2,11 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 
+import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { sessions } from "@/lib/db/schema/sessions";
 import { findUserById } from "@/server/auth/user.repository";
+import { findAccessibleHost } from "@/server/hosts/host.repository";
 
 import { currentHostClient, type HostContext } from "./context";
 import { inProcessHostClient } from "./in-process";
@@ -76,13 +78,55 @@ export async function getHostClientForUser(
  * the client. Pair with `withHostContext` so services downstream can
  * read `currentHostId()` to stamp DB rows that need to remember
  * which host owns their state (e.g. `sessions.host_id`).
+ *
+ * Validates that the user actually has access to their `active_host_id`
+ * (VIBE-169). A stale or hostile id — e.g. left over after the user
+ * lost membership, or pointing at a host they were never on — is
+ * treated as no selection at all. Without this check, the routing
+ * layer would happily proxy filesystem calls to another user's host.
  */
 export async function getHostContextForUser(
   userId: string,
 ): Promise<HostContext> {
   const user = await findUserById(userId);
-  const hostId = user?.activeHostId ?? null;
+  const requestedHostId = user?.activeHostId ?? null;
+  let hostId: string | null = null;
+  if (requestedHostId) {
+    const accessible = await findAccessibleHost(userId, requestedHostId);
+    if (accessible) hostId = requestedHostId;
+  }
   return { client: getHostClient(hostId), hostId };
+}
+
+/**
+ * Like {@link getHostContextForUser} but refuses to fall back to the
+ * in-process client. Routes that expose raw host filesystem (folder
+ * picker, create-folder) must use this so a user with no host —
+ * or a user whose `active_host_id` they no longer have access to —
+ * cannot accidentally browse the web server's filesystem (which in a
+ * co-located dev setup is the host owner's machine). See VIBE-169.
+ *
+ * Throws a `BAD_REQUEST` with the stable message "HOST_NOT_CONFIGURED"
+ * so the UI can branch on it and show the "configure a host first"
+ * affordance.
+ */
+export async function getHostContextForUserStrict(
+  userId: string,
+): Promise<HostContext & { hostId: string }> {
+  const ctx = await getHostContextForUser(userId);
+  if (!ctx.hostId) {
+    throw ApiError.badRequest(
+      "HOST_NOT_CONFIGURED: select a host before performing this action",
+    );
+  }
+  return { client: ctx.client, hostId: ctx.hostId };
+}
+
+export async function getHostClientForUserStrict(
+  userId: string,
+): Promise<HostClient> {
+  const ctx = await getHostContextForUserStrict(userId);
+  return ctx.client;
 }
 
 /**

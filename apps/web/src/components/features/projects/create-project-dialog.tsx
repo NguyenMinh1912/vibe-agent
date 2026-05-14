@@ -1,9 +1,11 @@
 "use client";
 
-import { Plus, Trash2, FolderOpen } from "lucide-react";
+import { AlertTriangle, Plus, Trash2, FolderOpen } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +34,11 @@ type Props = {
 
 export function CreateProjectDialog({ open, onOpenChange }: Props) {
   const router = useRouter();
+  const { user } = useAuth();
+  // VIBE-169: users without a configured host must not be able to pick
+  // a repoPath — the folder picker would otherwise leak the web
+  // server's filesystem (i.e. another user's host).
+  const hasHost = Boolean(user?.activeHostId);
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -189,21 +196,42 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
                     maxLength={1024}
                     spellCheck={false}
                     autoComplete="off"
+                    disabled={!hasHost}
                     className="font-mono text-sm"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setPickerOpen(true)}
+                    disabled={!hasHost}
                   >
                     <FolderOpen className="size-4" />
                     Browse
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Absolute path to the git repo where session worktrees will be
-                  created.
-                </p>
+                {hasHost ? (
+                  <p className="text-xs text-muted-foreground">
+                    Absolute path to the git repo where session worktrees will
+                    be created.
+                  </p>
+                ) : (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+                  >
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                    <p className="text-muted-foreground">
+                      You must configure a host first.{" "}
+                      <Link
+                        href="/hosts"
+                        className="font-medium text-foreground underline"
+                      >
+                        Connect a host
+                      </Link>{" "}
+                      to pick a repository path.
+                    </p>
+                  </div>
+                )}
               </div>
               {error ? (
                 <p className="text-sm text-destructive" role="alert">
@@ -218,7 +246,9 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
                 >
                   Cancel
                 </Button>
-                <Button type="submit">Next</Button>
+                <Button type="submit" disabled={!hasHost}>
+                  Next
+                </Button>
               </DialogFooter>
             </form>
           ) : (
@@ -297,6 +327,7 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
       <FolderPickerDialog
         open={pickerOpen}
         initialPath={repoPath.trim() || undefined}
+        activeHostId={user?.activeHostId ?? null}
         onOpenChange={setPickerOpen}
         onSelect={(path) => setRepoPath(path)}
       />

@@ -1,9 +1,11 @@
 "use client";
 
-import { FolderOpen } from "lucide-react";
+import { AlertTriangle, FolderOpen } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +24,10 @@ type Props = {
 
 export function GeneralSection({ project }: Props) {
   const router = useRouter();
+  const { user } = useAuth();
+  // VIBE-169: editing repoPath requires a configured host so the
+  // folder picker can browse the right machine.
+  const hasHost = Boolean(user?.activeHostId);
   const [name, setName] = useState(project.name);
   const [repoPath, setRepoPath] = useState(project.repoPath);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -104,23 +110,42 @@ export function GeneralSection({ project }: Props) {
               maxLength={1024}
               spellCheck={false}
               autoComplete="off"
-              disabled={saving}
+              disabled={saving || !hasHost}
               className="font-mono text-sm"
             />
             <Button
               type="button"
               variant="outline"
               onClick={() => setPickerOpen(true)}
-              disabled={saving}
+              disabled={saving || !hasHost}
             >
               <FolderOpen className="size-4" />
               Browse
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Absolute path to the git repo where session worktrees will be
-            created.
-          </p>
+          {hasHost ? (
+            <p className="text-xs text-muted-foreground">
+              Absolute path to the git repo where session worktrees will be
+              created.
+            </p>
+          ) : (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+            >
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+              <p className="text-muted-foreground">
+                You must configure a host first.{" "}
+                <Link
+                  href="/hosts"
+                  className="font-medium text-foreground underline"
+                >
+                  Connect a host
+                </Link>{" "}
+                to edit the repository path.
+              </p>
+            </div>
+          )}
         </div>
 
         {error ? (
@@ -150,6 +175,7 @@ export function GeneralSection({ project }: Props) {
       <FolderPickerDialog
         open={pickerOpen}
         initialPath={repoPath.trim() || undefined}
+        activeHostId={user?.activeHostId ?? null}
         onOpenChange={setPickerOpen}
         onSelect={(path) => setRepoPath(path)}
       />
