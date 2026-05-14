@@ -33,7 +33,7 @@ export function RegisterForm() {
     setSubmitting(true);
     try {
       await register(parsed.data);
-      router.replace("/home");
+      router.replace("/onboarding");
       router.refresh();
     } catch (err) {
       setError(

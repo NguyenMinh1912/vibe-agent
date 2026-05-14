@@ -3,21 +3,11 @@ import "server-only";
 import { cookies } from "next/headers";
 
 import { env } from "@/config/env";
-import type { User } from "@/lib/db/schema/users";
 import type { PublicUser } from "@/lib/validations/auth-schema";
 
+import { toPublicUser } from "./auth.service";
 import { verifySessionToken } from "./jwt";
 import { findUserById } from "./user.repository";
-
-function toPublicUser(user: User): PublicUser {
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    activeHostId: user.activeHostId ?? null,
-  };
-}
 
 /**
  * Read the current user from cookies in a Server Component / Server Action.
