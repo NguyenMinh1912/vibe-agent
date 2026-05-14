@@ -372,6 +372,13 @@
       "when": 1778740146989,
       "tag": "0052_cold_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1778741837196,
+      "tag": "0053_remove_onboarding_project_step",
+      "breakpoints": true
     }
   ]
 }

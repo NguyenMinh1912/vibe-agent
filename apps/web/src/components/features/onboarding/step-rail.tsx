@@ -14,7 +14,6 @@ const STEPS: Step[] = [
   { slug: "welcome", label: "Welcome" },
   { slug: "profile", label: "Your profile" },
   { slug: "workspace", label: "Workspace" },
-  { slug: "project", label: "First project" },
   { slug: "done", label: "All set" },
 ];
 

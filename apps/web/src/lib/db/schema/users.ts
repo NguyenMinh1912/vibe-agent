@@ -8,7 +8,6 @@ export const ONBOARDING_STEPS = [
   "welcome",
   "profile",
   "workspace",
-  "project",
   "done",
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
