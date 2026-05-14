@@ -7,6 +7,10 @@ import {
   type DocumentDTO,
 } from "@/lib/validations/document-schema";
 import {
+  assertCanAccessDocument,
+  assertCanAccessIssue,
+} from "@/server/auth/access";
+import {
   createDocument,
   getDocumentById,
   listDocuments,
@@ -44,8 +48,9 @@ const listIssueDocsTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { issueId } = parseArgs("list_issue_docs", ListIssueDocsArgs, rawArgs);
+    await assertCanAccessIssue(actor.user.id, actor.user.role, issueId, "view");
     // Surface a friendly NOT_FOUND if the issue doesn't exist instead of
     // returning an empty list, which would be ambiguous.
     await getIssueById(issueId);
@@ -81,8 +86,9 @@ const getIssueDocTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { docId } = parseArgs("get_issue_doc", GetIssueDocArgs, rawArgs);
+    await assertCanAccessDocument(actor.user.id, actor.user.role, docId, "view");
     const doc = await getDocumentById(docId);
     if (doc.linkEntity !== "issue") {
       throw new RpcError(
@@ -145,8 +151,14 @@ const createIssueDocTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const input = parseArgs("create_issue_doc", CreateIssueDocArgs, rawArgs);
+    await assertCanAccessIssue(
+      actor.user.id,
+      actor.user.role,
+      input.issueId,
+      "edit",
+    );
     await getIssueById(input.issueId);
     const doc = await createDocument({
       linkEntity: "issue",
@@ -214,8 +226,14 @@ const updateIssueDocTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const input = parseArgs("update_issue_doc", UpdateIssueDocArgs, rawArgs);
+    await assertCanAccessDocument(
+      actor.user.id,
+      actor.user.role,
+      input.docId,
+      "edit",
+    );
     const existing = await getDocumentById(input.docId);
     if (existing.linkEntity !== "issue") {
       throw new RpcError(
