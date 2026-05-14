@@ -307,8 +307,8 @@ export function ChatMessage({
 
       <div
         className={cn(
-          "flex min-w-0 max-w-[85%] flex-col gap-1 sm:max-w-[75%]",
-          isOwn ? "items-end" : "items-start",
+          "flex min-w-0 flex-col gap-1",
+          isOwn ? "max-w-[85%] items-end sm:max-w-[75%]" : "max-w-[80%] items-start",
         )}
       >
         {meta}
