@@ -27,7 +27,10 @@ export default async function ProjectDocsPage({
 
   let project;
   try {
-    project = await getProjectByKey(parsed.data);
+    project = await getProjectByKey(parsed.data, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

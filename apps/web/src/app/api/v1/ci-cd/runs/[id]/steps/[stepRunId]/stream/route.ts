@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { ApiError, fail, parseParams, requireSession } from "@/lib/api";
+import { assertCanAccessCicdRun } from "@/server/auth/access";
 import { findRunById, findStepRun } from "@/server/ci-cd";
 import { getHostClient } from "@/server/host";
 
@@ -19,8 +20,14 @@ export async function GET(
   ctx: { params: Promise<{ id: string; stepRunId: string }> },
 ): Promise<Response> {
   try {
-    await requireSession(req);
+    const session = await requireSession(req);
     const { id, stepRunId } = parseParams(await ctx.params, ParamsSchema);
+    await assertCanAccessCicdRun(
+      session.user.id,
+      session.user.role,
+      id,
+      "view",
+    );
 
     const run = await findRunById(id);
     if (!run) throw ApiError.notFound("Run not found");

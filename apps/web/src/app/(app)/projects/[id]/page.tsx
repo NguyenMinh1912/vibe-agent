@@ -1,12 +1,13 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
 import { ProjectPreviewButton } from "@/components/features/projects/project-preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/date-format";
 import { IdSchema } from "@/lib/validations/common";
+import { getCurrentUser } from "@/server/auth";
 import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -19,9 +20,15 @@ export default async function ProjectDetailPage({
   const parsed = IdSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   try {
-    project = await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

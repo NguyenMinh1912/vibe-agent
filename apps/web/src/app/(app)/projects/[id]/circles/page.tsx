@@ -1,10 +1,11 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { CirclesIndexPanel } from "@/components/features/circles/circles-index-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { getCurrentUser } from "@/server/auth";
 import { listIssueCircles } from "@/server/issue-circles";
 import { getProjectById } from "@/server/projects";
 
@@ -17,9 +18,15 @@ export default async function CirclesIndexPage({
   const parsed = IdSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   try {
-    project = await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

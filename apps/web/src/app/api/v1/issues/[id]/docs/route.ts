@@ -15,7 +15,10 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
   await assertCanAccessIssue(auth.user.id, auth.user.role, issueId, "view");
 
   const issue = await getIssueById(issueId);
-  const project = await getProjectById(issue.projectId);
+  const project = await getProjectById(issue.projectId, {
+    userId: auth.user.id,
+    userRole: auth.user.role,
+  });
   const host = await getHostClientForUser(auth.user.id);
   const worktreePath = await withHostClient(host, () =>
     host.ensureIssueWorktree({

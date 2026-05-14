@@ -23,7 +23,10 @@ export default async function ProjectCiCdPage({
 
   let project;
   try {
-    project = await getProjectById(parsed.data.id);
+    project = await getProjectById(parsed.data.id, {
+      userId: user.id,
+      userRole: user.role,
+    });
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
     throw err;

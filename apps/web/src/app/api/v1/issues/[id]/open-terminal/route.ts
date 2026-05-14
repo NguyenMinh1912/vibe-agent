@@ -11,7 +11,10 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   await assertCanAccessIssue(session.user.id, session.user.role, issueId, "edit");
 
   const issue = await getIssueById(issueId);
-  const project = await getProjectById(issue.projectId);
+  const project = await getProjectById(issue.projectId, {
+    userId: session.user.id,
+    userRole: session.user.role,
+  });
   const host = await getHostClientForUser(session.user.id);
   const term = await withHostClient(host, async () => {
     const worktreePath = await host.ensureIssueWorktree({

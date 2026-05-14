@@ -1,12 +1,13 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { CircleHeaderActions } from "@/components/features/circles/circle-header-actions";
 import { CircleIssuesPanel } from "@/components/features/circles/circle-issues-panel";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/date-format";
+import { getCurrentUser } from "@/server/auth";
 import {
   getIssueCircleById,
   listIssuesInCircle,
@@ -27,11 +28,17 @@ export default async function CircleDetailPage({
   const parsed = ParamsSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   let circle;
   try {
     [project, circle] = await Promise.all([
-      getProjectById(parsed.data.id),
+      getProjectById(parsed.data.id, {
+        userId: user.id,
+        userRole: user.role,
+      }),
       getIssueCircleById(parsed.data.circleId),
     ]);
   } catch (err) {

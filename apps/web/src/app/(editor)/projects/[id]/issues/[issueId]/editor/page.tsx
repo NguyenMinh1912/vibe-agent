@@ -1,10 +1,11 @@
 import { ChevronLeft, GitBranch } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { IssueEditorView } from "@/components/features/editor/issue-editor-view";
 import { ErrorCode, isApiError } from "@/lib/api";
+import { getCurrentUser } from "@/server/auth";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -22,11 +23,17 @@ export default async function IssueEditorPage({
   const parsed = ParamsSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   let issue;
   try {
     [project, issue] = await Promise.all([
-      getProjectById(parsed.data.id),
+      getProjectById(parsed.data.id, {
+        userId: user.id,
+        userRole: user.role,
+      }),
       getIssueById(parsed.data.issueId),
     ]);
   } catch (err) {

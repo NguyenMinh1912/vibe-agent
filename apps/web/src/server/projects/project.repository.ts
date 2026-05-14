@@ -1,14 +1,51 @@
 import "server-only";
 
-import { count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { organizationMembers } from "@/lib/db/schema/organization-members";
+import { projectMembers } from "@/lib/db/schema/project-members";
 import {
   projects,
   type NewProject,
   type Project,
 } from "@/lib/db/schema/projects";
 import type { AccessibleProjectScope } from "@/server/auth/access";
+import type { UserRole } from "@/server/auth/session";
+
+export type ProjectActor = { userId: string; userRole: UserRole };
+
+// Drizzle WHERE fragment that restricts `projects` rows to those the actor
+// can see (direct project membership, or org owner/admin inheritance).
+// System admins skip the filter and see everything — callers should pass
+// the role and short-circuit before calling this.
+function actorAccessibleProjectFilter(actor: ProjectActor) {
+  return or(
+    exists(
+      db
+        .select({ x: sql`1` })
+        .from(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.projectId, projects.id),
+            eq(projectMembers.userId, actor.userId),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ x: sql`1` })
+        .from(organizationMembers)
+        .where(
+          and(
+            eq(organizationMembers.organizationId, projects.organizationId),
+            eq(organizationMembers.userId, actor.userId),
+            inArray(organizationMembers.role, ["owner", "admin"]),
+          ),
+        ),
+    ),
+  );
+}
 
 export async function listProjectsPage({
   page,
@@ -56,6 +93,35 @@ export async function findProjectByKey(key: string): Promise<Project | null> {
     .select()
     .from(projects)
     .where(eq(projects.key, key))
+    .limit(1);
+  return row ?? null;
+}
+
+// Actor-scoped fetchers — the access predicate lives inside the WHERE
+// clause so a missing route-level assertion can't leak data. System
+// admins bypass the join and see everything.
+export async function findAccessibleProjectById(
+  id: string,
+  actor: ProjectActor,
+): Promise<Project | null> {
+  if (actor.userRole === "admin") return findProjectById(id);
+  const [row] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id, id), actorAccessibleProjectFilter(actor)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function findAccessibleProjectByKey(
+  key: string,
+  actor: ProjectActor,
+): Promise<Project | null> {
+  if (actor.userRole === "admin") return findProjectByKey(key);
+  const [row] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.key, key), actorAccessibleProjectFilter(actor)))
     .limit(1);
   return row ?? null;
 }
