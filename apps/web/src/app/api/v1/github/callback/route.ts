@@ -23,7 +23,7 @@ export const GET = handler(async (req) => {
     code,
   });
 
-  const target = new URL(stateCookie.returnTo, env.APP_URL);
+  const target = new URL(stateCookie.returnTo, env.VIBE_WEB_URL);
   target.searchParams.set("github", "connected");
   const res = NextResponse.redirect(target);
   clearStateCookie(res);

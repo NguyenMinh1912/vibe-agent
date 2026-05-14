@@ -34,7 +34,7 @@ function registerStreamsOnce(): void {
 }
 
 export type StartHostServiceOptions = {
-  /** Web app base URL for the outbox relay + agent link. Falls back to APP_URL. */
+  /** Web app base URL for the outbox relay + agent link. Falls back to VIBE_WEB_URL. */
   webBaseUrl?: string;
 };
 
@@ -54,7 +54,7 @@ export async function startHostService(
 ): Promise<HostServiceHandle> {
   let config: HostConfig;
   try {
-    config = loadHostConfig({ appUrl: options.webBaseUrl });
+    config = loadHostConfig({ webUrl: options.webBaseUrl });
   } catch (err) {
     log.error("refusing to start", err);
     process.exit(1);
@@ -82,32 +82,26 @@ export async function startHostService(
   }
 
   // Outbox relays drain agent_events / event_outbox and
-  // cicd_event_outbox to the web's ingest endpoints. When no app URL
-  // is configured (e.g. dev with the web app off) events still queue
+  // cicd_event_outbox to the web's ingest endpoints. When VIBE_WEB_URL
+  // is unset (e.g. dev with the web app off) events still queue
   // durably in SQLite and drain on the next boot — there's no other
   // writer/reader for the outbox so nothing is lost.
-  //
-  // A common dev footgun was setting only VIBE_WEB_URL — the agent
-  // link came up, runs could be triggered, but the relay sat disabled
-  // and CI/CD events stayed in SQLite forever (VIBE-154). HostConfig
-  // resolves both with the same fallback order so the link and relay
-  // can't diverge.
   const relayHandles: RelayHandle[] = [];
   const cicdBacklog = countCicdOutbox();
-  if (config.appUrl) {
+  if (config.webUrl) {
     relayHandles.push(
       startAgentEventOutboxRelay({
-        webBaseUrl: config.appUrl,
+        webBaseUrl: config.webUrl,
         apiKey: config.apiKey,
       }),
     );
     relayHandles.push(
       startCicdEventOutboxRelay({
-        webBaseUrl: config.appUrl,
+        webBaseUrl: config.webUrl,
         apiKey: config.apiKey,
       }),
     );
-    log.info("outbox relays online", { target: config.appUrl });
+    log.info("outbox relays online", { target: config.webUrl });
     if (cicdBacklog > 0) {
       log.info("ci-cd events queued at startup — relay will drain", {
         count: cicdBacklog,
@@ -115,12 +109,12 @@ export async function startHostService(
     }
   } else {
     const msg =
-      "no app URL configured — outbox relays disabled (set APP_URL or VIBE_WEB_URL; events stay queued in SQLite)";
+      "VIBE_WEB_URL not set — outbox relays disabled (events stay queued in SQLite)";
     if (cicdBacklog > 0) {
       log.error(
         msg,
         new Error(
-          `${cicdBacklog} ci-cd events are already queued and will not reach the web app until a URL is configured.`,
+          `${cicdBacklog} ci-cd events are already queued and will not reach the web app until VIBE_WEB_URL is configured.`,
         ),
         { queued: cicdBacklog },
       );
@@ -130,9 +124,8 @@ export async function startHostService(
   }
 
   // VIBE-87 agent link. The host dials the paired web app and serves
-  // RPC calls back over the same WS. `VIBE_WEB_URL` overrides the
-  // relay's URL when the two endpoints differ; in the common case a
-  // single `APP_URL` configures both.
+  // RPC calls back over the same WS, using the same VIBE_WEB_URL the
+  // outbox relay POSTs to.
   let agentClientHandle: { stop: () => void } | null = null;
   if (config.webUrl) {
     agentClientHandle = startAgentClient({
@@ -141,7 +134,7 @@ export async function startHostService(
     });
     log.info("agent link online", { target: config.webUrl });
   } else {
-    log.info("no web URL configured — agent link disabled (set APP_URL or VIBE_WEB_URL)");
+    log.info("VIBE_WEB_URL not set — agent link disabled");
   }
 
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {

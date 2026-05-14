@@ -175,5 +175,5 @@ export async function fetchAuthenticatedUser(
 }
 
 export function buildCallbackRedirectUri(): string {
-  return new URL("/api/v1/github/callback", env.APP_URL).toString();
+  return new URL("/api/v1/github/callback", env.VIBE_WEB_URL).toString();
 }

@@ -15,8 +15,6 @@ export type HostConfig = {
   /** Per-host API key — required, secrets the WS link + outbox POSTs. */
   apiKey: string;
   /** Web app base URL used for both the relay and the agent-link dial. */
-  appUrl: string | undefined;
-  /** Override for the WS dial target. Falls back to `appUrl` when unset. */
   webUrl: string | undefined;
   /** Absolute path to the host's SQLite store. */
   dbPath: string;
@@ -30,7 +28,6 @@ export type HostConfig = {
 
 export type HostConfigOverrides = {
   apiKey?: string;
-  appUrl?: string;
   webUrl?: string;
   dbPath?: string;
 };
@@ -59,11 +56,8 @@ export function loadHostConfig(overrides: HostConfigOverrides = {}): HostConfig 
         "(pair this host with a web app via the /hosts UI to mint one)",
     );
   }
-  const appUrl = (overrides.appUrl ?? process.env.APP_URL)?.trim() || undefined;
-  // VIBE_WEB_URL overrides APP_URL for the WS dial when the two endpoints
-  // differ; in the common case a single APP_URL configures both.
   const webUrl =
-    (overrides.webUrl ?? process.env.VIBE_WEB_URL)?.trim() || appUrl;
+    (overrides.webUrl ?? process.env.VIBE_WEB_URL)?.trim() || undefined;
   const dbPath = resolveDbPathFrom(
     overrides.dbPath ?? process.env.HOST_DB_PATH?.trim(),
   );
@@ -73,5 +67,5 @@ export function loadHostConfig(overrides: HostConfigOverrides = {}): HostConfig 
   const debug = envFlag("VIBE_HOST_DEBUG") || envFlag("VIBE_CICD_DEBUG");
   const isDev = process.env.NODE_ENV !== "production";
 
-  return { apiKey, appUrl, webUrl, dbPath, claudeBin, debug, isDev };
+  return { apiKey, webUrl, dbPath, claudeBin, debug, isDev };
 }

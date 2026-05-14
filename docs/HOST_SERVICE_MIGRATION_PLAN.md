@@ -143,9 +143,10 @@ the frontend doesn't need to change in step with the boundary.
 
 ### 4.3 Auth
 
-Shared bearer token in env (`HOST_SERVICE_TOKEN`) on both sides. Host
-service binds to a private interface (loopback or private container
-network). This is server-to-server — no per-user pairing.
+Per-host bearer token (`VIBE_HOST_KEY`) minted in the web app's `/hosts`
+UI. Both the WS dial and the outbox POSTs authenticate with the same
+key; the web looks up the host by SHA-256(`VIBE_HOST_KEY`). This is
+server-to-server — no per-user pairing.
 
 ### 4.4 Versioning
 

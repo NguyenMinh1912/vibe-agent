@@ -2,7 +2,7 @@ import { startHostService } from "./index";
 
 type ParsedArgs = {
   apiKey?: string;
-  appUrl?: string;
+  webUrl?: string;
   dbPath?: string;
   help: boolean;
   version: boolean;
@@ -12,14 +12,15 @@ const USAGE = `
 vibe-agent — local host agent for vibe-agent.com
 
 Usage:
-  npx vibe-agent --api-key <key> --app-url <url> [options]
+  npx vibe-agent --api-key <key> --web-url <url> [options]
 
 Required:
   --api-key <key>       Per-host API key (the secret minted by the web
                         app's /hosts UI). Env fallback: VIBE_HOST_KEY.
-  --app-url <url>       Web app base URL the host dials for the agent
+  --web-url <url>       Web app base URL the host dials for the agent
                         link + posts events to. Example:
                         https://app.vibe-agent.com
+                        Env fallback: VIBE_WEB_URL.
 
 Options:
   --db-path <path>      SQLite database file (default: ./data/host.db).
@@ -27,7 +28,7 @@ Options:
   -v, --version         Print the host protocol version.
 
 Environment fallbacks (used when a flag is omitted):
-  VIBE_HOST_KEY, APP_URL, HOST_DB_PATH
+  VIBE_HOST_KEY, VIBE_WEB_URL, HOST_DB_PATH
 `.trim();
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
@@ -47,9 +48,9 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       case "--api-key":
         out.apiKey = next();
         break;
-      case "--app-url":
-      case "--app":
-        out.appUrl = next();
+      case "--web-url":
+      case "--web":
+        out.webUrl = next();
         break;
       case "--db-path":
         out.dbPath = next();
@@ -65,8 +66,8 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       default:
         if (arg.startsWith("--api-key="))
           out.apiKey = arg.slice("--api-key=".length);
-        else if (arg.startsWith("--app-url="))
-          out.appUrl = arg.slice("--app-url=".length);
+        else if (arg.startsWith("--web-url="))
+          out.webUrl = arg.slice("--web-url=".length);
         else if (arg.startsWith("--db-path="))
           out.dbPath = arg.slice("--db-path=".length);
         else {
@@ -96,11 +97,11 @@ async function main(): Promise<void> {
   // reads process.env (e.g. resolveDbPath) sees the same configuration
   // a user would get from a .env file. Args win over pre-existing env.
   if (args.apiKey) process.env.VIBE_HOST_KEY = args.apiKey;
-  if (args.appUrl) process.env.APP_URL = args.appUrl;
+  if (args.webUrl) process.env.VIBE_WEB_URL = args.webUrl;
   if (args.dbPath) process.env.HOST_DB_PATH = args.dbPath;
 
   await startHostService({
-    webBaseUrl: args.appUrl,
+    webBaseUrl: args.webUrl,
   });
 }
 

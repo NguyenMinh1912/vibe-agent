@@ -109,23 +109,23 @@ npm, they get a one-line install:
 
 ```bash
 # Anywhere with Node 20+
-npx vibe-agent --api-key <VIBE_HOST_KEY> --app-url http://localhost:3000
+npx vibe-agent --api-key <VIBE_HOST_KEY> --web-url http://localhost:3000
 
 # Or from inside the workspace, before publish:
 pnpm host:build
-node apps/host/dist/cli.js --api-key <VIBE_HOST_KEY> --app-url http://localhost:3000
+node apps/host/dist/cli.js --api-key <VIBE_HOST_KEY> --web-url http://localhost:3000
 
 # Available flags
 #   --api-key <key>     per-host key minted in the /hosts UI
-#   --app-url <url>     web app base URL events are pushed to
+#   --web-url <url>     web app base URL events are pushed to
 #   --db-path <path>    SQLite file (default ./data/host.db)
 #   --help, --version
 ```
 
 The CLI takes the same env vars as the long-form service
-(`VIBE_HOST_KEY`, `APP_URL`, `HOST_DB_PATH`) — flags override env when
-both are present. `apps/host/.env` is auto-created from `.env.example`
-on first `pnpm host:dev`.
+(`VIBE_HOST_KEY`, `VIBE_WEB_URL`, `HOST_DB_PATH`) — flags override env
+when both are present. `apps/host/.env` is auto-created from
+`.env.example` on first `pnpm host:dev`.
 
 The host dials the web app over a single WS (`/api/v1/host-agent`) for
 RPC and posts agent events back to `/api/v1/internal/agent-events/ingest`
@@ -213,5 +213,5 @@ you split deployments.
   machine that hosts the agent.
 - **`host <id> disconnected: ws not open`** — the host agent isn't
   currently dialed in. Confirm `pnpm host:dev` is running, `VIBE_HOST_KEY`
-  matches the value in the web's `/hosts` row, and `APP_URL` (or
-  `VIBE_WEB_URL`) points at the running web app.
+  matches the value in the web's `/hosts` row, and `VIBE_WEB_URL` points
+  at the running web app.
