@@ -21,6 +21,7 @@ export default async function AppLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (!user.onboardingCompletedAt) redirect("/onboarding");
 
   const scope = await getAccessibleProjectIds(user.id, user.role);
   const [{ items: projects }, hosts] = await Promise.all([

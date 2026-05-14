@@ -32,6 +32,10 @@ export type PublicUser = {
   role: "admin" | "member";
   /** Currently-selected host id, or null when the user has no selection. */
   activeHostId: string | null;
+  /** Pointer to the current onboarding step, or null if never started. */
+  onboardingStep: string | null;
+  /** ISO timestamp when the user finished onboarding, or null if not yet. */
+  onboardingCompletedAt: string | null;
 };
 
 export type AuthResponse = {

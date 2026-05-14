@@ -6,6 +6,11 @@ export {
   registerRequest,
 } from "./auth";
 export {
+  advanceOnboardingStepRequest,
+  completeOnboardingRequest,
+} from "./onboarding";
+export { updateOrganizationRequest } from "./organizations";
+export {
   createProjectRequest,
   deleteProjectRequest,
   disconnectProjectGithubRequest,
