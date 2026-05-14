@@ -11,6 +11,7 @@ import {
   WorktreeFileQuerySchema,
   WorktreeFileWriteSchema,
 } from "@/lib/validations/editor-schema";
+import { assertCanAccessIssue } from "@/server/auth/access";
 import {
   type HostClient,
   getHostClientForUser,
@@ -31,6 +32,7 @@ async function resolveWorktree(host: HostClient, issueId: string) {
 export const GET = handler<{ id: string }>(async (req, ctx) => {
   const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessIssue(auth.user.id, auth.user.role, issueId, "view");
   const { path: relPath } = parseQuery(req, WorktreeFileQuerySchema);
 
   const host = await getHostClientForUser(auth.user.id);
@@ -44,6 +46,7 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
 export const PUT = handler<{ id: string }>(async (req, ctx) => {
   const auth = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessIssue(auth.user.id, auth.user.role, issueId, "edit");
   const input = await parseJson(req, WorktreeFileWriteSchema);
 
   const host = await getHostClientForUser(auth.user.id);

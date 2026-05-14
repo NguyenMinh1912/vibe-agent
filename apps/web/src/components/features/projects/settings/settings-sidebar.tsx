@@ -6,6 +6,7 @@ import {
   Settings,
   Tag,
   Terminal,
+  Users,
   Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -22,6 +23,7 @@ export type SettingsSection = {
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "general", label: "General", icon: Settings },
+  { id: "members", label: "Members", icon: Users },
   { id: "sessions", label: "Sessions", icon: Terminal },
   { id: "editor", label: "Editor", icon: Zap },
   { id: "issue-types", label: "Issue types", icon: Tag },

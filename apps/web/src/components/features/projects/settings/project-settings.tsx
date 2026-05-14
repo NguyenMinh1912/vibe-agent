@@ -5,6 +5,7 @@ import { EditorSection } from "./editor-section";
 import { GeneralSection } from "./general-section";
 import { IntegrationsSection } from "./integrations-section";
 import { IssueTypesSection } from "./issue-types-section";
+import { MembersSection } from "./members-section";
 import { SessionsSection } from "./sessions-section";
 import { SettingsSidebar } from "./settings-sidebar";
 
@@ -20,6 +21,7 @@ export function ProjectSettings({ project }: Props) {
       </aside>
       <div className="min-w-0 flex-1 space-y-6">
         <GeneralSection project={project} />
+        <MembersSection project={project} />
         <SessionsSection project={project} />
         <EditorSection project={project} />
         <IssueTypesSection project={project} />

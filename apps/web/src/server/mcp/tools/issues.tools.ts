@@ -7,6 +7,10 @@ import {
   UpdateIssueSchema,
   type IssueDTO,
 } from "@/lib/validations/issue-schema";
+import {
+  assertCanAccessIssue,
+  assertCanAccessProject,
+} from "@/server/auth/access";
 import { createIssue, updateIssue } from "@/server/issues";
 
 import { parseArgs } from "./helpers";
@@ -72,8 +76,14 @@ const createIssueTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const input = parseArgs("create_issue", CreateIssueSchema, rawArgs);
+    await assertCanAccessProject(
+      actor.user.id,
+      actor.user.role,
+      input.projectId,
+      "edit",
+    );
     const issue = await createIssue(input);
     return {
       content: [
@@ -134,12 +144,13 @@ const updateIssueTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { issueId, ...patch } = parseArgs(
       "update_issue",
       UpdateIssueArgs,
       rawArgs,
     );
+    await assertCanAccessIssue(actor.user.id, actor.user.role, issueId, "edit");
     const issue = await updateIssue(issueId, patch);
     return {
       content: [

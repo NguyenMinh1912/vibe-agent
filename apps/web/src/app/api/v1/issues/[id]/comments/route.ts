@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { CreateCommentSchema } from "@/lib/validations/comment-schema";
 import { IdSchema } from "@/lib/validations/common";
+import { assertCanAccessIssue } from "@/server/auth/access";
 import {
   createAgentIssueComment,
   createIssueComment,
@@ -30,8 +31,9 @@ const SESSION_GONE_NOTICE =
   "The agent session for this comment is no longer available, so the reply above wasn't forwarded.";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessIssue(session.user.id, session.user.role, id, "view");
   const comments = await listIssueComments(id);
   return ok(comments);
 });
@@ -39,6 +41,7 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessIssue(session.user.id, session.user.role, id, "edit");
   const input = await parseJson(req, CreateCommentSchema);
 
   // Decide what to do once the reply is posted: forward it into the

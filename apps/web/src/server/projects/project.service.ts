@@ -1,13 +1,19 @@
 import "server-only";
 
 import { ApiError } from "@/lib/api";
-import type { Project } from "@/lib/db/schema/projects";
+import { db } from "@/lib/db";
+import { projectMembers } from "@/lib/db/schema/project-members";
+import { projects, type Project } from "@/lib/db/schema/projects";
 import type {
   CreateProjectInput,
   ListProjectsQuery,
   ProjectDTO,
   UpdateProjectInput,
 } from "@/lib/validations/project-schema";
+import {
+  resolveDefaultOrganizationId,
+  type AccessibleProjectScope,
+} from "@/server/auth/access";
 import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
 
 import { toGithubConnectionDTO } from "./github/github.service";
@@ -16,7 +22,6 @@ import {
   deleteProject as deleteProjectRow,
   findProjectById,
   findProjectByKey,
-  insertProject,
   listProjectsPage,
   updateProject as updateProjectRow,
 } from "./project.repository";
@@ -35,13 +40,16 @@ function toProjectDTO(row: Project): ProjectDTO {
   };
 }
 
-export async function listProjects(q: ListProjectsQuery): Promise<{
+export async function listProjects(
+  q: ListProjectsQuery,
+  scope: AccessibleProjectScope,
+): Promise<{
   items: ProjectDTO[];
   total: number;
   page: number;
   pageSize: number;
 }> {
-  const { items, total } = await listProjectsPage(q);
+  const { items, total } = await listProjectsPage({ ...q, scope });
   return {
     items: items.map(toProjectDTO),
     total,
@@ -52,6 +60,7 @@ export async function listProjects(q: ListProjectsQuery): Promise<{
 
 export async function createProject(
   input: CreateProjectInput,
+  actor: { userId: string },
 ): Promise<ProjectDTO> {
   let key: string;
   if (input.key) {
@@ -65,12 +74,31 @@ export async function createProject(
     key = await generateUniqueProjectKey(input.name);
   }
 
-  const row = await insertProject({
-    name: input.name,
-    key,
-    repoPath: input.repoPath,
-    previewScript: input.previewScript ?? null,
-    vscodeSshHost: input.vscodeSshHost ?? null,
+  const organizationId = await resolveDefaultOrganizationId(actor.userId);
+
+  // Project row + creator's project_members entry are committed together
+  // so a new project always has at least one owner.
+  const row = await db.transaction(async (tx) => {
+    const [project] = await tx
+      .insert(projects)
+      .values({
+        name: input.name,
+        key,
+        repoPath: input.repoPath,
+        previewScript: input.previewScript ?? null,
+        vscodeSshHost: input.vscodeSshHost ?? null,
+        organizationId,
+      })
+      .returning();
+    if (!project) throw new Error("Failed to insert project");
+
+    await tx.insert(projectMembers).values({
+      projectId: project.id,
+      userId: actor.userId,
+      role: "admin",
+    });
+
+    return project;
   });
 
   const issueTypesSeed = input.issueTypes ?? [];

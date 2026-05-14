@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { handler, noContent, parseParams, requireSession } from "@/lib/api";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { removeIssueFromCircle } from "@/server/issue-circles";
 
 const CircleIssueParamsSchema = z.object({
@@ -14,11 +15,12 @@ export const DELETE = handler<{
   circleId: string;
   issueId: string;
 }>(async (req, ctx) => {
-  await requireSession(req);
-  const { circleId, issueId } = parseParams(
+  const session = await requireSession(req);
+  const { id, circleId, issueId } = parseParams(
     await ctx.params,
     CircleIssueParamsSchema,
   );
+  await assertCanAccessProject(session.user.id, session.user.role, id, "edit");
   await removeIssueFromCircle(circleId, issueId);
   return noContent();
 });

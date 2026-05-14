@@ -7,6 +7,10 @@ import {
   type CommentDTO,
 } from "@/lib/validations/comment-schema";
 import {
+  assertCanAccessComment,
+  assertCanAccessIssue,
+} from "@/server/auth/access";
+import {
   createAgentIssueComment,
   createIssueComment,
   getCommentById,
@@ -43,12 +47,13 @@ const getIssueCommentsTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { issueId } = parseArgs(
       "get_issue_comments",
       GetIssueCommentsArgs,
       rawArgs,
     );
+    await assertCanAccessIssue(actor.user.id, actor.user.role, issueId, "view");
     const comments = await listIssueComments(issueId);
     const summary =
       comments.length === 0
@@ -83,11 +88,17 @@ const getIssueCommentTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { commentId } = parseArgs(
       "get_issue_comment",
       GetIssueCommentArgs,
       rawArgs,
+    );
+    await assertCanAccessComment(
+      actor.user.id,
+      actor.user.role,
+      commentId,
+      "view",
     );
     const comment = await getCommentById(commentId);
     return {
@@ -138,6 +149,12 @@ const addIssueCommentTool: ToolDefinition = {
       "add_issue_comment",
       AddIssueCommentArgs,
       rawArgs,
+    );
+    await assertCanAccessIssue(
+      actor.user.id,
+      actor.user.role,
+      input.issueId,
+      "edit",
     );
     const comment = await createIssueComment(input.issueId, actor.user.id, {
       content: input.content,
@@ -269,6 +286,12 @@ const askUserQuestionTool: ToolDefinition = {
   },
   async handler(actor, rawArgs) {
     const input = parseArgs("ask_user_question", AskUserQuestionArgs, rawArgs);
+    await assertCanAccessIssue(
+      actor.user.id,
+      actor.user.role,
+      input.issueId,
+      "edit",
+    );
     // Tie the comment to the calling agent's most recent session on this
     // issue so the existing reply-forwarding flow routes the user's
     // answer back into that Claude Code run. User-bound keys (no agent)
