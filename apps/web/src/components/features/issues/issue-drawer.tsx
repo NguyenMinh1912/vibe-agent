@@ -49,6 +49,7 @@ import { OpenInTerminalButton } from "./open-in-terminal-button";
 import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { OpenOnlineEditorButton } from "./open-online-editor-button";
 import { PreviewButton } from "./preview-button";
+import { SubIssuesPanel } from "./sub-issues-panel";
 
 type IssueDrawerControl = {
   openIssue: (issueId: string) => void;
@@ -302,10 +303,24 @@ function DrawerBody({
   onSelectSession: (sessionId: string | null) => void;
 }) {
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
+  const drawer = useIssueDrawer();
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
       <SheetTitle className="sr-only">{issue.title}</SheetTitle>
+      {issue.parent ? (
+        <button
+          type="button"
+          onClick={() => drawer?.openIssue(issue.parent!.id)}
+          className="-mb-2 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:text-foreground focus-visible:outline-none"
+        >
+          <span aria-hidden>←</span>
+          <span className="font-mono">{issue.parent.key}</span>
+          <span className="truncate" title={issue.parent.title}>
+            {issue.parent.title}
+          </span>
+        </button>
+      ) : null}
       <InlineTitle
         value={issue.title}
         onSave={(title) => save({ title })}
@@ -342,6 +357,7 @@ function DrawerBody({
         />
       </div>
       <IssueDocsSection issueId={issue.id} />
+      <SubIssuesPanel parent={issue} />
       <IssuePrSection issue={issue} />
       <SessionsSection
         issue={issue}
