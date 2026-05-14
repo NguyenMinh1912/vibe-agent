@@ -124,7 +124,7 @@ export class AgentRunner {
       agent?.mcpToken && (agent?.mcpAllowedTools?.length ?? 0) > 0
         ? renderMcpConfig({
             token: agent.mcpToken,
-            baseUrl: env.APP_URL,
+            baseUrl: env.VIBE_WEB_URL,
             sessionId,
           })
         : null;

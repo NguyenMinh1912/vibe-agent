@@ -140,7 +140,7 @@ VOLUME ["/data", "/home/node/.claude"]
 #
 # `node dist/cli.js` is part of the entrypoint (not CMD) so that
 # `docker run vibe-agent-host --help` and similar pass-through flags
-# work, while env vars (VIBE_HOST_KEY / APP_URL / HOST_DB_PATH) remain
-# the primary configuration path.
+# work, while env vars (VIBE_HOST_KEY / VIBE_WEB_URL / HOST_DB_PATH)
+# remain the primary configuration path.
 ENTRYPOINT ["/usr/bin/tini", "--", "node", "dist/cli.js"]
 CMD []

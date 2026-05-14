@@ -18,9 +18,11 @@ const EnvSchema = z
 
     // Public base URL the spawned `claude` CLI uses to reach this app's
     // MCP endpoint. Written into the per-agent .mcp.json the launcher
-    // hands to `claude --mcp-config`. Loopback default is fine for local
-    // dev; set explicitly when running behind a reverse proxy or remote.
-    APP_URL: z.string().url().default("http://localhost:3000"),
+    // hands to `claude --mcp-config`. Also used as the dial target when
+    // a paired host service POSTs outbox events back. Loopback default
+    // is fine for local dev; set explicitly when running behind a
+    // reverse proxy or remote.
+    VIBE_WEB_URL: z.string().url().default("http://localhost:3000"),
 
     // Base directory where per-provider Claude config folders are created
     // when a provider is added with a custom baseUrl / apiKey.

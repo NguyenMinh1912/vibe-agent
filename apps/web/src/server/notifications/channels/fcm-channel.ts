@@ -123,6 +123,6 @@ function buildLink(dto: Parameters<typeof notificationHref>[0]): string | null {
   const path = notificationHref(dto);
   if (!path) return null;
   // FCM `webpush.fcmOptions.link` and SW click handling both expect a
-  // fully-qualified URL. APP_URL is configured server-side already.
-  return new URL(path, env.APP_URL).toString();
+  // fully-qualified URL. VIBE_WEB_URL is configured server-side already.
+  return new URL(path, env.VIBE_WEB_URL).toString();
 }

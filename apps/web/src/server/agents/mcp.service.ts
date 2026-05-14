@@ -222,5 +222,5 @@ export async function getRenderedAgentMcpConfig(
   if (!keyRow || keyRow.revokedAt) {
     throw ApiError.unprocessable("MCP is not installed for this agent");
   }
-  return renderMcpConfig({ token: row.mcpToken, baseUrl: env.APP_URL });
+  return renderMcpConfig({ token: row.mcpToken, baseUrl: env.VIBE_WEB_URL });
 }

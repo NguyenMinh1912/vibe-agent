@@ -13,11 +13,11 @@ ingest endpoint.
 
 ```bash
 # One-off run
-npx vibe-agent --api-key <VIBE_HOST_KEY> --app-url <APP_URL>
+npx vibe-agent --api-key <VIBE_HOST_KEY> --web-url <VIBE_WEB_URL>
 
 # Or install globally
 npm install -g vibe-agent
-vibe-agent --api-key <VIBE_HOST_KEY> --app-url <APP_URL>
+vibe-agent --api-key <VIBE_HOST_KEY> --web-url <VIBE_WEB_URL>
 ```
 
 Mint the key in the web app's `/hosts` UI ("Add host"). The plaintext
@@ -35,13 +35,12 @@ right away.
 | Flag            | Env fallback     | Default          | Description                                            |
 | --------------- | ---------------- | ---------------- | ------------------------------------------------------ |
 | `--api-key`     | `VIBE_HOST_KEY`  | _(required)_     | Per-host API key (minted by the web app's /hosts UI).  |
-| `--app-url`     | `APP_URL`        | _(unset)_        | Web app base URL the host dials + posts events to.     |
+| `--web-url`     | `VIBE_WEB_URL`   | _(unset)_        | Web app base URL the host dials + posts events to.     |
 | `--db-path`     | `HOST_DB_PATH`   | `./data/host.db` | SQLite file holding agent events + outbox.             |
 | `--help`        |                  |                  | Show usage.                                            |
 | `--version`     |                  |                  | Print the protocol version.                            |
 
-`VIBE_WEB_URL` overrides `APP_URL` for the WS dial target when the two
-endpoints differ. Flags win over env vars when both are present.
+Flags win over env vars when both are present.
 
 ## What this process owns
 
