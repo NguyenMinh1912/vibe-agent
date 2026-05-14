@@ -1,5 +1,5 @@
 import { getHostDb } from "./client";
-import { deferOutboxRows } from "./outbox-backoff";
+import { OUTBOX_MAX_ATTEMPTS, deferOutboxRows } from "./outbox-backoff";
 
 /**
  * SQLite operations on `event_outbox` — the queue of agent events the
@@ -32,7 +32,7 @@ export function listDueOutboxEntries(
   const db = getHostDb();
   const rows = db
     .prepare<
-      [number, number],
+      [number, number, number],
       {
         event_id: string;
         session_id: string;
@@ -55,11 +55,11 @@ export function listDueOutboxEntries(
          e.created_at    AS created_at
        FROM event_outbox o
        INNER JOIN agent_events e ON e.event_id = o.event_id
-       WHERE o.next_attempt <= ?
+       WHERE o.next_attempt <= ? AND o.attempts < ?
        ORDER BY o.next_attempt ASC, e.seq ASC
        LIMIT ?`,
     )
-    .all(now, limit);
+    .all(now, OUTBOX_MAX_ATTEMPTS, limit);
   return rows.map((row) => ({
     eventId: row.event_id,
     sessionId: row.session_id,

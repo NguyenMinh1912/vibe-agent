@@ -1,7 +1,7 @@
 import type { CicdEventPayload } from "@vibe/host-protocol";
 
 import { getHostDb } from "../db/client";
-import { deferOutboxRows } from "../db/outbox-backoff";
+import { OUTBOX_MAX_ATTEMPTS, deferOutboxRows } from "../db/outbox-backoff";
 
 /**
  * Outbox-delivery helpers for the `cicd_event_outbox` table. Used by
@@ -26,7 +26,7 @@ export function listDueCicdOutbox(
   const db = getHostDb();
   const rows = db
     .prepare<
-      [number, number],
+      [number, number, number],
       {
         event_id: string;
         run_id: string;
@@ -39,11 +39,11 @@ export function listDueCicdOutbox(
     >(
       `SELECT event_id, run_id, seq, payload, created_at, attempts, last_error
          FROM cicd_event_outbox
-        WHERE next_attempt <= ?
+        WHERE next_attempt <= ? AND attempts < ?
         ORDER BY next_attempt ASC, seq ASC
         LIMIT ?`,
     )
-    .all(now, limit);
+    .all(now, OUTBOX_MAX_ATTEMPTS, limit);
   return rows.map((row) => ({
     eventId: row.event_id,
     runId: row.run_id,
