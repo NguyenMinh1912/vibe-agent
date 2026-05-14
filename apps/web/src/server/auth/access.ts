@@ -1,9 +1,11 @@
 import "server-only";
 
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
+import { comments } from "@/lib/db/schema/comments";
+import { documents } from "@/lib/db/schema/documents";
 import { issues } from "@/lib/db/schema/issues";
 import { organizationMembers } from "@/lib/db/schema/organization-members";
 import { projectMembers } from "@/lib/db/schema/project-members";
@@ -161,6 +163,61 @@ export async function assertCanAccessIssue(
     .limit(1);
   if (!row) throw ApiError.notFound("Issue not found");
   await assertCanAccessProject(userId, userRole, row.projectId, level);
+}
+
+export async function assertCanAccessComment(
+  userId: string,
+  userRole: UserRole,
+  commentId: string,
+  level: AccessLevel = "view",
+): Promise<void> {
+  const [row] = await db
+    .select({ issueId: comments.issueId })
+    .from(comments)
+    .where(eq(comments.id, commentId))
+    .limit(1);
+  if (!row) throw ApiError.notFound("Comment not found");
+  await assertCanAccessIssue(userId, userRole, row.issueId, level);
+}
+
+/**
+ * Documents form a polymorphic tree: each one points at a project, an
+ * issue, or another document (sub-pages). Walk the parent chain via
+ * recursive CTE until we hit a project- or issue-rooted doc, then
+ * delegate to the matching assertion. Throws 404 if the chain is broken.
+ */
+export async function assertCanAccessDocument(
+  userId: string,
+  userRole: UserRole,
+  documentId: string,
+  level: AccessLevel = "view",
+): Promise<void> {
+  const rows = await db.execute<{ link_entity: string; link_id: string }>(sql`
+    WITH RECURSIVE chain AS (
+      SELECT id, parent_id, link_entity, link_id, 1 AS depth
+      FROM ${documents}
+      WHERE id = ${documentId}
+      UNION ALL
+      SELECT d.id, d.parent_id, d.link_entity, d.link_id, c.depth + 1
+      FROM ${documents} d
+      JOIN chain c ON c.parent_id = d.id
+      WHERE c.depth < 50
+    )
+    SELECT link_entity, link_id FROM chain
+    WHERE link_entity <> 'document'
+    ORDER BY depth DESC
+    LIMIT 1
+  `);
+  const row = rows[0];
+  if (!row) throw ApiError.notFound("Document not found");
+  if (row.link_entity === "project") {
+    await assertCanAccessProject(userId, userRole, row.link_id, level);
+  } else if (row.link_entity === "issue") {
+    await assertCanAccessIssue(userId, userRole, row.link_id, level);
+  } else {
+    // Should be unreachable — the CTE excludes link_entity = 'document'.
+    throw ApiError.notFound("Document root not found");
+  }
 }
 
 export async function assertCanAccessSession(

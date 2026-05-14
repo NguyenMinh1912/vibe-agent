@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { CreateIssueCircleSchema } from "@/lib/validations/issue-circle-schema";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { createIssueCircle, listIssueCircles } from "@/server/issue-circles";
 
 const ListCirclesQuerySchema = z.object({
@@ -20,16 +21,18 @@ const ListCirclesQuerySchema = z.object({
 });
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessProject(session.user.id, session.user.role, id, "view");
   const { limit } = parseQuery(req, ListCirclesQuerySchema);
   const circles = await listIssueCircles(id, limit ? { limit } : {});
   return ok(circles);
 });
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessProject(session.user.id, session.user.role, id, "edit");
   const input = await parseJson(req, CreateIssueCircleSchema);
   const circle = await createIssueCircle(id, input);
   return created(circle);

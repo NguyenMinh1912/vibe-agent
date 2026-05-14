@@ -13,6 +13,7 @@ import {
   AddIssuesToCircleSchema,
   ListCircleIssuesQuerySchema,
 } from "@/lib/validations/issue-circle-schema";
+import { assertCanAccessProject } from "@/server/auth/access";
 import {
   addIssuesToCircle,
   listIssuesInCircle,
@@ -25,8 +26,9 @@ const CircleParamsSchema = z.object({
 
 export const GET = handler<{ id: string; circleId: string }>(
   async (req, ctx) => {
-    await requireSession(req);
-    const { circleId } = parseParams(await ctx.params, CircleParamsSchema);
+    const session = await requireSession(req);
+    const { id, circleId } = parseParams(await ctx.params, CircleParamsSchema);
+    await assertCanAccessProject(session.user.id, session.user.role, id, "view");
     const q = parseQuery(req, ListCircleIssuesQuerySchema);
     const { items, total, page, pageSize } = await listIssuesInCircle(
       circleId,
@@ -38,8 +40,9 @@ export const GET = handler<{ id: string; circleId: string }>(
 
 export const POST = handler<{ id: string; circleId: string }>(
   async (req, ctx) => {
-    await requireSession(req);
-    const { circleId } = parseParams(await ctx.params, CircleParamsSchema);
+    const session = await requireSession(req);
+    const { id, circleId } = parseParams(await ctx.params, CircleParamsSchema);
+    await assertCanAccessProject(session.user.id, session.user.role, id, "edit");
     const input = await parseJson(req, AddIssuesToCircleSchema);
     const result = await addIssuesToCircle(circleId, input.issueIds);
     return created(result);

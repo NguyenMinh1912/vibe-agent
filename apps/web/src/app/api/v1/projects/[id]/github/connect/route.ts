@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { handler, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { assertCanAccessProject } from "@/server/auth/access";
 import {
   buildAuthorizeUrl,
   buildCallbackRedirectUri,
@@ -12,8 +13,9 @@ import {
 } from "@/server/projects";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessProject(session.user.id, session.user.role, id, "view");
 
   await getProjectById(id);
   const cfg = getGithubAppConfig();

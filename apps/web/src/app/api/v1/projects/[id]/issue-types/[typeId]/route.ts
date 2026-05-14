@@ -9,6 +9,7 @@ import {
   requireSession,
 } from "@/lib/api";
 import { UpdateIssueTypeSchema } from "@/lib/validations/issue-type-schema";
+import { assertCanAccessProject } from "@/server/auth/access";
 import {
   deleteIssueType,
   updateIssueType,
@@ -21,8 +22,9 @@ const TypeParamsSchema = z.object({
 
 export const PATCH = handler<{ id: string; typeId: string }>(
   async (req, ctx) => {
-    await requireSession(req);
-    const { typeId } = parseParams(await ctx.params, TypeParamsSchema);
+    const session = await requireSession(req);
+    const { id, typeId } = parseParams(await ctx.params, TypeParamsSchema);
+    await assertCanAccessProject(session.user.id, session.user.role, id, "edit");
     const patch = await parseJson(req, UpdateIssueTypeSchema);
     const issueType = await updateIssueType(typeId, patch);
     return ok(issueType);
@@ -31,8 +33,9 @@ export const PATCH = handler<{ id: string; typeId: string }>(
 
 export const DELETE = handler<{ id: string; typeId: string }>(
   async (req, ctx) => {
-    await requireSession(req);
-    const { typeId } = parseParams(await ctx.params, TypeParamsSchema);
+    const session = await requireSession(req);
+    const { id, typeId } = parseParams(await ctx.params, TypeParamsSchema);
+    await assertCanAccessProject(session.user.id, session.user.role, id, "edit");
     await deleteIssueType(typeId);
     return noContent();
   },

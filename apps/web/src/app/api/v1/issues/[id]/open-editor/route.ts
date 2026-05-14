@@ -1,5 +1,6 @@
 import { handler, ok, parseParams, requireSession } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { assertCanAccessIssue } from "@/server/auth/access";
 import { getHostClientForUser } from "@/server/host";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
@@ -7,6 +8,7 @@ import { getProjectById } from "@/server/projects";
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id: issueId } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessIssue(session.user.id, session.user.role, issueId, "edit");
 
   // Each issue has a single worktree shared by all of its sessions. Make
   // sure it exists, then open it.
