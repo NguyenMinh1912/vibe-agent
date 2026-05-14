@@ -123,6 +123,12 @@ export {
   updateIssueTypeRequest,
 } from "./issue-types";
 export {
+  addProjectMemberRequest,
+  listProjectMembersRequest,
+  removeProjectMemberRequest,
+  updateProjectMemberRoleRequest,
+} from "./project-members";
+export {
   createIssueViewRequest,
   deleteIssueViewRequest,
   listIssueViewsRequest,
