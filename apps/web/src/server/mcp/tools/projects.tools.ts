@@ -7,6 +7,10 @@ import {
   ProjectKeyField,
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
+import {
+  assertCanAccessProject,
+  getAccessibleProjectIds,
+} from "@/server/auth/access";
 import { getProjectByKey, listProjects } from "@/server/projects";
 
 import { parseArgs } from "./helpers";
@@ -39,9 +43,10 @@ const listProjectsTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const query = parseArgs("list_projects", ListProjectsQuerySchema, rawArgs);
-    const result = await listProjects(query);
+    const scope = await getAccessibleProjectIds(actor.user.id, actor.user.role);
+    const result = await listProjects(query, scope);
     const summary =
       result.items.length === 0
         ? "(no projects)"
@@ -82,9 +87,15 @@ const getProjectByKeyTool: ToolDefinition = {
       },
     },
   },
-  async handler(_actor, rawArgs) {
+  async handler(actor, rawArgs) {
     const { key } = parseArgs("get_project_by_key", GetProjectByKeyArgs, rawArgs);
     const project = await getProjectByKey(key);
+    await assertCanAccessProject(
+      actor.user.id,
+      actor.user.role,
+      project.id,
+      "view",
+    );
     return {
       content: [
         { type: "text", text: summarizeProject(project) },

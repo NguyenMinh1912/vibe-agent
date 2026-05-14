@@ -4,12 +4,14 @@ import {
   ListAgentEventsQuerySchema,
   type AgentEventsPageDTO,
 } from "@/lib/validations/session-schema";
+import { assertCanAccessSession } from "@/server/auth/access";
 import { getHostClientForSession, withHostClient } from "@/server/host";
 import { getSessionById } from "@/server/sessions/session.service";
 
 export const GET = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const auth = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
+  await assertCanAccessSession(auth.user.id, auth.user.role, id, "view");
   const { limit, beforeSeq } = parseQuery(req, ListAgentEventsQuerySchema);
 
   // History + run-status are read out of the host that owns this

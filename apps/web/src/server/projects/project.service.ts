@@ -10,7 +10,10 @@ import type {
   ProjectDTO,
   UpdateProjectInput,
 } from "@/lib/validations/project-schema";
-import { resolveDefaultOrganizationId } from "@/server/auth/access";
+import {
+  resolveDefaultOrganizationId,
+  type AccessibleProjectScope,
+} from "@/server/auth/access";
 import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
 
 import { toGithubConnectionDTO } from "./github/github.service";
@@ -37,13 +40,16 @@ function toProjectDTO(row: Project): ProjectDTO {
   };
 }
 
-export async function listProjects(q: ListProjectsQuery): Promise<{
+export async function listProjects(
+  q: ListProjectsQuery,
+  scope: AccessibleProjectScope,
+): Promise<{
   items: ProjectDTO[];
   total: number;
   page: number;
   pageSize: number;
 }> {
-  const { items, total } = await listProjectsPage(q);
+  const { items, total } = await listProjectsPage({ ...q, scope });
   return {
     items: items.map(toProjectDTO),
     total,

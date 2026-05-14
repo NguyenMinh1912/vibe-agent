@@ -10,6 +10,7 @@ import { KeyboardShortcutsProvider } from "@/components/layout/keyboard-shortcut
 import { SidebarProvider } from "@/components/layout/sidebar-provider";
 import { ThemedToaster } from "@/components/layout/themed-toaster";
 import { getCurrentUser } from "@/server/auth";
+import { getAccessibleProjectIds } from "@/server/auth/access";
 import { listHostsForUser } from "@/server/hosts";
 import { listProjects } from "@/server/projects";
 
@@ -21,8 +22,9 @@ export default async function AppLayout({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const scope = await getAccessibleProjectIds(user.id, user.role);
   const [{ items: projects }, hosts] = await Promise.all([
-    listProjects({ page: 1, pageSize: 50 }),
+    listProjects({ page: 1, pageSize: 50 }, scope),
     listHostsForUser(user.id),
   ]);
 

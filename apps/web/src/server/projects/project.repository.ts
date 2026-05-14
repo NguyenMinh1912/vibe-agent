@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, desc, eq, sql } from "drizzle-orm";
+import { count, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -8,23 +8,30 @@ import {
   type NewProject,
   type Project,
 } from "@/lib/db/schema/projects";
+import type { AccessibleProjectScope } from "@/server/auth/access";
 
 export async function listProjectsPage({
   page,
   pageSize,
+  scope,
 }: {
   page: number;
   pageSize: number;
+  scope: AccessibleProjectScope;
 }): Promise<{ items: Project[]; total: number }> {
+  if (scope !== "all" && scope.length === 0) {
+    return { items: [], total: 0 };
+  }
+  const where = scope === "all" ? undefined : inArray(projects.id, scope);
   const offset = (page - 1) * pageSize;
+  const baseList = db.select().from(projects);
+  const baseCount = db.select({ value: count() }).from(projects);
   const [items, totalRows] = await Promise.all([
-    db
-      .select()
-      .from(projects)
+    (where ? baseList.where(where) : baseList)
       .orderBy(desc(projects.createdAt))
       .limit(pageSize)
       .offset(offset),
-    db.select({ value: count() }).from(projects),
+    where ? baseCount.where(where) : baseCount,
   ]);
   return { items, total: totalRows[0]?.value ?? 0 };
 }

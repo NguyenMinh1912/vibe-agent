@@ -1,9 +1,19 @@
+import { redirect } from "next/navigation";
+
 import { NewProjectButton } from "@/components/features/projects/new-project-button";
 import { ProjectList } from "@/components/features/projects/project-list";
+import { getCurrentUser } from "@/server/auth";
+import { getAccessibleProjectIds } from "@/server/auth/access";
 import { listProjects } from "@/server/projects";
 
 export default async function ProjectsPage() {
-  const { items, total } = await listProjects({ page: 1, pageSize: 50 });
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const scope = await getAccessibleProjectIds(user.id, user.role);
+  const { items, total } = await listProjects(
+    { page: 1, pageSize: 50 },
+    scope,
+  );
 
   return (
     <div className="space-y-6 p-6">
