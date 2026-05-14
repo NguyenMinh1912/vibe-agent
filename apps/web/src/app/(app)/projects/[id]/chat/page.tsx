@@ -5,6 +5,7 @@ import { ProjectChatLayout } from "@/components/features/chat/project-chat-layou
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { getCurrentUser } from "@/server/auth";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { listIssues } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -22,6 +23,7 @@ export default async function ProjectChatPage({
 
   let project;
   try {
+    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     project = await getProjectById(parsed.data.id);
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();

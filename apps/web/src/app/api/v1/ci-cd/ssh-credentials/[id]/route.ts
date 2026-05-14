@@ -10,16 +10,23 @@ import {
   CicdSshCredentialIdParamsSchema,
   UpdateSshCredentialSchema,
 } from "@/lib/validations/ci-cd-schema";
+import { assertCanAccessSshCredential } from "@/server/auth/access";
 import {
   deleteSshCredential,
   updateSshCredentialFields,
 } from "@/server/ci-cd";
 
 export const PATCH = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(
     await ctx.params,
     CicdSshCredentialIdParamsSchema,
+  );
+  await assertCanAccessSshCredential(
+    session.user.id,
+    session.user.role,
+    id,
+    "edit",
   );
   const input = await parseJson(req, UpdateSshCredentialSchema);
   const credential = await updateSshCredentialFields({ id, ...input });
@@ -27,10 +34,16 @@ export const PATCH = handler<{ id: string }>(async (req, ctx) => {
 });
 
 export const DELETE = handler<{ id: string }>(async (req, ctx) => {
-  await requireSession(req);
+  const session = await requireSession(req);
   const { id } = parseParams(
     await ctx.params,
     CicdSshCredentialIdParamsSchema,
+  );
+  await assertCanAccessSshCredential(
+    session.user.id,
+    session.user.role,
+    id,
+    "edit",
   );
   await deleteSshCredential(id);
   return noContent();

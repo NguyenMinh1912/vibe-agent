@@ -6,6 +6,7 @@ import { WorkflowListPanel } from "@/components/features/ci-cd/workflow-list-pan
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { getCurrentUser } from "@/server/auth";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { listWorkflows } from "@/server/ci-cd";
 import { getProjectById } from "@/server/projects";
 
@@ -23,6 +24,7 @@ export default async function ProjectCiCdPage({
 
   let project;
   try {
+    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     project = await getProjectById(parsed.data.id);
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();

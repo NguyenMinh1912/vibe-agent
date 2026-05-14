@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { CreatePrButton } from "@/components/features/issues/create-pr-button";
@@ -11,6 +11,8 @@ import { OpenInVSCodeButton } from "@/components/features/issues/open-in-vscode-
 import { OpenOnlineEditorButton } from "@/components/features/issues/open-online-editor-button";
 import { PreviewButton } from "@/components/features/issues/preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
+import { getCurrentUser } from "@/server/auth";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { getIssueById } from "@/server/issues";
 import { getProjectById } from "@/server/projects";
 
@@ -28,9 +30,13 @@ export default async function IssueDetailPage({
   const parsed = ParamsSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   let issue;
   try {
+    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     [project, issue] = await Promise.all([
       getProjectById(parsed.data.id),
       getIssueById(parsed.data.issueId),

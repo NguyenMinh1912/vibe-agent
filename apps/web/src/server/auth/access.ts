@@ -4,6 +4,11 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
+import {
+  cicdRuns,
+  cicdSshCredentials,
+  cicdWorkflows,
+} from "@/lib/db/schema/ci-cd";
 import { comments } from "@/lib/db/schema/comments";
 import { documents } from "@/lib/db/schema/documents";
 import { issues } from "@/lib/db/schema/issues";
@@ -233,6 +238,52 @@ export async function assertCanAccessSession(
     .where(eq(sessions.id, sessionId))
     .limit(1);
   if (!row) throw ApiError.notFound("Session not found");
+  await assertCanAccessProject(userId, userRole, row.projectId, level);
+}
+
+export async function assertCanAccessCicdWorkflow(
+  userId: string,
+  userRole: UserRole,
+  workflowId: string,
+  level: AccessLevel = "view",
+): Promise<void> {
+  const [row] = await db
+    .select({ projectId: cicdWorkflows.projectId })
+    .from(cicdWorkflows)
+    .where(eq(cicdWorkflows.id, workflowId))
+    .limit(1);
+  if (!row) throw ApiError.notFound("Workflow not found");
+  await assertCanAccessProject(userId, userRole, row.projectId, level);
+}
+
+export async function assertCanAccessCicdRun(
+  userId: string,
+  userRole: UserRole,
+  runId: string,
+  level: AccessLevel = "view",
+): Promise<void> {
+  const [row] = await db
+    .select({ projectId: cicdWorkflows.projectId })
+    .from(cicdRuns)
+    .innerJoin(cicdWorkflows, eq(cicdRuns.workflowId, cicdWorkflows.id))
+    .where(eq(cicdRuns.id, runId))
+    .limit(1);
+  if (!row) throw ApiError.notFound("Run not found");
+  await assertCanAccessProject(userId, userRole, row.projectId, level);
+}
+
+export async function assertCanAccessSshCredential(
+  userId: string,
+  userRole: UserRole,
+  credentialId: string,
+  level: AccessLevel = "view",
+): Promise<void> {
+  const [row] = await db
+    .select({ projectId: cicdSshCredentials.projectId })
+    .from(cicdSshCredentials)
+    .where(eq(cicdSshCredentials.id, credentialId))
+    .limit(1);
+  if (!row) throw ApiError.notFound("SSH credential not found");
   await assertCanAccessProject(userId, userRole, row.projectId, level);
 }
 

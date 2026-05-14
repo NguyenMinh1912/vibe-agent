@@ -1,10 +1,12 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ProjectSettings } from "@/components/features/projects/settings/project-settings";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { getCurrentUser } from "@/server/auth";
+import { assertCanAccessProject } from "@/server/auth/access";
 import { getProjectById } from "@/server/projects";
 
 export default async function ProjectSettingsPage({
@@ -16,8 +18,12 @@ export default async function ProjectSettingsPage({
   const parsed = IdSchema.safeParse(resolved);
   if (!parsed.success) notFound();
 
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   let project;
   try {
+    await assertCanAccessProject(user.id, user.role, parsed.data.id, "view");
     project = await getProjectById(parsed.data.id);
   } catch (err) {
     if (isApiError(err) && err.code === ErrorCode.NOT_FOUND) notFound();
