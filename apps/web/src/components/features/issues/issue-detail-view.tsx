@@ -24,6 +24,8 @@ import {
   InlineTitle,
   useInlineIssue,
 } from "./inline-issue-fields";
+import { useIssueDrawer } from "./issue-drawer";
+import { SubIssuesPanel } from "./sub-issues-panel";
 
 type Props = {
   issue: IssueDTO;
@@ -35,6 +37,7 @@ export function IssueDetailView({ issue: initial }: Props) {
   const searchParams = useSearchParams();
 
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
+  const drawer = useIssueDrawer();
   const {
     sessions,
     loading,
@@ -125,6 +128,19 @@ export function IssueDetailView({ issue: initial }: Props) {
   const leftPane = (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
       <header className="space-y-3 border-b border-border/60 p-4 sm:p-5">
+        {issue.parent ? (
+          <button
+            type="button"
+            onClick={() => drawer?.openIssue(issue.parent!.id)}
+            className="-mt-1 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
+          >
+            <span aria-hidden>←</span>
+            <span className="font-mono">{issue.parent.key}</span>
+            <span className="truncate" title={issue.parent.title}>
+              {issue.parent.title}
+            </span>
+          </button>
+        ) : null}
         <InlineTitle
           value={issue.title}
           onSave={(title) => save({ title })}
@@ -158,6 +174,10 @@ export function IssueDetailView({ issue: initial }: Props) {
 
       <section className="border-b border-border/60 p-4 sm:p-5">
         <IssueDocsSection issueId={issue.id} />
+      </section>
+
+      <section className="border-b border-border/60 p-4 sm:p-5">
+        <SubIssuesPanel parent={issue} />
       </section>
 
       <div className="p-4 sm:p-5">

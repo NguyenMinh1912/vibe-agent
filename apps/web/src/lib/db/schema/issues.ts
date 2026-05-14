@@ -1,4 +1,12 @@
-import { pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  index,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { issueTypes } from "./issue-types";
 import { projects } from "./projects";
@@ -36,31 +44,42 @@ export const prCreationStatusEnum = pgEnum("pr_creation_status", [
   "failed",
 ]);
 
-export const issues = pgTable("issues", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id")
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  // Jira-style issue key, e.g. "ABC-1". Allocated at insert time from
-  // the parent project's key + an atomically-incremented sequence number,
-  // so it is globally unique on its own.
-  key: text("key").notNull().unique(),
-  title: text("title").notNull(),
-  description: text("description"),
-  kind: issueKindEnum("kind").notNull().default("issue"),
-  status: issueStatusEnum("status").notNull().default("backlog"),
-  priority: issuePriorityEnum("priority").notNull().default("no_priority"),
-  typeId: uuid("type_id").references(() => issueTypes.id, {
-    onDelete: "set null",
-  }),
-  prUrl: text("pr_url"),
-  prCreationStatus: prCreationStatusEnum("pr_creation_status")
-    .notNull()
-    .default("idle"),
-  prCreationError: text("pr_creation_error"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+export const issues = pgTable(
+  "issues",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // Jira-style issue key, e.g. "ABC-1". Allocated at insert time from
+    // the parent project's key + an atomically-incremented sequence number,
+    // so it is globally unique on its own.
+    key: text("key").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    kind: issueKindEnum("kind").notNull().default("issue"),
+    status: issueStatusEnum("status").notNull().default("backlog"),
+    priority: issuePriorityEnum("priority").notNull().default("no_priority"),
+    typeId: uuid("type_id").references(() => issueTypes.id, {
+      onDelete: "set null",
+    }),
+    // Self-reference for sub-issues. `set null` so deleting a parent
+    // promotes its children to top-level rather than silently wiping
+    // their work; the app re-fetches the orphans on the next refresh.
+    parentIssueId: uuid("parent_issue_id").references(
+      (): AnyPgColumn => issues.id,
+      { onDelete: "set null" },
+    ),
+    prUrl: text("pr_url"),
+    prCreationStatus: prCreationStatusEnum("pr_creation_status")
+      .notNull()
+      .default("idle"),
+    prCreationError: text("pr_creation_error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("issues_parent_issue_id_idx").on(t.parentIssueId)],
+);
 
 export type Issue = typeof issues.$inferSelect;
 export type NewIssue = typeof issues.$inferInsert;

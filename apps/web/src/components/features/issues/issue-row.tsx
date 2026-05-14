@@ -111,7 +111,18 @@ export function IssueRow({
       <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
         {issue.key}
       </span>
-      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {issue.parentIssueId ? (
+          <span
+            aria-hidden
+            className="mr-1 text-muted-foreground/70"
+            title="Sub-issue"
+          >
+            ↳
+          </span>
+        ) : null}
+        {issue.title}
+      </span>
       <AgentStatusIndicator
         agent={issue.agent}
         className="max-w-[6rem] sm:max-w-[16rem]"

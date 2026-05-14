@@ -351,6 +351,13 @@
       "when": 1778670518758,
       "tag": "0049_ancient_rocket_racer",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1778689619171,
+      "tag": "0050_wealthy_major_mapleleaf",
+      "breakpoints": true
     }
   ]
 }

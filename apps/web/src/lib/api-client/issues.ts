@@ -23,6 +23,11 @@ export type ListIssuesRequestInput = {
   priority?: IssuePriority;
   kind?: IssueKind;
   q?: string;
+  // List only children of this issue. Mutually exclusive with
+  // `topLevelOnly` — the server prefers `parentIssueId` when both are set.
+  parentIssueId?: string;
+  // List only issues with no parent (the top-level view).
+  topLevelOnly?: boolean;
 };
 
 export type ListIssuesPage = {
@@ -46,6 +51,8 @@ export async function listIssuesRequest(
   if (query.priority) params.set("priority", query.priority);
   if (query.kind) params.set("kind", query.kind);
   if (query.q && query.q.trim().length > 0) params.set("q", query.q);
+  if (query.parentIssueId) params.set("parentIssueId", query.parentIssueId);
+  if (query.topLevelOnly) params.set("topLevelOnly", "true");
   const { data, meta } = await apiFetchWithMeta<IssueDTO[]>(
     `/api/v1/issues?${params.toString()}`,
     { method: "GET" },

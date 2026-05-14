@@ -7,6 +7,7 @@ import type {
   CreateIssueInput,
   IssueAgentSnapshot,
   IssueDTO,
+  IssueParentRef,
   ListIssuesQuery,
   UpdateIssueInput,
 } from "@/lib/validations/issue-schema";
@@ -27,7 +28,9 @@ import { removeIssueWorktree } from "@/server/sessions/worktree";
 import { publishIssueEvent } from "./issue.events";
 import {
   deleteIssue as deleteIssueRow,
+  findAncestorIds,
   findIssueById,
+  findIssueParentRef,
   findLatestAgentSessionsForIssues,
   insertIssue,
   listIssuesPage,
@@ -43,7 +46,11 @@ function sessionToAgentSnapshot(s: Session): IssueAgentSnapshot {
   };
 }
 
-function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
+function toIssueDTO(
+  row: Issue,
+  agent: Session | null = null,
+  parent: IssueParentRef | null = null,
+): IssueDTO {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -54,6 +61,8 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
     status: row.status,
     priority: row.priority,
     typeId: row.typeId ?? null,
+    parentIssueId: row.parentIssueId ?? null,
+    parent,
     prUrl: row.prUrl,
     prCreationStatus: row.prCreationStatus,
     prCreationError: row.prCreationError,
@@ -61,6 +70,35 @@ function toIssueDTO(row: Issue, agent: Session | null = null): IssueDTO {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+// Reject any parent assignment that would point at the issue itself,
+// cross project boundaries, or create a cycle.
+//
+//   - On create, pass `issueId: null` — the new row has no descendants
+//     yet, so only the same-project and self checks apply.
+//   - On update, pass the issue's own id so the cycle walk can detect
+//     `parent → ... → self`.
+async function assertValidParent(opts: {
+  issueId: string | null;
+  parentIssueId: string;
+  projectId: string;
+}): Promise<void> {
+  const { issueId, parentIssueId, projectId } = opts;
+  if (issueId && parentIssueId === issueId) {
+    throw ApiError.badRequest("Issue cannot be its own parent");
+  }
+  const parent = await findIssueById(parentIssueId);
+  if (!parent) throw ApiError.badRequest("Parent issue not found");
+  if (parent.projectId !== projectId) {
+    throw ApiError.badRequest("Parent issue must be in the same project");
+  }
+  if (issueId) {
+    const ancestors = await findAncestorIds(parentIssueId);
+    if (ancestors.includes(issueId)) {
+      throw ApiError.badRequest("Reparenting would create a cycle");
+    }
+  }
 }
 
 export async function listIssues(
@@ -82,6 +120,8 @@ export async function listIssues(
     ...q,
     kind,
     ids: q.ids,
+    parentIssueId: q.parentIssueId,
+    topLevelOnly: q.topLevelOnly,
     extra,
   });
   const sessionsByIssue = await findLatestAgentSessionsForIssues(
@@ -99,7 +139,10 @@ export async function getIssueById(id: string): Promise<IssueDTO> {
   const row = await findIssueById(id);
   if (!row) throw ApiError.notFound("Issue not found");
   const agent = await findLatestAgentSessionByIssue(id);
-  return toIssueDTO(row, agent);
+  const parent = row.parentIssueId
+    ? await findIssueParentRef(row.parentIssueId)
+    : null;
+  return toIssueDTO(row, agent, parent);
 }
 
 // Refresh and re-broadcast an issue's snapshot. Called from the session
@@ -118,6 +161,14 @@ export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
 export async function createIssue(
   input: CreateIssueInput,
 ): Promise<IssueDTO> {
+  if (input.parentIssueId) {
+    await assertValidParent({
+      issueId: null,
+      parentIssueId: input.parentIssueId,
+      projectId: input.projectId,
+    });
+  }
+
   // Atomically reserve the next issue number on the parent project. This
   // both validates the project exists and serializes concurrent creates so
   // each issue gets a unique sequence number.
@@ -134,6 +185,9 @@ export async function createIssue(
     ...(input.status ? { status: input.status } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.typeId != null ? { typeId: input.typeId } : {}),
+    ...(input.parentIssueId != null
+      ? { parentIssueId: input.parentIssueId }
+      : {}),
   });
   const dto = toIssueDTO(row);
   publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
@@ -144,10 +198,22 @@ export async function updateIssue(
   id: string,
   patch: UpdateIssueInput,
 ): Promise<IssueDTO> {
+  if (patch.parentIssueId !== undefined && patch.parentIssueId !== null) {
+    const current = await findIssueById(id);
+    if (!current) throw ApiError.notFound("Issue not found");
+    await assertValidParent({
+      issueId: id,
+      parentIssueId: patch.parentIssueId,
+      projectId: current.projectId,
+    });
+  }
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
   const agent = await findLatestAgentSessionByIssue(id);
-  const dto = toIssueDTO(row, agent);
+  const parent = row.parentIssueId
+    ? await findIssueParentRef(row.parentIssueId)
+    : null;
+  const dto = toIssueDTO(row, agent, parent);
   publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
   return dto;
 }

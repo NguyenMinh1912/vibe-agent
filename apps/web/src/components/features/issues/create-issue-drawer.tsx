@@ -36,6 +36,12 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (issue: IssueDTO) => void;
+  // When set, the new issue is created as a child of this issue. The
+  // project selector is locked to the parent's project (callers passing
+  // `projects` should already filter to the parent's project anyway —
+  // we don't validate that here). Shown as a non-editable chip at the
+  // top of the form so it's obvious what's happening.
+  parent?: { id: string; key: string; title: string } | null;
 } & (
   | { projectId: string; projects?: never; defaultProjectId?: never }
   | {
@@ -52,7 +58,7 @@ const nativeSelectClass = cn(
 );
 
 export function CreateIssueDrawer(props: Props) {
-  const { open, onOpenChange } = props;
+  const { open, onOpenChange, parent } = props;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -61,9 +67,11 @@ export function CreateIssueDrawer(props: Props) {
         aria-describedby={undefined}
       >
         <SheetHeader className="border-b border-border/60 px-5 py-4">
-          <SheetTitle>New issue</SheetTitle>
+          <SheetTitle>{parent ? "New sub-issue" : "New issue"}</SheetTitle>
           <SheetDescription>
-            Capture work to do in this project.
+            {parent
+              ? `Will be created under ${parent.key}.`
+              : "Capture work to do in this project."}
           </SheetDescription>
         </SheetHeader>
         {open ? (
@@ -73,6 +81,7 @@ export function CreateIssueDrawer(props: Props) {
             defaultProjectId={
               "defaultProjectId" in props ? props.defaultProjectId : undefined
             }
+            parent={parent ?? null}
             onCreated={props.onCreated}
             onClose={() => onOpenChange(false)}
           />
@@ -86,6 +95,7 @@ type FormProps = {
   projectId?: string;
   projects?: ProjectDTO[];
   defaultProjectId?: string | null;
+  parent?: { id: string; key: string; title: string } | null;
   onCreated?: (issue: IssueDTO) => void;
   onClose: () => void;
 };
@@ -105,6 +115,7 @@ function CreateIssueForm({
   projectId,
   projects,
   defaultProjectId,
+  parent,
   onCreated,
   onClose,
 }: FormProps) {
@@ -151,6 +162,7 @@ function CreateIssueForm({
       status,
       priority,
       typeId: typeId.length > 0 ? typeId : null,
+      parentIssueId: parent?.id ?? undefined,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -182,6 +194,19 @@ function CreateIssueForm({
       noValidate
     >
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {parent ? (
+          <div className="space-y-2">
+            <Label>Parent issue</Label>
+            <div className="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-2.5 py-2 text-sm">
+              <span className="font-mono text-xs text-muted-foreground">
+                {parent.key}
+              </span>
+              <span className="truncate" title={parent.title}>
+                {parent.title}
+              </span>
+            </div>
+          </div>
+        ) : null}
         {projects ? (
           <div className="space-y-2">
             <Label htmlFor="issue-project">Project</Label>

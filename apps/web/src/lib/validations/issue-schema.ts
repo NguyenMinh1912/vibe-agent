@@ -39,6 +39,7 @@ export const CreateIssueSchema = z.object({
   status: IssueStatusSchema.optional(),
   priority: IssuePrioritySchema.optional(),
   typeId: z.string().uuid().nullable().optional(),
+  parentIssueId: z.string().uuid().nullable().optional(),
 });
 export type CreateIssueInput = z.infer<typeof CreateIssueSchema>;
 
@@ -49,6 +50,7 @@ export const UpdateIssueSchema = z
     status: IssueStatusSchema.optional(),
     priority: IssuePrioritySchema.optional(),
     typeId: z.string().uuid().nullable().optional(),
+    parentIssueId: z.string().uuid().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -73,8 +75,22 @@ export const ListIssuesQuerySchema = PaginationSchema.extend({
   priority: IssuePrioritySchema.optional(),
   kind: IssueKindSchema.optional(),
   q: z.string().max(2000).optional(),
+  // Filter to children of a specific parent. Mutually exclusive with
+  // `topLevelOnly` — the server prefers `parentIssueId` if both are set.
+  parentIssueId: z.string().uuid().optional(),
+  // When true, restrict to issues with no parent. Coerced so
+  // `?topLevelOnly=true` query strings work.
+  topLevelOnly: z.coerce.boolean().optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
+
+// Minimal parent projection bundled into the single-issue DTO so the
+// detail page can render a breadcrumb without a second fetch.
+export type IssueParentRef = {
+  id: string;
+  key: string;
+  title: string;
+};
 
 // Live snapshot of the issue's most recent agent session — used by the
 // issues list to surface "is the agent working" + "what is it doing now".
@@ -103,6 +119,11 @@ export type IssueDTO = {
   status: IssueStatus;
   priority: IssuePriority;
   typeId: string | null;
+  parentIssueId: string | null;
+  // Resolved parent reference. Populated by `getIssueById`; list endpoints
+  // leave it `null` to keep the projection cheap — consumers that need the
+  // breadcrumb fall back to `parentIssueId`.
+  parent: IssueParentRef | null;
   prUrl: string | null;
   prCreationStatus: PrCreationStatus;
   prCreationError: string | null;
