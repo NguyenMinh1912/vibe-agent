@@ -1,10 +1,13 @@
 import "server-only";
 
+import { z } from "zod";
+
 import {
   CreateIssueSchema,
+  UpdateIssueSchema,
   type IssueDTO,
 } from "@/lib/validations/issue-schema";
-import { createIssue } from "@/server/issues";
+import { createIssue, updateIssue } from "@/server/issues";
 
 import { parseArgs } from "./helpers";
 import type { ToolDefinition } from "./types";
@@ -26,9 +29,9 @@ const ISSUE_PRIORITY_VALUES = [
   "low",
 ];
 
-function summarizeIssue(issue: IssueDTO): string {
+function summarizeIssue(issue: IssueDTO, verb: "Created" | "Updated"): string {
   const desc = issue.description ? ` — ${issue.description.slice(0, 80)}` : "";
-  return `Created issue ${issue.id}: "${issue.title}" [${issue.status}/${issue.priority}]${desc}`;
+  return `${verb} issue ${issue.id}: "${issue.title}" [${issue.status}/${issue.priority}]${desc}`;
 }
 
 const createIssueTool: ToolDefinition = {
@@ -74,11 +77,80 @@ const createIssueTool: ToolDefinition = {
     const issue = await createIssue(input);
     return {
       content: [
-        { type: "text", text: summarizeIssue(issue) },
+        { type: "text", text: summarizeIssue(issue, "Created") },
         { type: "text", text: JSON.stringify(issue, null, 2) },
       ],
     };
   },
 };
 
-export const issuesTools: ReadonlyArray<ToolDefinition> = [createIssueTool];
+const UpdateIssueArgs = UpdateIssueSchema.and(
+  z.object({ issueId: z.string().uuid({ message: "issueId must be a UUID" }) }),
+);
+
+const updateIssueTool: ToolDefinition = {
+  name: "update_issue",
+  description:
+    "Update fields on an existing issue. Only provided fields change. Pass `description: null`, `typeId: null`, or `parentIssueId: null` to clear those fields.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["issueId"],
+    properties: {
+      issueId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the issue to update.",
+      },
+      title: {
+        type: "string",
+        minLength: 1,
+        maxLength: 200,
+        description: "New title.",
+      },
+      description: {
+        type: ["string", "null"],
+        maxLength: 50000,
+        description: "New description, or null to clear.",
+      },
+      status: {
+        type: "string",
+        enum: ISSUE_STATUS_VALUES,
+      },
+      priority: {
+        type: "string",
+        enum: ISSUE_PRIORITY_VALUES,
+      },
+      typeId: {
+        type: ["string", "null"],
+        format: "uuid",
+        description: "Issue type id, or null to clear.",
+      },
+      parentIssueId: {
+        type: ["string", "null"],
+        format: "uuid",
+        description:
+          "Parent issue id, or null to detach. Must belong to the same project and not create a cycle.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const { issueId, ...patch } = parseArgs(
+      "update_issue",
+      UpdateIssueArgs,
+      rawArgs,
+    );
+    const issue = await updateIssue(issueId, patch);
+    return {
+      content: [
+        { type: "text", text: summarizeIssue(issue, "Updated") },
+        { type: "text", text: JSON.stringify(issue, null, 2) },
+      ],
+    };
+  },
+};
+
+export const issuesTools: ReadonlyArray<ToolDefinition> = [
+  createIssueTool,
+  updateIssueTool,
+];
