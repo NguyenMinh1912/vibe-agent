@@ -6,8 +6,9 @@ import { getHostClient } from "@/server/host";
 
 import { findSessionById } from "../session.repository";
 
-import { CLAUDE_BIN } from "./process-launcher";
 import { shellQuote } from "./shell-quote";
+
+const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 
 // Drop the user into `claude --resume <id>` inside the session's tmux pane.
 // Mirrors the env that the headless run uses, so a custom-provider agent

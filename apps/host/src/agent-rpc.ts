@@ -22,7 +22,6 @@ import {
 } from "@vibe/host-protocol";
 import type { z } from "zod";
 
-import { cleanupAgentRun } from "./agent/cleanup";
 import {
   cancelAgentRun,
   listActiveAgentRuns,
@@ -161,10 +160,10 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
     return null;
   }),
   defineNullaryMethod("agent.active", () => ({ runs: listActiveAgentRuns() })),
-  defineMethod("agent.cleanup", AgentCleanupRequestSchema, async (input) => {
-    await cleanupAgentRun(input);
-    return null;
-  }),
+  // VIBE-178 Phase 4b: agent.cleanup is now a no-op because the SDK
+  // runtime owns no temp files. The wire stays so older clients still
+  // work; the handler is intentionally trivial.
+  defineMethod("agent.cleanup", AgentCleanupRequestSchema, async () => null),
 
   // ---- CI/CD runtime -------------------------------------------------
   defineMethod("cicd.startRun", CicdStartRunRequestSchema, cicdRuntime.startRun),

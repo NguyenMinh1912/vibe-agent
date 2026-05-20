@@ -150,3 +150,37 @@ The host dials the web app over WS (`/api/v1/host-agent`) and posts
 agent events back to `/api/v1/internal/agent-events/ingest`. Both use
 the same `VIBE_HOST_KEY`. There is no inbound HTTP boundary on the
 host side.
+
+### Agent runtime — VIBE-178
+
+Agent sessions run the Claude Agent SDK in-process inside whichever
+node process owns the runtime (`apps/host` when paired, `apps/web`
+otherwise). No tmux, no temp files, no `claude -p` subprocess.
+
+Lifecycle: the SDK loop dies with the owning process. The web
+reconciler marks any session still flagged "running" at startup as
+failed — there's nothing to reattach to.
+
+The `VIBE_AGENT_RUNTIME` env var still exists but has no effect; the
+legacy CLI launcher has been deleted (Phase 4b). Rolling back is
+`git revert` of the deletion commit.
+
+Auth for the SDK runtime matches the CLI's auth matrix because the SDK
+still execs the `claude` binary internally:
+
+- Claude Pro/Max OAuth via `claude login` (or `CLAUDE_CODE_OAUTH_TOKEN`)
+- `ANTHROPIC_API_KEY` (BYO)
+- AWS Bedrock (`CLAUDE_CODE_USE_BEDROCK=1` + AWS creds)
+- Google Vertex (`CLAUDE_CODE_USE_VERTEX=1` + ADC)
+- Anthropic-shape gateways (`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`)
+
+Per-session credential overrides flow through the optional
+`credentialEnv` field on `AgentLaunchRequest` (a `Record<string, string
+| null>` merged on top of the host's `process.env`; `null` deletes a
+key). The legacy CLI runner ignores it.
+
+To spike the SDK against a real worktree:
+
+```bash
+pnpm --filter vibe-agent sdk-spike "summarize this repo"
+```

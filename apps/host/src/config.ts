@@ -18,8 +18,6 @@ export type HostConfig = {
   webUrl: string | undefined;
   /** Absolute path to the host's SQLite store. */
   dbPath: string;
-  /** Binary invoked by the agent launcher; default `"claude"`. */
-  claudeBin: string;
   /** Enables debug-level logging across the host. */
   debug: boolean;
   /** True when `NODE_ENV !== "production"`. */
@@ -61,11 +59,10 @@ export function loadHostConfig(overrides: HostConfigOverrides = {}): HostConfig 
   const dbPath = resolveDbPathFrom(
     overrides.dbPath ?? process.env.HOST_DB_PATH?.trim(),
   );
-  const claudeBin = process.env.CLAUDE_BIN?.trim() || "claude";
   // VIBE_CICD_DEBUG is the legacy gate (kept for back-compat). VIBE_HOST_DEBUG
   // is the new general flag — either enables debug-level logging.
   const debug = envFlag("VIBE_HOST_DEBUG") || envFlag("VIBE_CICD_DEBUG");
   const isDev = process.env.NODE_ENV !== "production";
 
-  return { apiKey, webUrl, dbPath, claudeBin, debug, isDev };
+  return { apiKey, webUrl, dbPath, debug, isDev };
 }

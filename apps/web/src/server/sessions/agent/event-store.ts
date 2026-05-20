@@ -77,21 +77,17 @@ export class AgentEventStore implements IAgentEventStore {
   async append(
     sessionId: string,
     rawEvent: unknown,
-    ndjsonOffset?: number,
     eventId?: string,
   ): Promise<void> {
     const prev = this.writeQueues.get(sessionId) ?? Promise.resolve();
     const next = prev.then(async () => {
       const seq = await nextAgentSeq(sessionId);
-      const row = await insertAgentEvent(
-        {
-          sessionId,
-          seq,
-          event: rawEvent as object,
-          eventId: eventId ?? null,
-        },
-        ndjsonOffset,
-      );
+      const row = await insertAgentEvent({
+        sessionId,
+        seq,
+        event: rawEvent as object,
+        eventId: eventId ?? null,
+      });
       this.bus.broadcast(sessionId, {
         id: row.id,
         seq: row.seq,

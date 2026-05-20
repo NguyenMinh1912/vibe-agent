@@ -49,6 +49,21 @@ export const AgentLaunchRequestSchema = z.object({
    * (any `.mcp.json` checked into the worktree is ignored).
    */
   mcpConfig: z.unknown().nullish(),
+  /**
+   * Per-session credential overrides for the SDK runtime
+   * (VIBE_AGENT_RUNTIME=sdk). Merged on top of the host process's env
+   * before `query()` runs — typically `ANTHROPIC_API_KEY`,
+   * `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` + `AWS_*`,
+   * `CLAUDE_CODE_USE_VERTEX` + `ANTHROPIC_VERTEX_*`, or
+   * `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` for a gateway.
+   *
+   * Setting a key to `null` deletes it from the inherited env — useful
+   * for the OAuth/API-key footgun (a stray `ANTHROPIC_API_KEY` in the
+   * host env silently beats `CLAUDE_CODE_OAUTH_TOKEN`).
+   *
+   * Ignored by the legacy CLI runner.
+   */
+  credentialEnv: z.record(z.string(), z.string().nullable()).nullish(),
 });
 export type AgentLaunchRequest = z.infer<typeof AgentLaunchRequestSchema>;
 

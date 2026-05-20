@@ -7,23 +7,49 @@ import type {
 
 import { upsertRunningRun } from "../db";
 
-import { launchAgent } from "./launcher";
-import { RunController } from "./run-controller";
+import { SdkRunController } from "./sdk-runner";
+import type { RunSubscriber } from "./subscriber";
 
 /**
  * Composition root for the host's agent runtime. Keeps a Map of active
- * RunControllers keyed by sessionId. Each controller owns the per-run
- * tail loop, exit-poll, SQLite writes, and subscriber bus.
+ * `SdkRunController`s keyed by sessionId — each owns its `query()`
+ * loop, persists each SDKMessage into `agent_events`, and broadcasts
+ * to subscribers.
  *
- * Phase C: every controller writes events to host SQLite as the source
- * of truth. Phase D will add the outbox relay that drains those events
- * to web's Postgres.
+ * The legacy CLI runner is gone (VIBE-178 Phase 4b). Reattach is a
+ * no-op for the same reason it always was on the SDK path: the runner
+ * lives in this process and cannot survive a restart.
  */
 
-const controllers = new Map<string, RunController>();
+export type AgentRunControllerLike = {
+  readonly sessionId: string;
+  readonly tmuxName: string;
+  readonly startedAt: number;
+  cancel(): void;
+  subscribe(fromOffset: number, sub: RunSubscriber, signal: AbortSignal): void;
+};
+
+const controllers = new Map<string, AgentRunControllerLike>();
 
 function deregister(sessionId: string): void {
   controllers.delete(sessionId);
+}
+
+/**
+ * Empty paths returned to the web side — the wire schema still has
+ * them so callers don't break, but the SDK runtime owns no temp files.
+ */
+function emptyLaunchResponse(tmuxName: string): AgentRunResponse {
+  return {
+    tmuxName,
+    ndjsonPath: "",
+    errPath: "",
+    exitPath: "",
+    scriptPath: "",
+    promptPath: "",
+    mcpConfigPath: "",
+    systemPromptPath: "",
+  };
 }
 
 export async function startAgentRun(
@@ -32,68 +58,33 @@ export async function startAgentRun(
   if (controllers.has(spec.sessionId)) {
     throw new Error(`agent run already active for session ${spec.sessionId}`);
   }
-  const result = await launchAgent(spec);
+  const controller = new SdkRunController({ spec, onFinished: deregister });
   upsertRunningRun({
     sessionId: spec.sessionId,
-    tmuxName: result.tmuxName,
+    tmuxName: controller.tmuxName,
     ndjsonOffset: 0,
-  });
-  const controller = new RunController({
-    sessionId: spec.sessionId,
-    tmuxName: result.tmuxName,
-    ndjsonPath: result.ndjsonPath,
-    errPath: result.errPath,
-    exitPath: result.exitPath,
-    scriptPath: result.scriptPath,
-    promptPath: result.promptPath,
-    mcpConfigPath: result.mcpConfigPath,
-    systemPromptPath: result.systemPromptPath,
-    fromOffset: 0,
-    onFinished: deregister,
   });
   controllers.set(spec.sessionId, controller);
   controller.start();
-  return result;
+  return emptyLaunchResponse(controller.tmuxName);
 }
 
 /**
- * Idempotently register an already-launched run with the host runtime
- * and start the tail/poll loop. Used by the web reconciler post-restart
- * so cancel + the agent-events stream keep working on sessions started
- * by a prior host (or a prior web) process.
+ * SDK runs die with the host — there's nothing to reattach to. The
+ * web reconciler marks orphaned `vibesdk-*` rows as failed at
+ * startup; this stub stays on the wire so older callers (and the
+ * agent-link RPC table) don't break.
  */
-export function reattachAgentRun(req: AgentReattachRequest): void {
-  if (controllers.has(req.sessionId)) return;
-  upsertRunningRun({
-    sessionId: req.sessionId,
-    tmuxName: req.tmuxName,
-    ndjsonOffset: req.fromOffset,
-  });
-  const controller = new RunController({
-    sessionId: req.sessionId,
-    tmuxName: req.tmuxName,
-    ndjsonPath: req.ndjsonPath,
-    errPath: req.errPath,
-    exitPath: req.exitPath,
-    scriptPath: req.scriptPath,
-    promptPath: req.promptPath,
-    mcpConfigPath: req.mcpConfigPath,
-    systemPromptPath: req.systemPromptPath,
-    fromOffset: req.fromOffset,
-    onFinished: deregister,
-  });
-  controllers.set(req.sessionId, controller);
-  controller.start();
+export function reattachAgentRun(_req: AgentReattachRequest): void {
+  // no-op
 }
 
 /**
- * Mark the controller as cancelled and SIGKILL its tmux pane. The
- * controller's exit-poll picks up the missing session within 500ms and
- * emits a run_status chunk with status="cancelled" because the
- * cancelled flag is set.
+ * Mark the controller as cancelled and abort its underlying
+ * AbortController. The SDK loop bails on the next iteration and
+ * `finalize()` emits a `run_status` chunk with status="cancelled".
  *
- * No-op when no controller exists for the session — keeps the cancel
- * button no-throw on stale state.
+ * No-op when no controller exists for the session.
  */
 export function cancelAgentRun(sessionId: string): void {
   const controller = controllers.get(sessionId);
@@ -105,7 +96,9 @@ export function isAgentRunActive(sessionId: string): boolean {
   return controllers.has(sessionId);
 }
 
-export function getController(sessionId: string): RunController | undefined {
+export function getController(
+  sessionId: string,
+): AgentRunControllerLike | undefined {
   return controllers.get(sessionId);
 }
 

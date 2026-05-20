@@ -7,105 +7,52 @@ import type {
   AgentRunResponse,
 } from "@vibe/host-protocol";
 
-import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
-import { tmuxKillSession } from "@/server/sessions/tmux";
+import {
+  cancelSdkRunInProcess,
+  isSdkRunActiveInProcess,
+  listSdkRunsInProcess,
+  startSdkAgentRunInProcess,
+} from "./in-process-sdk";
 
 /**
- * In-process mirror of `apps/host/src/agent/runtime.ts`. When no
- * host is paired (or the call has no `hostId` context), the web app's
- * HostClient routes `runAgent` / `cancelAgentRun` / `reattachAgentRun`
- * / `listActiveAgentRuns` here so the same code paths run as on the
- * agent-link — just without crossing the WS boundary.
- *
- * The streaming side is implemented separately in
- * `in-process-agent-run.ts` because it has its own
- * (tail + exit-poll) machinery.
+ * In-process mirror of `apps/host/src/agent/runtime.ts`. With the SDK
+ * runtime as the only path (VIBE-178 Phase 4b), this module is a thin
+ * adapter over `in-process-sdk.ts`. It still exists separately because
+ * `HostClient` and its in-process implementation talk in
+ * `AgentRunRequest` / `AgentRunResponse` (the wire protocol) while
+ * `in-process-sdk` works in domain types.
  */
-
-export type InProcessRunEntry = {
-  sessionId: string;
-  tmuxName: string;
-  ndjsonPath: string;
-  errPath: string;
-  exitPath: string;
-  scriptPath: string;
-  promptPath: string;
-  mcpConfigPath: string;
-  systemPromptPath: string;
-  startedAt: number;
-  cancelled: boolean;
-};
-
-const runs = new Map<string, InProcessRunEntry>();
-const launcher = new ProcessLauncher();
 
 export async function startAgentRunInProcess(
   spec: AgentRunRequest,
 ): Promise<AgentRunResponse> {
-  if (runs.has(spec.sessionId)) {
-    throw new Error(
-      `agent run already active for session ${spec.sessionId}`,
-    );
+  if (isSdkRunActiveInProcess(spec.sessionId)) {
+    throw new Error(`agent run already active for session ${spec.sessionId}`);
   }
-  const result = await launcher.launch(spec);
-  runs.set(spec.sessionId, {
-    sessionId: spec.sessionId,
-    tmuxName: result.tmuxName,
-    ndjsonPath: result.ndjsonPath,
-    errPath: result.errPath,
-    exitPath: result.exitPath,
-    scriptPath: result.scriptPath,
-    promptPath: result.promptPath,
-    mcpConfigPath: result.mcpConfigPath,
-    systemPromptPath: result.systemPromptPath,
-    startedAt: Date.now(),
-    cancelled: false,
-  });
-  return result;
+  return startSdkAgentRunInProcess(spec);
 }
 
-export function reattachAgentRunInProcess(req: AgentReattachRequest): void {
-  if (runs.has(req.sessionId)) return;
-  runs.set(req.sessionId, {
-    sessionId: req.sessionId,
-    tmuxName: req.tmuxName,
-    ndjsonPath: req.ndjsonPath,
-    errPath: req.errPath,
-    exitPath: req.exitPath,
-    scriptPath: req.scriptPath,
-    promptPath: req.promptPath,
-    mcpConfigPath: req.mcpConfigPath,
-    systemPromptPath: req.systemPromptPath,
-    startedAt: Date.now(),
-    cancelled: false,
-  });
+/**
+ * Reattach is impossible for SDK runs — the runner lives in this
+ * process and dies with it. The web reconciler marks orphaned rows as
+ * failed at startup; nothing else calls this.
+ */
+export function reattachAgentRunInProcess(_req: AgentReattachRequest): void {
+  // no-op
 }
 
 export async function cancelAgentRunInProcess(
   sessionId: string,
 ): Promise<void> {
-  const entry = runs.get(sessionId);
-  if (!entry) return;
-  entry.cancelled = true;
-  await tmuxKillSession(entry.tmuxName);
+  await cancelSdkRunInProcess(sessionId);
 }
 
 export function isAgentRunActiveInProcess(sessionId: string): boolean {
-  return runs.has(sessionId);
-}
-
-export function getRunEntryInProcess(
-  sessionId: string,
-): InProcessRunEntry | undefined {
-  return runs.get(sessionId);
-}
-
-export function deregisterRunInProcess(sessionId: string): void {
-  runs.delete(sessionId);
+  return isSdkRunActiveInProcess(sessionId);
 }
 
 export function listActiveAgentRunsInProcess(): ActiveAgentRun[] {
-  return Array.from(runs.values()).map((entry) => ({
+  return listSdkRunsInProcess().map((entry) => ({
     sessionId: entry.sessionId,
     tmuxName: entry.tmuxName,
     startedAt: new Date(entry.startedAt).toISOString(),

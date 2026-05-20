@@ -84,16 +84,10 @@ export const inProcessHostClient: HostClient = {
   reattachAgentRun: async (input) => reattachAgentRunInProcess(input),
   listActiveAgentRuns: async () => listActiveAgentRunsInProcess(),
   streamAgentRun: (params, signal) => inProcessStreamAgentRun(params, signal),
-  cleanupAgent: async ({ paths }) => {
-    const { unlink } = await import("node:fs/promises");
-    await Promise.all(
-      paths.map((p) =>
-        unlink(p).catch(() => {
-          // ignore — file may already be gone
-        }),
-      ),
-    );
-  },
+  // SDK runtime owns no temp files (VIBE-178). The wire RPC stays in
+  // the HostClient surface so older callers don't break; the
+  // implementation is a no-op.
+  cleanupAgent: async () => {},
 
   // ---- Lifecycle ------------------------------------------------------
   health: async () => ({
