@@ -16,7 +16,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -59,16 +58,6 @@ import type {
 import { TranscriptRow } from "./agent-message";
 import { useAgent } from "./use-agent";
 import { useAgentContextUsage } from "./use-agent-context-usage";
-import { SlashCommandPicker } from "./slash-command-picker";
-import {
-  detectSlashTrigger,
-  filterCommands,
-  findCommand,
-  parseCommand,
-  type SlashCommandContext,
-  type SlashCommandSpec,
-  type SlashTriggerState,
-} from "./slash-commands";
 
 const MODES: Array<{ value: AgentMode; label: string; hint: string }> = [
   { value: "plan", label: "Plan", hint: "Read-only, propose a plan" },
@@ -111,15 +100,9 @@ export function AgentPanel({
   const [modelsByAgent, setModelsByAgent] = useState<
     Record<string, ProviderModelDTO[]>
   >({});
-  const availableModels = useMemo(
-    () =>
-      session.agentId ? (modelsByAgent[session.agentId] ?? []) : [],
-    [session.agentId, modelsByAgent],
-  );
-  const availableModelNames = useMemo(
-    () => availableModels.map((m) => m.name),
-    [availableModels],
-  );
+  const availableModels = session.agentId
+    ? (modelsByAgent[session.agentId] ?? [])
+    : [];
 
   // Resolve the picker options from the agent's provider. With user-defined
   // providers the old hardcoded list is gone, so the picker only offers
@@ -154,20 +137,6 @@ export function AgentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.agentId]);
   const [draft, setDraft] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  // Open-state for the four header dropdowns is lifted so slash commands
-  // can pop them programmatically (e.g. typing `/context` opens the
-  // breakdown without touching the toolbar).
-  const [contextOpen, setContextOpen] = useState(false);
-  const [todosOpen, setTodosOpen] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
-  const [modeOpen, setModeOpen] = useState(false);
-  // Active `/<query>` trigger token in the draft. Null means the picker
-  // is hidden.
-  const [slashTrigger, setSlashTrigger] = useState<SlashTriggerState | null>(
-    null,
-  );
-  const [slashHighlight, setSlashHighlight] = useState(0);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
@@ -252,100 +221,12 @@ export function AgentPanel({
     setShowJumpToBottom(false);
   }, []);
 
-  const filteredCommands = useMemo(
-    () => (slashTrigger ? filterCommands(slashTrigger.query) : []),
-    [slashTrigger],
-  );
-  const effectiveSlashHighlight =
-    filteredCommands.length > 0
-      ? Math.min(slashHighlight, filteredCommands.length - 1)
-      : 0;
-
-  const slashCtx: SlashCommandContext = useMemo(
-    () => ({
-      setModel,
-      setMode,
-      cancel: () => void cancel(),
-      resumeInTerminal: session.agentClaudeSessionId
-        ? onResumeInTerminal ?? null
-        : null,
-      openContext: () => setContextOpen(true),
-      openTodos: () => setTodosOpen(true),
-      openModel: () => setModelOpen(true),
-      openMode: () => setModeOpen(true),
-      showHelp: () => {
-        setDraft("/");
-        setSlashTrigger({ start: 0, query: "" });
-        setSlashHighlight(0);
-        requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(1, 1);
-        });
-      },
-      isRunning,
-      availableModels: availableModelNames,
-    }),
-    [
-      cancel,
-      isRunning,
-      onResumeInTerminal,
-      session.agentClaudeSessionId,
-      availableModelNames,
-    ],
-  );
-
-  function refreshSlashTriggerFromTextarea() {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    const cursor = ta.selectionStart ?? ta.value.length;
-    setSlashTrigger(detectSlashTrigger(ta.value, cursor));
-  }
-
-  function commitSlashCommand(cmd: SlashCommandSpec) {
-    const ta = textareaRef.current;
-    if (!ta || !slashTrigger) return;
-    const cursor = ta.selectionStart ?? draft.length;
-    const before = draft.slice(0, slashTrigger.start);
-    const after = draft.slice(cursor);
-    // Pure (no-arg) commands run immediately; commands that take an
-    // argument insert `/<name> ` and keep the cursor on the argument so
-    // the user can finish typing.
-    if (cmd.argumentHint) {
-      const insert = `/${cmd.name} `;
-      const next = before + insert + after;
-      setDraft(next);
-      setSlashTrigger(null);
-      const caret = (before + insert).length;
-      requestAnimationFrame(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(caret, caret);
-      });
-      return;
-    }
-    setDraft(before + after);
-    setSlashTrigger(null);
-    void cmd.execute(slashCtx, "");
-  }
-
   async function handleSend() {
-    const trimmed = draft.trim();
-    if (!trimmed || busy) return;
-    const parsed = parseCommand(trimmed);
-    if (parsed) {
-      const cmd = findCommand(parsed.name);
-      setDraft("");
-      setSlashTrigger(null);
-      if (cmd) await cmd.execute(slashCtx, parsed.arg);
-      return;
-    }
-    if (isRunning) return;
+    const prompt = draft.trim();
+    if (!prompt || isRunning || busy) return;
     setDraft("");
     stickToBottomRef.current = true;
-    await send(trimmed, model, mode);
+    await send(prompt, model, mode);
   }
 
   return (
@@ -356,30 +237,16 @@ export function AgentPanel({
           onChange={setModel}
           options={availableModels}
           disabled={isRunning}
-          open={modelOpen}
-          onOpenChange={setModelOpen}
         />
-        <ModePicker
-          value={mode}
-          onChange={setMode}
-          disabled={isRunning}
-          open={modeOpen}
-          onOpenChange={setModeOpen}
-        />
+        <ModePicker value={mode} onChange={setMode} disabled={isRunning} />
         <div className="ml-auto flex items-center gap-2">
           <ContextUsageBadge
             sessionId={session.id}
             isRunning={isRunning}
             tokens={summary.tokens}
             model={summary.model ?? session.agentModel ?? model}
-            open={contextOpen}
-            onOpenChange={setContextOpen}
           />
-          <TodosBadge
-            todos={summary.todos}
-            open={todosOpen}
-            onOpenChange={setTodosOpen}
-          />
+          <TodosBadge todos={summary.todos} />
           <Button
             type="button"
             variant="outline"
@@ -464,75 +331,21 @@ export function AgentPanel({
       ) : null}
 
       <div className="shrink-0 border-t border-border/60 p-3">
-        <div className="relative flex items-end gap-2">
+        <div className="flex items-end gap-2">
           <Textarea
-            ref={textareaRef}
             value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              const cursor = e.target.selectionStart ?? e.target.value.length;
-              setSlashTrigger(detectSlashTrigger(e.target.value, cursor));
-            }}
-            onKeyUp={refreshSlashTriggerFromTextarea}
-            onClick={refreshSlashTriggerFromTextarea}
-            onBlur={() => {
-              // Defer so a click on a picker option still registers before
-              // the picker unmounts.
-              setTimeout(() => setSlashTrigger(null), 120);
-            }}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (slashTrigger !== null && filteredCommands.length > 0) {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setSlashHighlight(
-                    (effectiveSlashHighlight + 1) % filteredCommands.length,
-                  );
-                  return;
-                }
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setSlashHighlight(
-                    (effectiveSlashHighlight - 1 + filteredCommands.length) %
-                      filteredCommands.length,
-                  );
-                  return;
-                }
-                if (e.key === "Tab") {
-                  e.preventDefault();
-                  const pick = filteredCommands[effectiveSlashHighlight];
-                  if (pick) commitSlashCommand(pick);
-                  return;
-                }
-                if (e.key === "Enter" && !(e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  const pick = filteredCommands[effectiveSlashHighlight];
-                  if (pick) commitSlashCommand(pick);
-                  return;
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  setSlashTrigger(null);
-                  return;
-                }
-              }
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 void handleSend();
               }
             }}
-            placeholder="Message the headless agent…  (⌘/Ctrl+Enter to send · /help)"
+            placeholder="Message the headless agent…  (⌘/Ctrl+Enter to send)"
             rows={3}
-            disabled={busy || (isRunning && !draft.trimStart().startsWith("/"))}
+            disabled={isRunning || busy}
             className="resize-none font-mono text-xs"
           />
-          {slashTrigger !== null ? (
-            <SlashCommandPicker
-              commands={filteredCommands}
-              highlighted={effectiveSlashHighlight}
-              onHighlight={setSlashHighlight}
-              onSelect={commitSlashCommand}
-            />
-          ) : null}
           {isRunning ? (
             <Button
               type="button"
@@ -659,15 +472,11 @@ function ContextUsageBadge({
   isRunning,
   tokens,
   model,
-  open,
-  onOpenChange,
 }: {
   sessionId: string;
   isRunning: boolean;
   tokens: AgentTokenUsage | null;
   model?: string;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }) {
   if (!tokens) return null;
   const budget = getModelContextWindow(model);
@@ -724,38 +533,24 @@ function ContextUsageBadge({
     );
   }
 
-  return (
-    <ContextUsageDropdown
-      sessionId={sessionId}
-      variant={variant}
-      label={label}
-      open={open}
-      onOpenChange={onOpenChange}
-    />
-  );
+  return <ContextUsageDropdown sessionId={sessionId} variant={variant} label={label} />;
 }
 
 function ContextUsageDropdown({
   sessionId,
   variant,
   label,
-  open,
-  onOpenChange,
 }: {
   sessionId: string;
   variant: React.ComponentProps<typeof Badge>["variant"];
   label: React.ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }) {
   const { status, data, error, refetch } = useAgentContextUsage(sessionId);
 
   return (
     <DropdownMenu
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) void refetch();
-        onOpenChange?.(nextOpen);
+      onOpenChange={(open) => {
+        if (open) void refetch();
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -961,15 +756,7 @@ function MessageRow({ label, n }: { label: string; n: number }) {
   );
 }
 
-function TodosBadge({
-  todos,
-  open,
-  onOpenChange,
-}: {
-  todos: AgentTodoItem[] | null;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
+function TodosBadge({ todos }: { todos: AgentTodoItem[] | null }) {
   if (!todos || todos.length === 0) return null;
   const total = todos.length;
   const done = todos.filter((t) => t.status === "completed").length;
@@ -979,7 +766,7 @@ function TodosBadge({
     ? "success"
     : "info";
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -1042,21 +829,17 @@ function ModelPicker({
   onChange,
   options,
   disabled,
-  open,
-  onOpenChange,
 }: {
   value: AgentModel;
   onChange: (v: AgentModel) => void;
   options: ProviderModelDTO[];
   disabled?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }) {
   const current = options.find((m) => m.name === value);
   const label = current?.displayName ?? value ?? "Model";
   const hasOptions = options.length > 0;
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -1092,18 +875,14 @@ function ModePicker({
   value,
   onChange,
   disabled,
-  open,
-  onOpenChange,
 }: {
   value: AgentMode;
   onChange: (v: AgentMode) => void;
   disabled?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }) {
   const current = MODES.find((m) => m.value === value) ?? MODES[2];
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
