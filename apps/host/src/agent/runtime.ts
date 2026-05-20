@@ -43,9 +43,15 @@ const controllers = new Map<string, AgentRunControllerLike>();
 const AGENT_RUNTIME_ENV = "VIBE_AGENT_RUNTIME";
 type AgentRuntime = "cli" | "sdk";
 
+/**
+ * SDK is the default (VIBE-178). To roll back to the legacy tmux+CLI
+ * launcher on a host, set `VIBE_AGENT_RUNTIME=cli` in apps/host/.env.
+ * The CLI path is still fully wired; once dogfooding confirms the SDK
+ * runtime, the legacy modules can be deleted (Phase 4b).
+ */
 function resolveAgentRuntime(): AgentRuntime {
   const raw = process.env[AGENT_RUNTIME_ENV]?.trim().toLowerCase();
-  return raw === "sdk" ? "sdk" : "cli";
+  return raw === "cli" ? "cli" : "sdk";
 }
 
 /**

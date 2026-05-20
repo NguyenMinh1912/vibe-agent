@@ -154,19 +154,19 @@ host side.
 ### Agent runtime (CLI vs SDK) — VIBE-178
 
 Two agent runtimes coexist behind the `VIBE_AGENT_RUNTIME` env var
-(read by the host process at run-start time):
+(read at run-start time on both the web process and the host):
 
-- `cli` (default) — legacy path. Spawns `claude -p` in a tmux session,
-  tails the NDJSON output, persists each line. Survives host restart
-  via tmux + reattach.
-- `sdk` — `@anthropic-ai/claude-agent-sdk` `query()` called in-process
-  inside `apps/host`. No tmux, no temp files. Dies with the host
-  process; the web reconciler marks orphaned `vibesdk-*` runs as
-  failed on the next startup pass.
-
-The SDK runtime needs a paired host process (`pnpm host:dev`). It is
-not available on the pure-in-process path; the web app throws with a
-clear error when `VIBE_AGENT_RUNTIME=sdk` is set without a host.
+- `sdk` (default) — `@anthropic-ai/claude-agent-sdk` `query()` called
+  in-process. No tmux, no temp files. Works on both the in-process
+  path (`pnpm dev` only) and the paired-host path
+  (`pnpm dev` + `pnpm host:dev`). Dies with the owning process; the
+  reconciler marks orphaned `vibesdk-*` runs as failed on the next
+  startup pass.
+- `cli` — legacy path, kept for rollback. Spawns `claude -p` in a tmux
+  session, tails NDJSON, persists each line. Survives process restart
+  via tmux + reattach. Set `VIBE_AGENT_RUNTIME=cli` on whichever
+  process owns the runtime (host process if paired, web process
+  otherwise).
 
 Auth for the SDK runtime matches the CLI's auth matrix because the SDK
 still execs the `claude` binary internally:

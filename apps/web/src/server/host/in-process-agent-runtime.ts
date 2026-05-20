@@ -54,7 +54,9 @@ export async function startAgentRunInProcess(
       `agent run already active for session ${spec.sessionId}`,
     );
   }
-  if (process.env.VIBE_AGENT_RUNTIME?.trim().toLowerCase() === "sdk") {
+  // SDK is default (VIBE-178). Set VIBE_AGENT_RUNTIME=cli on the web
+  // process to fall back to the legacy tmux launcher.
+  if (process.env.VIBE_AGENT_RUNTIME?.trim().toLowerCase() !== "cli") {
     return startSdkAgentRunInProcess(spec);
   }
   const result = await launcher.launch(spec);
