@@ -28,7 +28,6 @@ export interface IAgentEventStore {
   append(
     sessionId: string,
     rawEvent: unknown,
-    ndjsonOffset?: number,
     eventId?: string,
   ): Promise<void>;
   history(sessionId: string): Promise<AgentEventDTO[]>;

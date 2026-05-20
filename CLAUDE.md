@@ -151,22 +151,19 @@ agent events back to `/api/v1/internal/agent-events/ingest`. Both use
 the same `VIBE_HOST_KEY`. There is no inbound HTTP boundary on the
 host side.
 
-### Agent runtime (CLI vs SDK) — VIBE-178
+### Agent runtime — VIBE-178
 
-Two agent runtimes coexist behind the `VIBE_AGENT_RUNTIME` env var
-(read at run-start time on both the web process and the host):
+Agent sessions run the Claude Agent SDK in-process inside whichever
+node process owns the runtime (`apps/host` when paired, `apps/web`
+otherwise). No tmux, no temp files, no `claude -p` subprocess.
 
-- `sdk` (default) — `@anthropic-ai/claude-agent-sdk` `query()` called
-  in-process. No tmux, no temp files. Works on both the in-process
-  path (`pnpm dev` only) and the paired-host path
-  (`pnpm dev` + `pnpm host:dev`). Dies with the owning process; the
-  reconciler marks orphaned `vibesdk-*` runs as failed on the next
-  startup pass.
-- `cli` — legacy path, kept for rollback. Spawns `claude -p` in a tmux
-  session, tails NDJSON, persists each line. Survives process restart
-  via tmux + reattach. Set `VIBE_AGENT_RUNTIME=cli` on whichever
-  process owns the runtime (host process if paired, web process
-  otherwise).
+Lifecycle: the SDK loop dies with the owning process. The web
+reconciler marks any session still flagged "running" at startup as
+failed — there's nothing to reattach to.
+
+The `VIBE_AGENT_RUNTIME` env var still exists but has no effect; the
+legacy CLI launcher has been deleted (Phase 4b). Rolling back is
+`git revert` of the deletion commit.
 
 Auth for the SDK runtime matches the CLI's auth matrix because the SDK
 still execs the `claude` binary internally:

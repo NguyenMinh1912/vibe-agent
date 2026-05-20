@@ -1,7 +1,5 @@
 import "server-only";
 
-import type { AgentRunResponse } from "@vibe/host-protocol";
-
 import { ApiError } from "@/lib/api";
 import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
 import type {
@@ -149,9 +147,8 @@ export class AgentRunner {
       systemPrompt = rendered.length > 0 ? rendered : null;
     }
 
-    let result: AgentRunResponse;
     try {
-      result = await getHostClient().runAgent({
+      await getHostClient().runAgent({
         sessionId,
         issueKey: issue.key,
         cwd: row.worktreePath,
@@ -169,18 +166,8 @@ export class AgentRunner {
         type: "error",
         message: err instanceof Error ? err.message : "Failed to spawn agent",
       });
-      throw ApiError.unprocessable("Failed to spawn claude CLI");
+      throw ApiError.unprocessable("Failed to start agent");
     }
-
-    // Persist the tmux session name so the post-restart reconciler can
-    // tell the host runtime which tmux belongs to this session. Reset
-    // the NDJSON offset to 0 so a re-subscribe of an already-resumed
-    // session doesn't try to skip past data the new file no longer
-    // contains (the launcher truncates ndjsonPath on each run).
-    await updateSession(sessionId, {
-      agentTmuxSessionName: result.tmuxName,
-      agentNdjsonOffset: 0,
-    });
 
     this.attachToRun({
       sessionId,
@@ -229,16 +216,12 @@ export class AgentRunner {
                 agentClaudeSessionId: claudeSessionId,
               });
             }
-            // Pass the post-line byte offset so the store advances
-            // sessions.agent_ndjson_offset in the same transaction.
-            // eventId comes from the host (Phase D) so the WS path and
+            // `eventId` comes from the host (Phase D) so the WS path and
             // the outbox-ingest path don't duplicate when both fire.
-            void store.append(
-              sessionId,
-              chunk.raw,
-              chunk.endOffset,
-              chunk.eventId,
-            );
+            // `chunk.endOffset` was a byte offset under the legacy NDJSON
+            // path; the SDK runtime emits a synthetic monotonic counter
+            // that's only used for the wire seq, so we ignore it here.
+            void store.append(sessionId, chunk.raw, chunk.eventId);
             continue;
           }
 

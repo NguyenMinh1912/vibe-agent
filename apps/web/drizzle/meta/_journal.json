@@ -379,6 +379,13 @@
       "when": 1778741837196,
       "tag": "0053_remove_onboarding_project_step",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1779264160284,
+      "tag": "0054_striped_malice",
+      "breakpoints": true
     }
   ]
 }

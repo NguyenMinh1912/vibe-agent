@@ -55,21 +55,14 @@ export async function nextAgentSeq(sessionId: string): Promise<number> {
 }
 
 /**
- * Idempotent agent-event insert.
- *
- * - When `ndjsonOffset` is provided, the row insert and the
- *   sessions.agent_ndjson_offset bump happen in the same transaction
- *   so the offset is never set past an event that wasn't actually
- *   stored.
- * - Conflicts on (event_id) and (session_id, seq) are silently skipped,
- *   which lets the WS dual-write path and the outbox-ingest path
- *   coexist without producing duplicate rows. When a conflict occurs,
- *   the existing row is returned so callers downstream of "I just
- *   persisted this event" still see a row to broadcast.
+ * Idempotent agent-event insert. Conflicts on (event_id) and
+ * (session_id, seq) are silently skipped, which lets the WS dual-write
+ * path and the outbox-ingest path coexist without producing duplicate
+ * rows. On conflict the existing row is returned so callers downstream
+ * of "I just persisted this event" still see a row to broadcast.
  */
 export async function insertAgentEvent(
   data: NewSessionAgentEvent,
-  ndjsonOffset?: number,
 ): Promise<SessionAgentEvent> {
   const findExisting = async (
     runner: typeof db,
@@ -95,30 +88,13 @@ export async function insertAgentEvent(
     return byNatural;
   };
 
-  if (ndjsonOffset === undefined) {
-    const [inserted] = await db
-      .insert(sessionAgentEvents)
-      .values(data)
-      .onConflictDoNothing()
-      .returning();
-    if (inserted) return inserted;
-    const existing = await findExisting(db);
-    if (!existing) throw new Error("Failed to insert agent event");
-    return existing;
-  }
-
-  return db.transaction(async (tx) => {
-    const [inserted] = await tx
-      .insert(sessionAgentEvents)
-      .values(data)
-      .onConflictDoNothing()
-      .returning();
-    const row = inserted ?? (await findExisting(tx as unknown as typeof db));
-    if (!row) throw new Error("Failed to insert agent event");
-    await tx
-      .update(sessions)
-      .set({ agentNdjsonOffset: ndjsonOffset, updatedAt: new Date() })
-      .where(eq(sessions.id, data.sessionId));
-    return row;
-  });
+  const [inserted] = await db
+    .insert(sessionAgentEvents)
+    .values(data)
+    .onConflictDoNothing()
+    .returning();
+  if (inserted) return inserted;
+  const existing = await findExisting(db);
+  if (!existing) throw new Error("Failed to insert agent event");
+  return existing;
 }

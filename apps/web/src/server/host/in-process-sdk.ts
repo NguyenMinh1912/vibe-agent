@@ -16,17 +16,16 @@ import type {
 
 /**
  * In-process counterpart to `apps/host/src/agent/sdk-runner.ts`. Used
- * when no separate host process is running and `VIBE_AGENT_RUNTIME=sdk`.
+ * when no separate host process is running.
  *
- * The web's existing in-process CLI path tails an NDJSON file written
- * by tmux+claude; this path drives `query()` directly inside the web
- * process and yields chunks through an async generator with the same
- * shape, so `AgentRunner.attachToRun` consumes them unchanged and
- * persists via the normal `store.append` (Postgres).
+ * Drives `query()` directly inside the web process and yields chunks
+ * through an async generator with the shape `AgentRunner.attachToRun`
+ * already consumes — persistence flows through the normal
+ * `store.append` (Postgres).
  *
  * No SQLite, no tmux. Cancel = AbortController.abort(). The run dies
  * with the web process; on restart, the reconciler marks orphaned
- * `vibesdk-*` runs as failed (see VIBE-178 plan).
+ * sessions as failed (VIBE-178).
  */
 
 // Same mode mapping as the legacy launcher: headless query() has no UI
