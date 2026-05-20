@@ -35,7 +35,6 @@ import {
   formatAgentFinishComment,
   type RunStatus,
 } from "./finish-comment";
-import { runPaths } from "./process-launcher";
 import { updateSessionAndPublish } from "./session-state";
 
 export type AgentRunnerDeps = {
@@ -48,13 +47,11 @@ type AttachArgs = {
   sessionId: string;
   issueId: string;
   agentId: string | null;
-  // Bytes already persisted in session_agent_events. The host's stream
-  // tails NDJSON from this offset on (re)attach so a restart doesn't
-  // replay events already in Postgres.
+  // Synthetic monotonic counter, not bytes — the SDK runner advances
+  // it per persisted message. Always 0 on a fresh run; non-zero only
+  // on the now-defunct CLI reattach path (kept for now to keep the
+  // existing store.append signature unchanged).
   fromOffset: number;
-  // Per-run scratch files the host runtime created — passed back here
-  // so finalize() can ask the host to clean them up.
-  cleanupPaths: string[];
 };
 
 export class AgentRunner {
@@ -190,15 +187,6 @@ export class AgentRunner {
       issueId: row.issueId,
       agentId: row.agentId,
       fromOffset: 0,
-      cleanupPaths: [
-        result.ndjsonPath,
-        result.errPath,
-        result.exitPath,
-        result.scriptPath,
-        result.promptPath,
-        result.mcpConfigPath,
-        result.systemPromptPath,
-      ],
     });
   }
 
@@ -211,7 +199,7 @@ export class AgentRunner {
   // event to unblock the UI and finalises the side effects (issue
   // comment, status bump, auto-commit).
   attachToRun(args: AttachArgs): void {
-    const { sessionId, issueId, agentId, fromOffset, cleanupPaths } = args;
+    const { sessionId, issueId, agentId, fromOffset } = args;
     const { bus, store, registry } = this.deps;
 
     const abort = new AbortController();
@@ -285,7 +273,6 @@ export class AgentRunner {
             resultText: chunk.resultText ?? undefined,
             lastAssistantText: chunk.lastAssistantText ?? undefined,
             claudeSessionId: chunk.claudeSessionId ?? claudeSessionId,
-            cleanupPaths,
           });
           return;
         }
@@ -315,7 +302,6 @@ export class AgentRunner {
     resultText: string | undefined;
     lastAssistantText: string | undefined;
     claudeSessionId: string | undefined;
-    cleanupPaths: string[];
   }): Promise<void> {
     const {
       sessionId,
@@ -327,7 +313,6 @@ export class AgentRunner {
       resultText,
       lastAssistantText,
       claudeSessionId,
-      cleanupPaths,
     } = args;
     const { store } = this.deps;
 
@@ -406,13 +391,6 @@ export class AgentRunner {
       }
     }
 
-    // Best-effort cleanup of the launcher's temp files. Routed through
-    // HostClient because the files live on the host side once the
-    // launcher port is in place; the host endpoint tolerates missing
-    // paths.
-    void getHostClient()
-      .cleanupAgent({ paths: cleanupPaths })
-      .catch(() => {});
   }
 }
 
@@ -443,6 +421,3 @@ async function autoCommitIssueChanges(issueId: string): Promise<void> {
   await host.scmCommit(issueId, message.slice(0, 200));
 }
 
-// Re-exported helpers for the reconciler so it can reconstruct paths
-// without importing from the launcher directly.
-export { runPaths };
