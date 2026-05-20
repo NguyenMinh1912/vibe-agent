@@ -6,6 +6,7 @@ import { findSessionsByAgentRunStatus } from "../session.repository";
 
 import { runPaths } from "./process-launcher";
 import { AgentRunner } from "./runner";
+import { updateSessionAndPublish } from "./session-state";
 
 /**
  * Walks every session still flagged as agentRunStatus='running' and
@@ -54,6 +55,26 @@ export async function reconcileRunningSessions(deps: {
     // a name saved by the runner.
     const tmuxName =
       row.agentTmuxSessionName ?? `vibeag-${row.id.slice(0, 8)}`;
+
+    // SDK runs (VIBE-178) don't survive a host restart — the SDK
+    // runner is in-process and dies with the host. Mark them failed
+    // here instead of trying to reattach a tmux that never existed.
+    if (tmuxName.startsWith("vibesdk-")) {
+      try {
+        await updateSessionAndPublish(row.id, {
+          agentRunStatus: "failed",
+          currentTask: null,
+        });
+        console.log(`[reconciler] marked orphaned SDK run ${row.id} as failed`);
+      } catch (err) {
+        console.error(
+          `[reconciler] failed to mark orphaned SDK run ${row.id}`,
+          err,
+        );
+      }
+      continue;
+    }
+
     const paths = runPaths(row.id);
     try {
       await withHostContext(ctx, async () => {

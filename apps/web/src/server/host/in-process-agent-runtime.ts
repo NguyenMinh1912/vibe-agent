@@ -47,6 +47,17 @@ export async function startAgentRunInProcess(
       `agent run already active for session ${spec.sessionId}`,
     );
   }
+  if (process.env.VIBE_AGENT_RUNTIME?.trim().toLowerCase() === "sdk") {
+    // The SDK runner lives in apps/host and writes to the host's
+    // SQLite store; there's no in-process variant yet. Fail loudly so
+    // the operator knows to either start a paired host or flip the
+    // flag off. See VIBE-178 plan Phase 3.
+    throw new Error(
+      "VIBE_AGENT_RUNTIME=sdk requires a paired host service. " +
+        "Start it with `pnpm host:dev` (and register it via /hosts) or " +
+        "unset VIBE_AGENT_RUNTIME to use the legacy in-process CLI launcher.",
+    );
+  }
   const result = await launcher.launch(spec);
   runs.set(spec.sessionId, {
     sessionId: spec.sessionId,
