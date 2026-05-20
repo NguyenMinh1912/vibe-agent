@@ -1,3 +1,5 @@
+import type { AgentContextUsageResponse } from "@vibe/host-protocol";
+
 import type {
   AgentEventsPageDTO,
   CreateSessionInput,
@@ -48,6 +50,18 @@ export function resumeAgentInTerminalRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/sessions/${id}/agent/resume-terminal`, {
     method: "POST",
   });
+}
+
+// Live SDK `/context` breakdown for a session. Returns
+// `{ status: "stopped" }` when the agent run isn't active — callers
+// should hide their breakdown UI in that case.
+export function getAgentContextUsageRequest(
+  id: string,
+): Promise<AgentContextUsageResponse> {
+  return apiFetch<AgentContextUsageResponse>(
+    `/api/v1/sessions/${id}/agent/context`,
+    { method: "GET" },
+  );
 }
 
 // Fetch a page of an agent session's persisted events. Omit `beforeSeq`

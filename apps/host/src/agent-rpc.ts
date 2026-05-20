@@ -1,6 +1,7 @@
 import {
   AgentCancelRequestSchema,
   AgentCleanupRequestSchema,
+  AgentContextUsageRequestSchema,
   AgentReattachRequestSchema,
   AgentRunRequestSchema,
   BrowseFolderRequestSchema,
@@ -24,6 +25,7 @@ import type { z } from "zod";
 
 import {
   cancelAgentRun,
+  getAgentContextUsage,
   listActiveAgentRuns,
   reattachAgentRun,
   startAgentRun,
@@ -160,6 +162,16 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
     return null;
   }),
   defineNullaryMethod("agent.active", () => ({ runs: listActiveAgentRuns() })),
+  defineMethod(
+    "agent.contextUsage",
+    AgentContextUsageRequestSchema,
+    async (input) => {
+      const usage = await getAgentContextUsage(input.sessionId);
+      return usage === null
+        ? { status: "stopped" as const }
+        : { status: "live" as const, usage };
+    },
+  ),
   // VIBE-178 Phase 4b: agent.cleanup is now a no-op because the SDK
   // runtime owns no temp files. The wire stays so older clients still
   // work; the handler is intentionally trivial.

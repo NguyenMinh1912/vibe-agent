@@ -48,6 +48,7 @@ import {
 import { inProcessStreamAgentRun } from "./in-process-agent-run";
 import {
   cancelAgentRunInProcess,
+  getAgentContextUsageInProcess,
   listActiveAgentRunsInProcess,
   reattachAgentRunInProcess,
   startAgentRunInProcess,
@@ -130,6 +131,12 @@ export const inProcessHostClient: HostClient = {
   // host). The web's high-level `agent.sendAgentMessage` keeps doing
   // the orchestration around it.
   cancelAgentRun: (sessionId) => cancelAgentRunInProcess(sessionId),
+  getAgentContextUsage: async (sessionId) => {
+    const usage = await getAgentContextUsageInProcess(sessionId);
+    return usage === null
+      ? { status: "stopped" as const }
+      : { status: "live" as const, usage };
+  },
   getAgentHistory: (sessionId) => agent.getAgentHistory(sessionId),
   getAgentHistoryPage: (sessionId, limit, beforeSeq) =>
     agent.getAgentHistoryPage(sessionId, limit, beforeSeq),

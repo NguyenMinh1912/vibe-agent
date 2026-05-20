@@ -1,3 +1,4 @@
+import type { SDKControlGetContextUsageResponse } from "@anthropic-ai/claude-agent-sdk";
 import type {
   ActiveAgentRun,
   AgentReattachRequest,
@@ -27,6 +28,7 @@ export type AgentRunControllerLike = {
   readonly startedAt: number;
   cancel(): void;
   subscribe(fromOffset: number, sub: RunSubscriber, signal: AbortSignal): void;
+  getContextUsage(): Promise<SDKControlGetContextUsageResponse | null>;
 };
 
 const controllers = new Map<string, AgentRunControllerLike>();
@@ -108,4 +110,17 @@ export function listActiveAgentRuns(): ActiveAgentRun[] {
     tmuxName: c.tmuxName,
     startedAt: new Date(c.startedAt).toISOString(),
   }));
+}
+
+/**
+ * Returns the live `/context` breakdown for a session's running agent,
+ * or null when no controller is registered (session stopped, never
+ * started, or the run already finalized).
+ */
+export async function getAgentContextUsage(
+  sessionId: string,
+): Promise<SDKControlGetContextUsageResponse | null> {
+  const controller = controllers.get(sessionId);
+  if (!controller) return null;
+  return controller.getContextUsage();
 }
