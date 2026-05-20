@@ -10,6 +10,13 @@ import type {
 import { ProcessLauncher } from "@/server/sessions/agent/process-launcher";
 import { tmuxKillSession } from "@/server/sessions/tmux";
 
+import {
+  cancelSdkRunInProcess,
+  isSdkRunActiveInProcess,
+  listSdkRunsInProcess,
+  startSdkAgentRunInProcess,
+} from "./in-process-sdk";
+
 /**
  * In-process mirror of `apps/host/src/agent/runtime.ts`. When no
  * host is paired (or the call has no `hostId` context), the web app's
@@ -42,21 +49,13 @@ const launcher = new ProcessLauncher();
 export async function startAgentRunInProcess(
   spec: AgentRunRequest,
 ): Promise<AgentRunResponse> {
-  if (runs.has(spec.sessionId)) {
+  if (runs.has(spec.sessionId) || isSdkRunActiveInProcess(spec.sessionId)) {
     throw new Error(
       `agent run already active for session ${spec.sessionId}`,
     );
   }
   if (process.env.VIBE_AGENT_RUNTIME?.trim().toLowerCase() === "sdk") {
-    // The SDK runner lives in apps/host and writes to the host's
-    // SQLite store; there's no in-process variant yet. Fail loudly so
-    // the operator knows to either start a paired host or flip the
-    // flag off. See VIBE-178 plan Phase 3.
-    throw new Error(
-      "VIBE_AGENT_RUNTIME=sdk requires a paired host service. " +
-        "Start it with `pnpm host:dev` (and register it via /hosts) or " +
-        "unset VIBE_AGENT_RUNTIME to use the legacy in-process CLI launcher.",
-    );
+    return startSdkAgentRunInProcess(spec);
   }
   const result = await launcher.launch(spec);
   runs.set(spec.sessionId, {
@@ -77,6 +76,12 @@ export async function startAgentRunInProcess(
 
 export function reattachAgentRunInProcess(req: AgentReattachRequest): void {
   if (runs.has(req.sessionId)) return;
+  if (req.tmuxName.startsWith("vibesdk-")) {
+    // SDK runs don't survive a web restart — in-process SDK has no
+    // detached state. The reconciler treats `vibesdk-*` rows as failed
+    // before this is even called; this guard is belt-and-braces.
+    return;
+  }
   runs.set(req.sessionId, {
     sessionId: req.sessionId,
     tmuxName: req.tmuxName,
@@ -95,6 +100,10 @@ export function reattachAgentRunInProcess(req: AgentReattachRequest): void {
 export async function cancelAgentRunInProcess(
   sessionId: string,
 ): Promise<void> {
+  if (isSdkRunActiveInProcess(sessionId)) {
+    await cancelSdkRunInProcess(sessionId);
+    return;
+  }
   const entry = runs.get(sessionId);
   if (!entry) return;
   entry.cancelled = true;
@@ -102,7 +111,7 @@ export async function cancelAgentRunInProcess(
 }
 
 export function isAgentRunActiveInProcess(sessionId: string): boolean {
-  return runs.has(sessionId);
+  return runs.has(sessionId) || isSdkRunActiveInProcess(sessionId);
 }
 
 export function getRunEntryInProcess(
@@ -116,9 +125,15 @@ export function deregisterRunInProcess(sessionId: string): void {
 }
 
 export function listActiveAgentRunsInProcess(): ActiveAgentRun[] {
-  return Array.from(runs.values()).map((entry) => ({
+  const cli: ActiveAgentRun[] = Array.from(runs.values()).map((entry) => ({
     sessionId: entry.sessionId,
     tmuxName: entry.tmuxName,
     startedAt: new Date(entry.startedAt).toISOString(),
   }));
+  const sdk: ActiveAgentRun[] = listSdkRunsInProcess().map((entry) => ({
+    sessionId: entry.sessionId,
+    tmuxName: entry.tmuxName,
+    startedAt: new Date(entry.startedAt).toISOString(),
+  }));
+  return [...cli, ...sdk];
 }

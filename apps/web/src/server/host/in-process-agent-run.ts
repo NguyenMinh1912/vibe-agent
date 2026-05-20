@@ -17,6 +17,10 @@ import {
   deregisterRunInProcess,
   getRunEntryInProcess,
 } from "./in-process-agent-runtime";
+import {
+  inProcessStreamSdkRun,
+  isSdkRunActiveInProcess,
+} from "./in-process-sdk";
 
 const EXIT_POLL_MS = 500;
 
@@ -31,6 +35,14 @@ export async function* inProcessStreamAgentRun(
   signal: AbortSignal,
 ): AsyncGenerator<AgentRunChunk, void, unknown> {
   const { sessionId, fromOffset } = params;
+
+  // SDK runs have a different chunk source (an in-memory queue driven
+  // by the query() loop, not a tail of an NDJSON file). Dispatch
+  // before touching the CLI runtime's tail/poll plumbing.
+  if (isSdkRunActiveInProcess(sessionId)) {
+    yield* inProcessStreamSdkRun(sessionId, signal);
+    return;
+  }
 
   const entry = getRunEntryInProcess(sessionId);
   if (!entry) {
