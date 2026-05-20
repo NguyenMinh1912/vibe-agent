@@ -147,6 +147,8 @@ export {
 export {
   ActiveAgentRunSchema,
   AgentCancelRequestSchema,
+  AgentContextUsageRequestSchema,
+  AgentContextUsageResponseSchema,
   AgentEventIngestEntrySchema,
   AgentEventIngestRequestSchema,
   AgentEventIngestResponseSchema,
@@ -160,6 +162,8 @@ export {
   ListActiveAgentRunsResponseSchema,
   type ActiveAgentRun,
   type AgentCancelRequest,
+  type AgentContextUsageRequest,
+  type AgentContextUsageResponse,
   type AgentEventIngestEntry,
   type AgentEventIngestRequest,
   type AgentEventIngestResponse,

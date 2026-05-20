@@ -40,6 +40,7 @@ export {
 } from "./issues";
 export {
   deleteSessionRequest,
+  getAgentContextUsageRequest,
   getSessionRequest,
   listAgentEventsRequest,
   listSessionsRequest,

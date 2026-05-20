@@ -11,6 +11,7 @@
 import type {
   ActiveAgentRun,
   AgentCleanupRequest,
+  AgentContextUsageResponse,
   AgentEventStreamParams,
   AgentReattachRequest,
   AgentRunChunk,
@@ -184,6 +185,12 @@ export interface HostClient {
 
   // ---- Agent runtime ---------------------------------------------------
   cancelAgentRun(sessionId: string): Promise<void>;
+  /**
+   * Live `/context` breakdown from the SDK for a running session.
+   * Returns `{ status: "stopped" }` when no run is active so callers
+   * can fall back to the event-derived summary.
+   */
+  getAgentContextUsage(sessionId: string): Promise<AgentContextUsageResponse>;
   getAgentHistory(sessionId: string): Promise<AgentEventDTO[]>;
   getAgentHistoryPage(
     sessionId: string,

@@ -3,7 +3,9 @@ import "server-only";
 import {
   query,
   type Options as SdkOptions,
+  type Query,
   type SDKAssistantMessage,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKResultMessage,
   type SDKUserMessage,
@@ -48,6 +50,12 @@ type SdkRunEntry = {
   queue: AgentRunChunk[];
   waiters: Array<(c: AgentRunChunk | null) => void>;
   closed: boolean;
+  /**
+   * Live `Query` handle, set once `runQuery` enters its loop and
+   * nulled when the entry closes. Used by `getContextUsageInProcess`
+   * to call the SDK's `/context` equivalent.
+   */
+  queryHandle: Query | null;
 };
 
 const sdkRuns = new Map<string, SdkRunEntry>();
@@ -92,6 +100,7 @@ export async function startSdkAgentRunInProcess(
     queue: [],
     waiters: [],
     closed: false,
+    queryHandle: null,
   };
   sdkRuns.set(spec.sessionId, entry);
 
@@ -163,7 +172,31 @@ function push(entry: SdkRunEntry, chunk: AgentRunChunk): void {
 function closeEntry(entry: SdkRunEntry): void {
   if (entry.closed) return;
   entry.closed = true;
+  entry.queryHandle = null;
   while (entry.waiters.length) entry.waiters.shift()!(null);
+}
+
+/**
+ * Live context-window breakdown from the SDK — same data the
+ * `/context` slash command shows. Returns null when no run is active
+ * for the session, or when the SDK rejects the request (mid-cleanup
+ * race). Mirrors `SdkRunController.getContextUsage` on the apps/host
+ * side.
+ */
+export async function getSdkContextUsageInProcess(
+  sessionId: string,
+): Promise<SDKControlGetContextUsageResponse | null> {
+  const entry = sdkRuns.get(sessionId);
+  if (!entry || entry.closed || !entry.queryHandle) return null;
+  try {
+    return await entry.queryHandle.getContextUsage();
+  } catch (err) {
+    console.error(
+      `[in-process-sdk ${sessionId}] getContextUsage failed:`,
+      err,
+    );
+    return null;
+  }
 }
 
 async function runQuery(
@@ -181,6 +214,7 @@ async function runQuery(
       prompt: spec.prompt,
       options: buildOptions(spec, entry.abort),
     });
+    entry.queryHandle = q;
     for await (const msg of q as AsyncIterable<SDKMessage>) {
       if (entry.cancelled) break;
       const stored = toStoredEvent(msg);

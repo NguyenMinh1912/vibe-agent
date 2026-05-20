@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  AgentContextUsageResponseSchema,
   AgentRunChunkSchema,
   AgentRunResponseSchema,
   BrowseFolderResponseSchema,
@@ -212,6 +213,11 @@ export function createWsRpcHostClient(hostId: string): HostClient {
 
     cancelAgentRun: (sessionId) =>
       rpc<null>("agent.cancel", { sessionId }).then(() => undefined),
+
+    getAgentContextUsage: (sessionId) =>
+      rpc("agent.contextUsage", { sessionId }).then((raw) =>
+        AgentContextUsageResponseSchema.parse(raw),
+      ),
 
     streamAgentRun: (params, signal) =>
       (async function* (): AsyncIterable<AgentRunChunk> {

@@ -57,6 +57,7 @@ import type {
 
 import { TranscriptRow } from "./agent-message";
 import { useAgent } from "./use-agent";
+import { useAgentContextUsage } from "./use-agent-context-usage";
 
 const MODES: Array<{ value: AgentMode; label: string; hint: string }> = [
   { value: "plan", label: "Plan", hint: "Read-only, propose a plan" },
@@ -240,6 +241,8 @@ export function AgentPanel({
         <ModePicker value={mode} onChange={setMode} disabled={isRunning} />
         <div className="ml-auto flex items-center gap-2">
           <ContextUsageBadge
+            sessionId={session.id}
+            isRunning={isRunning}
             tokens={summary.tokens}
             model={summary.model ?? session.agentModel ?? model}
           />
@@ -465,9 +468,13 @@ function formatBudget(n: number): string {
 }
 
 function ContextUsageBadge({
+  sessionId,
+  isRunning,
   tokens,
   model,
 }: {
+  sessionId: string;
+  isRunning: boolean;
   tokens: AgentTokenUsage | null;
   model?: string;
 }) {
@@ -477,38 +484,275 @@ function ContextUsageBadge({
   const pct = Math.round(ratio * 100);
   const variant: React.ComponentProps<typeof Badge>["variant"] =
     ratio >= 0.9 ? "destructive" : ratio >= 0.7 ? "warning" : "muted";
+
+  const label = (
+    <>
+      <Cpu className="size-3" />
+      <span>
+        {formatTokens(tokens.contextTokens)}/{formatBudget(budget)}
+      </span>
+      <span className="opacity-70">({pct}%)</span>
+    </>
+  );
+
+  // Live SDK breakdown is only available while the agent run is in
+  // flight. When stopped, fall back to the lightweight tooltip
+  // showing the event-derived totals.
+  if (!isRunning) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge
+            variant={variant}
+            className="h-7 cursor-default gap-1.5 px-2 font-mono text-[11px]"
+          >
+            {label}
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="font-mono text-[11px]">
+          <div className="space-y-0.5">
+            <div>Context window: {formatBudget(budget)} tokens</div>
+            <div className="opacity-80">
+              Input: {tokens.inputTokens.toLocaleString()}
+            </div>
+            <div className="opacity-80">
+              Cache read: {tokens.cacheReadInputTokens.toLocaleString()}
+            </div>
+            <div className="opacity-80">
+              Cache write: {tokens.cacheCreationInputTokens.toLocaleString()}
+            </div>
+            <div className="opacity-80">
+              Output: {tokens.outputTokens.toLocaleString()}
+            </div>
+            <div className="pt-1 opacity-60">
+              Full /context breakdown is only available while running.
+            </div>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return <ContextUsageDropdown sessionId={sessionId} variant={variant} label={label} />;
+}
+
+function ContextUsageDropdown({
+  sessionId,
+  variant,
+  label,
+}: {
+  sessionId: string;
+  variant: React.ComponentProps<typeof Badge>["variant"];
+  label: React.ReactNode;
+}) {
+  const { status, data, error, refetch } = useAgentContextUsage(sessionId);
+
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge
-          variant={variant}
-          className="h-7 cursor-default gap-1.5 px-2 font-mono text-[11px]"
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) void refetch();
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+          title="Show /context breakdown"
         >
-          <Cpu className="size-3" />
-          <span>
-            {formatTokens(tokens.contextTokens)}/{formatBudget(budget)}
-          </span>
-          <span className="opacity-70">({pct}%)</span>
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="font-mono text-[11px]">
-        <div className="space-y-0.5">
-          <div>Context window: {formatBudget(budget)} tokens</div>
-          <div className="opacity-80">
-            Input: {tokens.inputTokens.toLocaleString()}
-          </div>
-          <div className="opacity-80">
-            Cache read: {tokens.cacheReadInputTokens.toLocaleString()}
-          </div>
-          <div className="opacity-80">
-            Cache write: {tokens.cacheCreationInputTokens.toLocaleString()}
-          </div>
-          <div className="opacity-80">
-            Output: {tokens.outputTokens.toLocaleString()}
-          </div>
+          <Badge
+            variant={variant}
+            className="h-7 gap-1.5 px-2 font-mono text-[11px]"
+          >
+            {label}
+            <ChevronDown className="size-3 opacity-60" />
+          </Badge>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="max-h-[70vh] w-[420px] overflow-y-auto p-2"
+      >
+        <DropdownMenuLabel className="flex items-center justify-between px-1 pb-1.5">
+          <span>Context breakdown</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              void refetch();
+            }}
+            className="cursor-pointer text-[10px] opacity-60 hover:opacity-100"
+            title="Refresh"
+          >
+            refresh
+          </button>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <div className="mt-1.5 px-1 font-mono text-[11px]">
+          {status === "loading" && (
+            <div className="py-2 opacity-60">Loading…</div>
+          )}
+          {status === "error" && (
+            <div className="py-2 text-destructive">{error}</div>
+          )}
+          {status === "stopped" && (
+            <div className="py-2 opacity-60">
+              No live agent — start a turn to see the breakdown.
+            </div>
+          )}
+          {status === "live" && data && <ContextUsageDetails data={data} />}
         </div>
-      </TooltipContent>
-    </Tooltip>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ContextUsageDetails({
+  data,
+}: {
+  data: import("@anthropic-ai/claude-agent-sdk").SDKControlGetContextUsageResponse;
+}) {
+  const total = data.totalTokens;
+  const max = data.maxTokens;
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <div className="flex items-baseline justify-between">
+          <span>
+            {formatTokens(total)} / {formatBudget(max)} tokens
+          </span>
+          <span className="opacity-70">{Math.round(data.percentage)}%</span>
+        </div>
+        <div className="flex h-2 w-full overflow-hidden rounded bg-muted">
+          {data.categories.map((c, i) => {
+            const pct = (c.tokens / max) * 100;
+            if (pct <= 0) return null;
+            return (
+              <div
+                key={`${c.name}-${i}`}
+                style={{ width: `${pct}%`, background: c.color }}
+                title={`${c.name}: ${c.tokens.toLocaleString()}`}
+              />
+            );
+          })}
+        </div>
+        <ul className="space-y-0.5 pt-1">
+          {data.categories.map((c, i) => (
+            <li
+              key={`${c.name}-${i}`}
+              className="flex items-center justify-between gap-2"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <span
+                  className="inline-block size-2 shrink-0 rounded-sm"
+                  style={{ background: c.color }}
+                />
+                <span className="truncate">{c.name}</span>
+                {c.isDeferred ? (
+                  <span className="opacity-50">(deferred)</span>
+                ) : null}
+              </span>
+              <span className="opacity-80">{c.tokens.toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {data.mcpTools.length > 0 && (
+        <CategoryTable
+          title="MCP tools"
+          rows={data.mcpTools.map((t) => ({
+            label: `${t.serverName} · ${t.name}`,
+            tokens: t.tokens,
+            dim: t.isLoaded === false,
+          }))}
+        />
+      )}
+
+      {data.memoryFiles.length > 0 && (
+        <CategoryTable
+          title="Memory files"
+          rows={data.memoryFiles.map((f) => ({
+            label: f.path,
+            tokens: f.tokens,
+            hint: f.type,
+          }))}
+        />
+      )}
+
+      {data.messageBreakdown ? (
+        <div className="space-y-1">
+          <div className="opacity-70">Messages</div>
+          <ul className="space-y-0.5">
+            <MessageRow label="User" n={data.messageBreakdown.userMessageTokens} />
+            <MessageRow
+              label="Assistant"
+              n={data.messageBreakdown.assistantMessageTokens}
+            />
+            <MessageRow label="Tool calls" n={data.messageBreakdown.toolCallTokens} />
+            <MessageRow
+              label="Tool results"
+              n={data.messageBreakdown.toolResultTokens}
+            />
+            <MessageRow
+              label="Attachments"
+              n={data.messageBreakdown.attachmentTokens}
+            />
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="border-t pt-1.5 opacity-70">
+        <div>Model: {data.model}</div>
+        {data.isAutoCompactEnabled && data.autoCompactThreshold ? (
+          <div>
+            Auto-compact at {formatTokens(data.autoCompactThreshold)} tokens
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function CategoryTable({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { label: string; tokens: number; hint?: string; dim?: boolean }[];
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="opacity-70">{title}</div>
+      <ul className="space-y-0.5">
+        {rows.map((row, i) => (
+          <li
+            key={`${row.label}-${i}`}
+            className={cn(
+              "flex items-center justify-between gap-2",
+              row.dim && "opacity-50",
+            )}
+          >
+            <span className="truncate" title={row.label}>
+              {row.label}
+              {row.hint ? (
+                <span className="ml-1 opacity-50">({row.hint})</span>
+              ) : null}
+            </span>
+            <span className="opacity-80">{row.tokens.toLocaleString()}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function MessageRow({ label, n }: { label: string; n: number }) {
+  if (!n) return null;
+  return (
+    <li className="flex items-center justify-between gap-2">
+      <span className="opacity-80">{label}</span>
+      <span className="opacity-80">{n.toLocaleString()}</span>
+    </li>
   );
 }
 

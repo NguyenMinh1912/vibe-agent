@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SDKControlGetContextUsageResponse } from "@anthropic-ai/claude-agent-sdk";
 import type {
   ActiveAgentRun,
   AgentReattachRequest,
@@ -9,6 +10,7 @@ import type {
 
 import {
   cancelSdkRunInProcess,
+  getSdkContextUsageInProcess,
   isSdkRunActiveInProcess,
   listSdkRunsInProcess,
   startSdkAgentRunInProcess,
@@ -57,4 +59,15 @@ export function listActiveAgentRunsInProcess(): ActiveAgentRun[] {
     tmuxName: entry.tmuxName,
     startedAt: new Date(entry.startedAt).toISOString(),
   }));
+}
+
+/**
+ * Live `/context` breakdown for a session's running in-process agent.
+ * Returns null when there's no active run (session stopped, never
+ * started, or already finalized).
+ */
+export async function getAgentContextUsageInProcess(
+  sessionId: string,
+): Promise<SDKControlGetContextUsageResponse | null> {
+  return getSdkContextUsageInProcess(sessionId);
 }

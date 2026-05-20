@@ -1,4 +1,9 @@
-import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  query,
+  type Query,
+  type SDKControlGetContextUsageResponse,
+  type SDKMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import type {
   AgentLaunchRequest,
   AgentRunChunk,
@@ -72,6 +77,13 @@ export class SdkRunController {
   private resultText: string | undefined;
   private resultError: string | undefined;
 
+  /**
+   * The live `Query` handle from the SDK. Held so callers (e.g. the
+   * `/context` UI) can invoke `query.getContextUsage()` against the
+   * running session. Null before `run()` starts and after `finalize()`.
+   */
+  private queryHandle: Query | null = null;
+
   constructor(init: SdkRunControllerInit) {
     this.spec = init.spec;
     this.sessionId = init.spec.sessionId;
@@ -123,6 +135,7 @@ export class SdkRunController {
         prompt: this.spec.prompt,
         options: this.buildOptions(),
       });
+      this.queryHandle = q;
 
       for await (const msg of q as AsyncIterable<SDKMessage>) {
         if (this.cancelled) break;
@@ -137,6 +150,26 @@ export class SdkRunController {
           err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         await this.finalize(this.resultError);
       }
+    }
+  }
+
+  /**
+   * Live context-window breakdown from the SDK — same data the
+   * `/context` slash command shows in interactive Claude Code. Returns
+   * null when the session has no live handle (run already finalized,
+   * or `run()` hasn't started yet). Swallows SDK errors as null so a
+   * mid-cleanup race doesn't blow up the route.
+   */
+  async getContextUsage(): Promise<SDKControlGetContextUsageResponse | null> {
+    if (!this.queryHandle || this.finished) return null;
+    try {
+      return await this.queryHandle.getContextUsage();
+    } catch (err) {
+      console.error(
+        `[sdk-runner ${this.sessionId}] getContextUsage failed:`,
+        err,
+      );
+      return null;
     }
   }
 
@@ -241,6 +274,7 @@ export class SdkRunController {
   private async finalize(errorMessage: string | null): Promise<void> {
     if (this.finished) return;
     this.finished = true;
+    this.queryHandle = null;
 
     const status = this.cancelled
       ? ("cancelled" as const)

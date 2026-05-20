@@ -42,6 +42,36 @@ export const AgentCancelRequestSchema = z.object({
 });
 export type AgentCancelRequest = z.infer<typeof AgentCancelRequestSchema>;
 
+// ---- Context usage ---------------------------------------------------
+
+/**
+ * Live `/context` breakdown for a running session. Wraps the SDK's
+ * own `SDKControlGetContextUsageResponse` shape so the wire keeps a
+ * `status: "live" | "stopped"` envelope around it — when the session
+ * has no live `Query` handle, the host returns `stopped` and the
+ * client falls back to the event-derived summary it already shows.
+ *
+ * The inner `usage` body is kept opaque on the wire (`z.unknown()`)
+ * because the SDK's response shape evolves independently. Consumers
+ * cast it to `SDKControlGetContextUsageResponse` at the read site;
+ * both web and host depend on `@anthropic-ai/claude-agent-sdk`, so
+ * the type is available everywhere it's needed.
+ */
+export const AgentContextUsageRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+});
+export type AgentContextUsageRequest = z.infer<
+  typeof AgentContextUsageRequestSchema
+>;
+
+export const AgentContextUsageResponseSchema = z.union([
+  z.object({ status: z.literal("stopped") }),
+  z.object({ status: z.literal("live"), usage: z.unknown() }),
+]);
+export type AgentContextUsageResponse = z.infer<
+  typeof AgentContextUsageResponseSchema
+>;
+
 // ---- Active list ------------------------------------------------------
 
 export const ActiveAgentRunSchema = z.object({
