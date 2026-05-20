@@ -15,5 +15,4 @@ export {
   dispatchAgentMentions,
   triggerCommentMentions,
   type MentionDispatchHandlers,
-  type MentionDispatchOptions,
 } from "./mention-trigger";
