@@ -158,10 +158,35 @@ export class SdkRunController {
       resume: this.spec.resumeClaudeSessionId ?? undefined,
       mcpServers: extractMcpServers(this.spec.mcpConfig),
       abortController: this.abortController,
-      env: this.spec.claudeConfigDir
-        ? { ...process.env, CLAUDE_CONFIG_DIR: this.spec.claudeConfigDir }
-        : undefined,
+      env: this.buildEnv(),
     };
+  }
+
+  /**
+   * Build the env block the SDK process should see. Layers, low to
+   * high precedence:
+   *   1. `process.env` (host inherits this from `claude login` etc.)
+   *   2. `CLAUDE_CONFIG_DIR` from the per-agent config dir
+   *   3. `credentialEnv` overrides — `null` values delete the key.
+   *
+   * Returning `undefined` (no overrides at all) lets the SDK default to
+   * `process.env`, which is the legacy path's behavior.
+   */
+  private buildEnv(): Record<string, string | undefined> | undefined {
+    const overrides = this.spec.credentialEnv ?? null;
+    const configDir = this.spec.claudeConfigDir;
+    if (!overrides && !configDir) return undefined;
+
+    const env: Record<string, string | undefined> = { ...process.env };
+    if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
+    if (overrides) {
+      for (const key of Object.keys(overrides)) {
+        const value = overrides[key];
+        if (value === null || value === undefined) delete env[key];
+        else if (typeof value === "string") env[key] = value;
+      }
+    }
+    return env;
   }
 
   private onMessage(msg: SDKMessage): void {

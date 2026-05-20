@@ -150,3 +150,40 @@ The host dials the web app over WS (`/api/v1/host-agent`) and posts
 agent events back to `/api/v1/internal/agent-events/ingest`. Both use
 the same `VIBE_HOST_KEY`. There is no inbound HTTP boundary on the
 host side.
+
+### Agent runtime (CLI vs SDK) — VIBE-178
+
+Two agent runtimes coexist behind the `VIBE_AGENT_RUNTIME` env var
+(read by the host process at run-start time):
+
+- `cli` (default) — legacy path. Spawns `claude -p` in a tmux session,
+  tails the NDJSON output, persists each line. Survives host restart
+  via tmux + reattach.
+- `sdk` — `@anthropic-ai/claude-agent-sdk` `query()` called in-process
+  inside `apps/host`. No tmux, no temp files. Dies with the host
+  process; the web reconciler marks orphaned `vibesdk-*` runs as
+  failed on the next startup pass.
+
+The SDK runtime needs a paired host process (`pnpm host:dev`). It is
+not available on the pure-in-process path; the web app throws with a
+clear error when `VIBE_AGENT_RUNTIME=sdk` is set without a host.
+
+Auth for the SDK runtime matches the CLI's auth matrix because the SDK
+still execs the `claude` binary internally:
+
+- Claude Pro/Max OAuth via `claude login` (or `CLAUDE_CODE_OAUTH_TOKEN`)
+- `ANTHROPIC_API_KEY` (BYO)
+- AWS Bedrock (`CLAUDE_CODE_USE_BEDROCK=1` + AWS creds)
+- Google Vertex (`CLAUDE_CODE_USE_VERTEX=1` + ADC)
+- Anthropic-shape gateways (`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`)
+
+Per-session credential overrides flow through the optional
+`credentialEnv` field on `AgentLaunchRequest` (a `Record<string, string
+| null>` merged on top of the host's `process.env`; `null` deletes a
+key). The legacy CLI runner ignores it.
+
+To spike the SDK against a real worktree:
+
+```bash
+pnpm --filter vibe-agent sdk-spike "summarize this repo"
+```
