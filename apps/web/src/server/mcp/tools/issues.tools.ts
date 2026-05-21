@@ -11,7 +11,7 @@ import {
   assertCanAccessIssue,
   assertCanAccessProject,
 } from "@/server/auth/access";
-import { createIssue, updateIssue } from "@/server/issues";
+import { createIssue, getIssueById, listIssues, updateIssue } from "@/server/issues";
 
 import { parseArgs } from "./helpers";
 import type { ToolDefinition } from "./types";
@@ -161,7 +161,174 @@ const updateIssueTool: ToolDefinition = {
   },
 };
 
+const CreateSubtaskArgs = z.object({
+  parentIssueId: z
+    .string()
+    .uuid({ message: "parentIssueId must be a UUID" }),
+  title: z.string().trim().min(1, { message: "Title is required" }).max(200),
+  description: z.string().trim().max(50_000).optional(),
+  status: z
+    .enum([
+      "backlog",
+      "todo",
+      "in_progress",
+      "in_review",
+      "done",
+      "cancelled",
+    ])
+    .optional(),
+  priority: z
+    .enum(["no_priority", "urgent", "high", "medium", "low"])
+    .optional(),
+  typeId: z.string().uuid().optional(),
+});
+
+const createSubtaskTool: ToolDefinition = {
+  name: "create_subtask",
+  description:
+    "Create a child issue under an existing parent issue. The new subtask inherits the parent's project. Returns the created subtask.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["parentIssueId", "title"],
+    properties: {
+      parentIssueId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the parent issue. The subtask will be created in the parent's project.",
+      },
+      title: {
+        type: "string",
+        minLength: 1,
+        maxLength: 200,
+        description: "Short, single-line title for the subtask.",
+      },
+      description: {
+        type: "string",
+        maxLength: 50000,
+        description:
+          "Optional rich-text description. HTML is preserved; plain text is also accepted.",
+      },
+      status: {
+        type: "string",
+        enum: ISSUE_STATUS_VALUES,
+        description: "Initial status. Defaults to 'backlog' if omitted.",
+      },
+      priority: {
+        type: "string",
+        enum: ISSUE_PRIORITY_VALUES,
+        description: "Priority level. Defaults to 'no_priority' if omitted.",
+      },
+      typeId: {
+        type: "string",
+        format: "uuid",
+        description: "Optional issue type id.",
+      },
+    },
+  },
+  async handler(actor, rawArgs) {
+    const input = parseArgs("create_subtask", CreateSubtaskArgs, rawArgs);
+    await assertCanAccessIssue(
+      actor.user.id,
+      actor.user.role,
+      input.parentIssueId,
+      "edit",
+    );
+    const parent = await getIssueById(input.parentIssueId);
+    const issue = await createIssue({
+      projectId: parent.projectId,
+      title: input.title,
+      parentIssueId: input.parentIssueId,
+      ...(input.description !== undefined
+        ? { description: input.description }
+        : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.priority !== undefined ? { priority: input.priority } : {}),
+      ...(input.typeId !== undefined ? { typeId: input.typeId } : {}),
+    });
+    return {
+      content: [
+        { type: "text", text: summarizeIssue(issue, "Created") },
+        { type: "text", text: JSON.stringify(issue, null, 2) },
+      ],
+    };
+  },
+};
+
+const ListSubtasksArgs = z.object({
+  parentIssueId: z
+    .string()
+    .uuid({ message: "parentIssueId must be a UUID" }),
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+const listSubtasksTool: ToolDefinition = {
+  name: "list_subtasks",
+  description:
+    "List direct children (subtasks) of an issue. Paginated; defaults to page 1 with 20 items.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["parentIssueId"],
+    properties: {
+      parentIssueId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the parent issue whose subtasks should be listed.",
+      },
+      page: {
+        type: "integer",
+        minimum: 1,
+        description: "1-based page number. Defaults to 1.",
+      },
+      pageSize: {
+        type: "integer",
+        minimum: 1,
+        maximum: 100,
+        description: "Items per page (max 100). Defaults to 20.",
+      },
+    },
+  },
+  async handler(actor, rawArgs) {
+    const input = parseArgs("list_subtasks", ListSubtasksArgs, rawArgs);
+    await assertCanAccessIssue(
+      actor.user.id,
+      actor.user.role,
+      input.parentIssueId,
+      "view",
+    );
+    const parent = await getIssueById(input.parentIssueId);
+    const result = await listIssues({
+      projectId: parent.projectId,
+      parentIssueId: input.parentIssueId,
+      page: input.page ?? 1,
+      pageSize: input.pageSize ?? 20,
+    });
+    const summary =
+      result.items.length === 0
+        ? "(no subtasks)"
+        : result.items
+            .map(
+              (i) =>
+                `${i.key} ${i.id}: "${i.title}" [${i.status}/${i.priority}]`,
+            )
+            .join("\n");
+    return {
+      content: [
+        {
+          type: "text",
+          text: `${summary}\nPage ${result.page} • size ${result.pageSize} • total ${result.total}`,
+        },
+        { type: "text", text: JSON.stringify(result, null, 2) },
+      ],
+    };
+  },
+};
+
 export const issuesTools: ReadonlyArray<ToolDefinition> = [
   createIssueTool,
   updateIssueTool,
+  createSubtaskTool,
+  listSubtasksTool,
 ];
