@@ -27,10 +27,6 @@ export function ciCdLogPath(stepRunId: string): string {
   return `/tmp/vibe-ci-${stepRunId}.log`;
 }
 
-export function ciCdExitSentinelPath(stepRunId: string): string {
-  return `/tmp/vibe-ci-${stepRunId}.exit`;
-}
-
 export const CI_CD_KEYS_ROOT = "/tmp/vibe-ci-keys";
 
 export function ciCdSshKeyDir(runId: string): string {

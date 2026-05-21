@@ -199,6 +199,99 @@ async function checkRegistryCollision(): Promise<void> {
   await rm(path, { force: true }).catch(() => undefined);
 }
 
+// ---- 6. CI/CD process-step wrapper round-trip ----------------------
+
+async function checkCicdProcessStep(): Promise<void> {
+  // Import lazily so the spike doesn't pull the CI/CD module if this
+  // check is removed.
+  const { spawnStep, waitForExit, killStep } = await import(
+    "../ci-cd/process-step"
+  );
+  const runId = `spike-run-${Date.now().toString(36)}`;
+  const stepRunId = `spike-step-${Date.now().toString(36)}`;
+  const cwd = process.cwd();
+
+  // Script step: print to stdout, exit with a specific non-zero code.
+  const spawned = await spawnStep({
+    runId,
+    stepRunId,
+    worktreePath: cwd,
+    step: {
+      kind: "script",
+      stepRunId,
+      index: 0,
+      name: "spike-script",
+      script: "printf 'cicd-step\\n'; exit 7",
+      continueOnError: false,
+    },
+  });
+  const exit = await waitForExit(
+    {
+      stepRunId,
+      tmuxSessionName: spawned.tmuxSessionName,
+      logPath: spawned.logPath,
+    },
+  );
+  const log = await readLog(spawned.logPath);
+  record(
+    "cicd: script exit code surfaced via waitForExit",
+    exit.exitCode === 7,
+    `code=${exit.exitCode}`,
+  );
+  record(
+    "cicd: script stdout captured in log",
+    log.includes("cicd-step"),
+    log.trim() || "(empty log)",
+  );
+  record(
+    "cicd: logOffset matches file size",
+    exit.logOffset === log.length,
+    `offset=${exit.logOffset}, size=${log.length}`,
+  );
+  await rm(spawned.logPath, { force: true }).catch(() => undefined);
+
+  // Cancel-via-abort: long-running step + abort signal → exit 137.
+  const cancelStepRunId = `spike-cancel-${Date.now().toString(36)}`;
+  const cancelled = await spawnStep({
+    runId,
+    stepRunId: cancelStepRunId,
+    worktreePath: cwd,
+    step: {
+      kind: "script",
+      stepRunId: cancelStepRunId,
+      index: 1,
+      name: "spike-cancel",
+      script: "sleep 30",
+      continueOnError: false,
+    },
+  });
+  const abort = new AbortController();
+  setTimeout(() => abort.abort(), 50);
+  const cancelExit = await waitForExit(
+    {
+      stepRunId: cancelStepRunId,
+      tmuxSessionName: cancelled.tmuxSessionName,
+      logPath: cancelled.logPath,
+    },
+    abort.signal,
+  );
+  record(
+    "cicd: abort signal kills step and reports 137",
+    cancelExit.exitCode === 137,
+    `code=${cancelExit.exitCode}`,
+  );
+  await rm(cancelled.logPath, { force: true }).catch(() => undefined);
+
+  // killStep on an unknown name is a no-op.
+  let killThrew = false;
+  try {
+    await killStep("spike-unknown-name");
+  } catch {
+    killThrew = true;
+  }
+  record("cicd: killStep on unknown name is a no-op", !killThrew);
+}
+
 // ---- main ----------------------------------------------------------
 
 async function main(): Promise<void> {
@@ -207,6 +300,7 @@ async function main(): Promise<void> {
   await checkBatchExit();
   await checkProcessGroupKill();
   await checkRegistryCollision();
+  await checkCicdProcessStep();
 
   const failed = checks.filter((c) => !c.ok);
   // eslint-disable-next-line no-console
