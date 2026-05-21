@@ -53,7 +53,7 @@ import {
 import {
   GLOBAL_TERMINAL_SHELL_COMMAND,
   globalTerminalLogPath,
-  globalTerminalTmuxName,
+  globalTerminalProcessName,
   type GlobalTerminalDTO,
 } from "@/server/terminal/global-terminal";
 
@@ -167,9 +167,11 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     rpc<null>("tmux.sendKeys", body).then(() => undefined);
 
   // Avoid colliding with an orphaned tmux session from a previous boot —
-  // same logic the in-process and HTTP impls use.
-  async function chooseGlobalTerminalTmuxName(id: string): Promise<string> {
-    const desired = globalTerminalTmuxName(id);
+  // same logic the in-process and HTTP impls use. Field naming switched
+  // to "process" in VIBE-188 phase 4; the underlying tmux.* RPCs are
+  // renamed in phase 6.
+  async function chooseGlobalTerminalProcessName(id: string): Promise<string> {
+    const desired = globalTerminalProcessName(id);
     const { exists } = await tmuxHasSession({ name: desired });
     return exists ? `vibe-gt-${id}` : desired;
   }
@@ -349,19 +351,19 @@ export function createWsRpcHostClient(hostId: string): HostClient {
           title,
           cwd,
           hostId,
-          tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          processName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         })
         .returning();
 
-      const tmuxName = await chooseGlobalTerminalTmuxName(row.id);
+      const processName = await chooseGlobalTerminalProcessName(row.id);
       await db
         .update(globalTerminals)
-        .set({ tmuxName, updatedAt: new Date() })
+        .set({ processName, updatedAt: new Date() })
         .where(eq(globalTerminals.id, row.id));
 
       try {
         await tmuxBootstrap({
-          name: tmuxName,
+          name: processName,
           cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
@@ -388,7 +390,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
         ),
       });
       if (!row) throw ApiError.notFound("Terminal not found");
-      await tmuxKillSession({ name: row.tmuxName });
+      await tmuxKillSession({ name: row.processName });
       await db
         .delete(globalTerminals)
         .where(
@@ -408,10 +410,10 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       });
       if (!row) throw ApiError.notFound("Terminal not found");
 
-      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      const { exists } = await tmuxHasSession({ name: row.processName });
       if (!exists) {
         await tmuxBootstrap({
-          name: row.tmuxName,
+          name: row.processName,
           cwd: row.cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
@@ -419,7 +421,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
           pipeDelayMs: 800,
         });
       }
-      await tmuxSendKeys({ name: row.tmuxName, data, raw: false });
+      await tmuxSendKeys({ name: row.processName, data, raw: false });
     },
 
     streamGlobalTerminalOutput: async (id, userId, signal) => {
@@ -431,10 +433,10 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       });
       if (!row) throw ApiError.notFound("Terminal not found");
 
-      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      const { exists } = await tmuxHasSession({ name: row.processName });
       if (!exists) {
         await tmuxBootstrap({
-          name: row.tmuxName,
+          name: row.processName,
           cwd: row.cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
@@ -444,7 +446,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       }
 
       return terminalOutputSseStream(
-        row.tmuxName,
+        row.processName,
         globalTerminalLogPath(row.id),
         signal,
       );
