@@ -29,7 +29,7 @@ import {
   listSessionsByIssue as listRows,
   updateSession,
 } from "./session.repository";
-import { logPath, tmuxName } from "./tmux";
+import { logPath, processName } from "./session.paths";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -96,7 +96,7 @@ export async function startSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
-  let name = tmuxName(issue.key, created.id);
+  let name = processName(issue.key, created.id);
   if (await host.processHas(name)) {
     name = `vibe-${issue.key}-${created.id}`;
   }
@@ -183,9 +183,9 @@ export async function startSession(
 }
 
 // Each issue has at most one preview session row that lives across runs:
-// stopping kills the tmux process but keeps the row + worktree, so a later
-// "run preview" reuses the same session, branch, and checkout instead of
-// piling up new ones.
+// stopping kills the underlying process but keeps the row + worktree, so
+// a later "run preview" reuses the same session, branch, and checkout
+// instead of piling up new ones.
 export async function startOrRestartPreviewSession(
   issueId: string,
 ): Promise<SessionDTO> {
@@ -199,10 +199,11 @@ export async function startOrRestartPreviewSession(
     throw ApiError.unprocessable("Project has no preview script configured");
   }
 
-  // tmux passes this string to `/bin/sh -c`, which expands `${SHELL:-bash}`
-  // and then runs the user's login shell with -lc so PATH/nvm/asdf are set
-  // up. After the script exits we drop back to an interactive login shell so
-  // the user can see the exit code and re-run.
+  // ProcessHost passes this string to `/bin/sh -c`, which expands
+  // `${SHELL:-bash}` and then runs the user's login shell with -lc so
+  // PATH/nvm/asdf are set up. After the script exits we drop back to an
+  // interactive login shell so the user can see the exit code and
+  // re-run.
   const escaped = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
   const command = `exec "\${SHELL:-bash}" -lc '${escaped.replace(/'/g, "'\\''")}'`;
 
@@ -224,13 +225,13 @@ export async function startOrRestartPreviewSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
 
-  // Always tear down any prior tmux process for this session before
-  // re-bootstrapping, to avoid attaching a stale pane.
+  // Always tear down any prior process for this session before
+  // re-bootstrapping, to avoid attaching a stale handle.
   const host = getHostClient();
   if (sessionRow.processName) {
     await host.processKill(sessionRow.processName);
   }
-  let name = tmuxName(issue.key, sessionRow.id);
+  let name = processName(issue.key, sessionRow.id);
   if (await host.processHas(name)) {
     await host.processKill(name);
   }
@@ -286,8 +287,8 @@ export async function findActivePreviewSession(
   return row && row.status === "running" ? toSessionDTO(row) : null;
 }
 
-// Stops the preview session's tmux process but keeps the row and worktree
-// so it can be restarted later from the same checkout.
+// Stops the preview session's underlying process but keeps the row and
+// worktree so it can be restarted later from the same checkout.
 export async function stopPreviewSession(
   issueId: string,
 ): Promise<SessionDTO | null> {
@@ -306,11 +307,12 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
 
-  // The headless agent runs in its own tmux, separate from the terminal.
-  // Without cancelling it here, killing the terminal tmux below leaves the
-  // agent process alive and the UI stuck with agentRunStatus="running",
-  // which keeps the Send button disabled. cancelAgentRun is a no-op when
-  // no run is registered for this session, so it's safe to always call.
+  // The headless agent runs in its own SDK runtime, separate from the
+  // terminal's ProcessHost handle. Without cancelling it here, killing
+  // the terminal process below leaves the agent run alive and the UI
+  // stuck with agentRunStatus="running", which keeps the Send button
+  // disabled. cancelAgentRun is a no-op when no run is registered for
+  // this session, so it's safe to always call.
   await cancelAgentRun(id);
 
   if (row.processName) {

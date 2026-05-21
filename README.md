@@ -9,9 +9,10 @@ The project is a **pnpm workspace** with two apps:
 
 - **`apps/web`** — the Next.js app (UI, API routes, business logic).
 - **`apps/host`** — a long-running Node service that owns every
-  host-side operation: tmux, the `claude` CLI, git worktrees, the
-  filesystem, PR creation. Published to npm as **`vibe-agent`** so end
-  users can run it locally with `npx vibe-agent --token <T> --app-url <U>`.
+  host-side operation: the ProcessHost (node-pty), the `claude` CLI,
+  git worktrees, the filesystem, PR creation. Published to npm as
+  **`vibe-agent`** so end users can run it locally with
+  `npx vibe-agent --token <T> --app-url <U>`.
   The web app reaches it through a typed `HostClient` interface with
   two implementations: in-process (the default — code runs inside the
   Next.js server) and HTTP (every host call crosses to the host service
@@ -33,13 +34,15 @@ Tools the **web** app needs:
 Tools the **host** processes touch (whether in-process or via
 `apps/host`) — these need to be on `PATH`:
 
-- **`tmux`** — multiplexes claude sessions per worktree
 - **`git`** (and **`gh`** if you want to create pull requests)
 - **`claude`** — the [Claude Code CLI](https://github.com/anthropics/claude-code).
   Pin the version with the `CLAUDE_BIN` env var if you need to.
 - **`code`** *(optional)* — VS Code CLI, for "Open in editor" on local
   worktrees. If your project has a `vscodeSshHost` configured, you don't
   need `code` on the server.
+
+(PTY support comes from the prebuilt `node-pty` addon shipped in
+`node_modules`; no system tmux required as of VIBE-188.)
 
 ---
 
@@ -67,8 +70,8 @@ first run. Open http://localhost:3000.
 
 The default `.env.example` is set up for the **in-process** mode:
 everything host-touching runs inside the Next.js server. This is the
-quickest path and works as long as `tmux`, `git`, and `claude` are on
-the machine where you're running `pnpm dev`.
+quickest path and works as long as `git` and `claude` are on the
+machine where you're running `pnpm dev`.
 
 ---
 
@@ -81,8 +84,8 @@ Just run `pnpm dev`. The web app does everything itself.
 ### Split: web + host agent
 
 Useful when you want to redeploy the web app without interrupting agent
-runs, or when the web tier and the tmux/claude tier should live in
-different containers.
+runs, or when the web tier and the claude/ProcessHost tier should live
+in different containers.
 
 Pair the host first: in the web UI go to `/hosts`, click "Add host",
 and copy the minted `VIBE_HOST_KEY` (shown once). Drop it in
@@ -163,7 +166,7 @@ via `pnpm --filter`.
 ```
 apps/
   web/            # Next.js app (UI + API + business logic)
-  host/           # Host service (Hono — tmux, claude, git, filesystem)
+  host/           # Host service (Hono — ProcessHost, claude, git, filesystem)
 packages/
   host-protocol/  # Shared Zod schemas + TS types for the wire contract
 docs/
@@ -204,11 +207,13 @@ you split deployments.
 
 ## Troubleshooting
 
-- **`tmux: command not found`** — install tmux (`apt install tmux` /
-  `brew install tmux`). The agent needs it whether you're in in-process
-  or split mode.
 - **`claude: command not found`** — install the Claude Code CLI. Set
   `CLAUDE_BIN=/path/to/claude` if it isn't on `PATH`.
+- **`node-pty` install fails** — the host depends on the prebuilt
+  `@homebridge/node-pty-prebuilt-multiarch` package. If your platform
+  doesn't have a prebuild, install the build tools that lib's
+  `node-gyp` step expects (`python3`, `make`, a C++ compiler) and
+  re-run `pnpm install`.
 - **`gh` errors when creating a PR** — run `gh auth login` once on the
   machine that hosts the agent.
 - **`host <id> disconnected: ws not open`** — the host agent isn't
