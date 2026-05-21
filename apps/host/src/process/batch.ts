@@ -76,9 +76,12 @@ export function startBatchProcess(opts: StartOptions): {
         signal: signal,
       };
       exitInfo = info;
-      // Flush any in-flight stdout chunks before closing the sink.
-      setImmediate(() => {
-        void sink.close();
+      // Wait for the log sink to drain to disk *before* resolving so
+      // callers awaiting `exited` can read the file with confidence.
+      // The setImmediate gives any in-flight stdout 'data' events that
+      // queued on the same tick a chance to land in the sink first.
+      setImmediate(async () => {
+        await sink.close();
         resolve(info);
         for (const cb of exitListeners) cb(info);
       });

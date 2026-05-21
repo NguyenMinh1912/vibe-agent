@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const RunningSessionEntrySchema = z.object({
   sessionId: z.string(),
-  tmuxName: z.string(),
+  processName: z.string(),
   status: z.enum(["running", "pending"]),
 });
 export type RunningSessionEntry = z.infer<typeof RunningSessionEntrySchema>;

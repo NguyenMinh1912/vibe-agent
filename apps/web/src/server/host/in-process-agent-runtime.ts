@@ -56,7 +56,7 @@ export function isAgentRunActiveInProcess(sessionId: string): boolean {
 export function listActiveAgentRunsInProcess(): ActiveAgentRun[] {
   return listSdkRunsInProcess().map((entry) => ({
     sessionId: entry.sessionId,
-    tmuxName: entry.tmuxName,
+    processName: entry.processName,
     startedAt: new Date(entry.startedAt).toISOString(),
   }));
 }

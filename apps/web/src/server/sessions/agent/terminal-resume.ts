@@ -34,5 +34,5 @@ export async function resumeAgentInTerminal(sessionId: string): Promise<void> {
     ? `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} `
     : "";
   const cmd = `${prefix}${CLAUDE_BIN} --resume ${row.agentClaudeSessionId}\r`;
-  await getHostClient().tmuxSendKeysLiteral(row.processName, cmd);
+  await getHostClient().processWrite(row.processName, cmd);
 }

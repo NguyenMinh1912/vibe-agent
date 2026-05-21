@@ -7,7 +7,7 @@ import { getHostDb } from "./client";
 
 export type RunStateRow = {
   sessionId: string;
-  tmuxName: string;
+  processName: string;
   status: "running" | "succeeded" | "failed" | "cancelled";
   claudeSessionId: string | null;
   ndjsonOffset: number;
@@ -18,7 +18,7 @@ export type RunStateRow = {
 
 export type RunStateUpsert = {
   sessionId: string;
-  tmuxName: string;
+  processName: string;
   ndjsonOffset?: number;
 };
 
@@ -32,12 +32,12 @@ export function upsertRunningRun(input: RunStateUpsert): void {
   const offset = input.ndjsonOffset ?? 0;
   db.prepare(
     `INSERT INTO run_state
-       (session_id, tmux_name, status, ndjson_offset, started_at)
+       (session_id, process_name, status, ndjson_offset, started_at)
      VALUES (?, ?, 'running', ?, ?)
      ON CONFLICT(session_id) DO UPDATE SET
-       tmux_name = excluded.tmux_name,
+       process_name = excluded.process_name,
        ndjson_offset = MAX(run_state.ndjson_offset, excluded.ndjson_offset)`,
-  ).run(input.sessionId, input.tmuxName, offset, startedAt);
+  ).run(input.sessionId, input.processName, offset, startedAt);
 }
 
 export function setClaudeSessionId(
@@ -70,7 +70,7 @@ export function getRunState(sessionId: string): RunStateRow | undefined {
       [string],
       {
         session_id: string;
-        tmux_name: string;
+        process_name: string;
         status: string;
         claude_session_id: string | null;
         ndjson_offset: number;
@@ -83,7 +83,7 @@ export function getRunState(sessionId: string): RunStateRow | undefined {
   if (!row) return undefined;
   return {
     sessionId: row.session_id,
-    tmuxName: row.tmux_name,
+    processName: row.process_name,
     status: row.status as RunStateRow["status"],
     claudeSessionId: row.claude_session_id,
     ndjsonOffset: row.ndjson_offset,
@@ -100,7 +100,7 @@ export function listRunningRunStates(): RunStateRow[] {
       unknown[],
       {
         session_id: string;
-        tmux_name: string;
+        process_name: string;
         status: string;
         claude_session_id: string | null;
         ndjson_offset: number;
@@ -112,7 +112,7 @@ export function listRunningRunStates(): RunStateRow[] {
     .all();
   return rows.map((row) => ({
     sessionId: row.session_id,
-    tmuxName: row.tmux_name,
+    processName: row.process_name,
     status: row.status as RunStateRow["status"],
     claudeSessionId: row.claude_session_id,
     ndjsonOffset: row.ndjson_offset,

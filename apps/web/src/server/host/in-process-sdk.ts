@@ -43,7 +43,7 @@ const PERMISSION_MODE: Record<
 
 type SdkRunEntry = {
   sessionId: string;
-  tmuxName: string;
+  processName: string;
   abort: AbortController;
   startedAt: number;
   cancelled: boolean;
@@ -66,12 +66,12 @@ export function isSdkRunActiveInProcess(sessionId: string): boolean {
 
 export function listSdkRunsInProcess(): {
   sessionId: string;
-  tmuxName: string;
+  processName: string;
   startedAt: number;
 }[] {
   return Array.from(sdkRuns.values()).map((e) => ({
     sessionId: e.sessionId,
-    tmuxName: e.tmuxName,
+    processName: e.processName,
     startedAt: e.startedAt,
   }));
 }
@@ -89,11 +89,11 @@ export async function startSdkAgentRunInProcess(
   if (sdkRuns.has(spec.sessionId)) {
     throw new Error(`agent run already active for session ${spec.sessionId}`);
   }
-  const tmuxName = `vibesdk-${spec.issueKey}-${spec.sessionId.slice(0, 8)}`;
+  const processName = `vibesdk-${spec.issueKey}-${spec.sessionId.slice(0, 8)}`;
   const abort = new AbortController();
   const entry: SdkRunEntry = {
     sessionId: spec.sessionId,
-    tmuxName,
+    processName,
     abort,
     startedAt: Date.now(),
     cancelled: false,
@@ -105,13 +105,13 @@ export async function startSdkAgentRunInProcess(
   sdkRuns.set(spec.sessionId, entry);
 
   // Drive the query() loop in the background. We return synchronously
-  // so the runner can record the tmuxName and call `attachToRun`,
+  // so the runner can record the processName and call `attachToRun`,
   // which then subscribes via `inProcessStreamAgentRun` and starts
   // consuming the chunks this loop is about to push.
   void runQuery(spec, entry);
 
   return {
-    tmuxName,
+    processName,
     ndjsonPath: "",
     errPath: "",
     exitPath: "",

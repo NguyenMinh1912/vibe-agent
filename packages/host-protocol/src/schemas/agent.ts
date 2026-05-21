@@ -68,7 +68,8 @@ export const AgentLaunchRequestSchema = z.object({
 export type AgentLaunchRequest = z.infer<typeof AgentLaunchRequestSchema>;
 
 export const AgentLaunchResponseSchema = z.object({
-  tmuxName: z.string(),
+  /** Synthetic SDK runtime label; see AgentRunResponse comment. */
+  processName: z.string(),
   /** Absolute paths the runner needs to tail/poll/cleanup later. */
   ndjsonPath: z.string(),
   errPath: z.string(),

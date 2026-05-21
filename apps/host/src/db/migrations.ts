@@ -107,6 +107,18 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE cicd_run_state ADD COLUMN next_seq INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    id: 4,
+    name: "rename_run_state_tmux_name_to_process_name",
+    // Align run_state.tmux_name with the post-VIBE-188 process-name
+    // vocabulary used everywhere else (sessions.process_name on the
+    // web side, ProcessHost in apps/host). The column is a
+    // human-readable label only — nothing on disk references the old
+    // name path beyond the row itself.
+    sql: `
+      ALTER TABLE run_state RENAME COLUMN tmux_name TO process_name;
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): {

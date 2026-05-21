@@ -1,23 +1,23 @@
 import { spawn } from "node:child_process";
-import { stat } from "node:fs/promises";
 
 import { TerminalOutputParamsSchema } from "@vibe/host-protocol";
 
 import { TERMINAL_TAIL_RETRY_MS } from "../lib/timings";
-import { tmuxPipePane } from "../tmux";
 
 import type { StreamHandler } from "./registry";
 
 /**
- * Streams a tmux pane's output by tailing the file the pane is piped
- * into. Re-enables `pipe-pane` only on first connect (when the log file
- * doesn't exist yet); `pipe-pane -o` toggles, so calling it again on an
- * already-piping pane would silence it.
+ * Streams a process's output by tailing the log file ProcessHost
+ * appends to. Post-VIBE-188 the log file is guaranteed to exist by
+ * the time `processHost.start()` returns (the log sink is wired
+ * synchronously before spawn), so the tmux pipe-pane race the old
+ * impl worked around no longer applies.
  *
- * Mirrors the behavior of the in-process `streamGlobalTerminalOutput` /
- * `streamSessionOutput` ReadableStream paths in apps/web — same retry
- * logic, same base64 encoding. The web side wraps these chunks back into
- * the existing `data: <base64>\n\n` SSE wire format for the browser.
+ * Mirrors the behavior of the in-process `streamGlobalTerminalOutput`
+ * / `streamSessionOutput` ReadableStream paths in apps/web — same
+ * retry logic, same base64 encoding. The web side wraps these chunks
+ * back into the existing `data: <base64>\n\n` SSE wire format for the
+ * browser.
  */
 export const terminalOutputStream: StreamHandler = async (
   rawParams,
@@ -31,18 +31,7 @@ export const terminalOutputStream: StreamHandler = async (
     );
     return;
   }
-  const { name, outputPath } = parsed.data;
-
-  // Same approach as the in-process impl: only re-enable pipe-pane if the
-  // log file is missing. Skip entirely for file-only subscriptions (no
-  // tmux name) — those just tail the log directly.
-  try {
-    await stat(outputPath);
-  } catch {
-    if (name) {
-      await tmuxPipePane(name, outputPath).catch(() => undefined);
-    }
-  }
+  const { outputPath } = parsed.data;
 
   const startTail = (): ReturnType<typeof spawn> => {
     const proc = spawn("tail", ["-c", "+1", "-f", outputPath], {

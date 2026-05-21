@@ -61,8 +61,8 @@ export function startBatchProcess(opts: StartOptions): {
       exitResolved = true;
       const info: ExitInfo = { code, signal };
       exitInfo = info;
-      setImmediate(() => {
-        void sink.close();
+      setImmediate(async () => {
+        await sink.close();
         resolve(info);
         for (const cb of exitListeners) cb(info);
       });

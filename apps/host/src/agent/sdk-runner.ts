@@ -54,11 +54,12 @@ export class SdkRunController {
   readonly sessionId: string;
   readonly startedAt = Date.now();
   /**
-   * Stable identifier for parity with RunController's tmuxName field
-   * (consumed by `listActiveAgentRuns`). The SDK runner has no tmux
-   * session — this is just a human-readable label.
+   * Stable human-readable label, exposed in `listActiveAgentRuns` and
+   * the launch response. Vestigial post-VIBE-178: the SDK runner has
+   * no underlying process, so this string corresponds to nothing the
+   * web can attach to. Kept on the wire for back-compat.
    */
-  readonly tmuxName: string;
+  readonly processName: string;
 
   cancelled = false;
 
@@ -87,7 +88,7 @@ export class SdkRunController {
   constructor(init: SdkRunControllerInit) {
     this.spec = init.spec;
     this.sessionId = init.spec.sessionId;
-    this.tmuxName = `vibesdk-${init.spec.issueKey}-${init.spec.sessionId.slice(0, 8)}`;
+    this.processName = `vibesdk-${init.spec.issueKey}-${init.spec.sessionId.slice(0, 8)}`;
     this.headOffset = init.fromOffset ?? 0;
     this.onFinished = init.onFinished;
   }

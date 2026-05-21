@@ -51,12 +51,12 @@ export function startPtyProcess(opts: StartOptions): {
         signal: toSignalName(signal),
       };
       exitInfo = info;
-      // Let any pending pty.onData chunks flush before the log file
-      // closes. node-pty emits data synchronously on the same tick as
-      // onExit when the process exits cleanly, but a setImmediate
-      // boundary is cheap insurance.
-      setImmediate(() => {
-        void sink.close();
+      // Wait for the log sink to drain to disk *before* resolving so
+      // callers awaiting `exited` can read the file with confidence.
+      // The setImmediate gives any in-flight pty.onData chunks that
+      // queued on the same tick a chance to land in the sink first.
+      setImmediate(async () => {
+        await sink.close();
         resolve(info);
         for (const cb of exitListeners) cb(info);
       });

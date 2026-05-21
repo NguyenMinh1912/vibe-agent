@@ -50,9 +50,10 @@ export function startPtyProcess(opts: StartOptions): {
         signal: toSignalName(signal),
       };
       exitInfo = info;
-      // Drain pending onData chunks before the log file closes.
-      setImmediate(() => {
-        void sink.close();
+      // Wait for the log sink to drain to disk before resolving so
+      // callers awaiting `exited` can read the file with confidence.
+      setImmediate(async () => {
+        await sink.close();
         resolve(info);
         for (const cb of exitListeners) cb(info);
       });

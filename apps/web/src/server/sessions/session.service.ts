@@ -97,7 +97,7 @@ export async function startSession(
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
   let name = tmuxName(issue.key, created.id);
-  if (await host.tmuxHasSession(name)) {
+  if (await host.processHas(name)) {
     name = `vibe-${issue.key}-${created.id}`;
   }
 
@@ -106,18 +106,15 @@ export async function startSession(
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.tmuxBootstrap({
+    await host.processStart({
       name,
       cwd: worktreePath,
       command: SHELL_COMMAND,
       initialPrompt: "",
       outputPath: logPath(created.id),
-      // pipeDelayMs is vestigial post-VIBE-188; ProcessHost ignores it
-      // but the wire schema still has the field with a zero default.
-      pipeDelayMs: 0,
     });
   } catch (err) {
-    await host.tmuxKillSession(name);
+    await host.processKill(name);
     // Worktree is shared across sessions for this issue — leave it intact.
     await updateSession(created.id, { status: "stopped" });
     throw err;
@@ -231,13 +228,13 @@ export async function startOrRestartPreviewSession(
   // re-bootstrapping, to avoid attaching a stale pane.
   const host = getHostClient();
   if (sessionRow.processName) {
-    await host.tmuxKillSession(sessionRow.processName);
+    await host.processKill(sessionRow.processName);
   }
   let name = tmuxName(issue.key, sessionRow.id);
-  if (await host.tmuxHasSession(name)) {
-    await host.tmuxKillSession(name);
+  if (await host.processHas(name)) {
+    await host.processKill(name);
   }
-  if (await host.tmuxHasSession(name)) {
+  if (await host.processHas(name)) {
     name = `vibe-${issue.key}-${sessionRow.id}`;
   }
 
@@ -246,16 +243,15 @@ export async function startOrRestartPreviewSession(
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.tmuxBootstrap({
+    await host.processStart({
       name,
       cwd: worktreePath,
       command,
       initialPrompt: "",
       outputPath: logPath(sessionRow.id),
-      pipeDelayMs: 0,
     });
   } catch (err) {
-    await host.tmuxKillSession(name);
+    await host.processKill(name);
     // Worktree is shared across this issue's sessions — never remove it here.
     await updateSession(sessionRow.id, { status: "stopped" });
     throw err;
@@ -298,7 +294,7 @@ export async function stopPreviewSession(
   const row = await findPreviewSessionByIssue(issueId);
   if (!row) return null;
   if (row.processName) {
-    await getHostClient().tmuxKillSession(row.processName);
+    await getHostClient().processKill(row.processName);
   }
   const updated = await updateSession(row.id, { status: "stopped" });
   const dto = toSessionDTO(updated ?? row);
@@ -318,7 +314,7 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   await cancelAgentRun(id);
 
   if (row.processName) {
-    await getHostClient().tmuxKillSession(row.processName);
+    await getHostClient().processKill(row.processName);
   }
   // The worktree is shared across all sessions for this issue, so stopping a
   // single session must not remove it. Worktrees are torn down when the
@@ -349,7 +345,7 @@ export async function sendInput(id: string, data: string): Promise<void> {
   if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await getHostClient().tmuxSendKeysLiteral(row.processName, data);
+  await getHostClient().processWrite(row.processName, data);
 }
 
 export async function streamSessionOutput(
@@ -361,7 +357,7 @@ export async function streamSessionOutput(
   if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  return getHostClient().streamTmuxOutput(
+  return getHostClient().streamProcessOutput(
     row.processName,
     logPath(id),
     signal,

@@ -20,7 +20,7 @@ import type {
   CicdStartRunRequest,
   HealthResponse,
   ListRunningSessionsResponse,
-  TmuxBootstrapRequest,
+  ProcessStartRequest,
 } from "@vibe/host-protocol";
 
 import type { Step } from "@/lib/ci-cd/spec-schema";
@@ -66,22 +66,23 @@ import type {
 import type { GlobalTerminalDTO } from "@/server/terminal/global-terminal";
 
 export interface HostClient {
-  // ---- Tmux primitives -------------------------------------------------
-  // Exposed so high-level orchestration in modules like session.service
-  // and global-terminal can route tmux side-effects through whichever
-  // HostClient is configured (in-process vs HTTP) without caring which.
-  tmuxBootstrap(input: TmuxBootstrapRequest): Promise<void>;
-  tmuxHasSession(name: string): Promise<boolean>;
-  tmuxKillSession(name: string): Promise<void>;
-  tmuxSendKeysLiteral(name: string, data: string): Promise<void>;
+  // ---- Process primitives ---------------------------------------------
+  // Exposed so high-level orchestration (session.service,
+  // global-terminal, project-preview) can route process side-effects
+  // through whichever HostClient is configured (in-process vs WS-RPC)
+  // without caring which.
+  processStart(input: ProcessStartRequest): Promise<void>;
+  processHas(name: string): Promise<boolean>;
+  processKill(name: string): Promise<void>;
+  processWrite(name: string, data: string): Promise<void>;
 
   /**
-   * SSE-formatted ReadableStream of a tmux pane's output (`data:
-   * <base64>\n\n` frames + 15s heartbeats). Same wire format the existing
-   * session/global-terminal SSE routes return — they can swap in this
-   * stream without changing their browser-facing protocol.
+   * SSE-formatted ReadableStream of a process's output (`data:
+   * <base64>\n\n` frames + 15s heartbeats). Same wire format the
+   * existing session/global-terminal SSE routes return — they can swap
+   * in this stream without changing their browser-facing protocol.
    */
-  streamTmuxOutput(
+  streamProcessOutput(
     name: string,
     outputPath: string,
     signal: AbortSignal,

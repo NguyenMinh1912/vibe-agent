@@ -21,8 +21,13 @@ export const AgentRunRequestSchema = AgentLaunchRequestSchema;
 export type AgentRunRequest = z.infer<typeof AgentRunRequestSchema>;
 
 export const AgentRunResponseSchema = z.object({
-  /** Tmux session running the launcher script. */
-  tmuxName: z.string(),
+  /**
+   * Synthetic label tracked by the SDK runtime. Pre-VIBE-188 this was a
+   * real tmux session name running the legacy launcher script; the SDK
+   * runtime now owns no external process, so the field is vestigial and
+   * unbound to any UI binding. Kept on the wire for back-compat.
+   */
+  processName: z.string(),
   /** Absolute paths the host's runtime tails / polls / cleans up. */
   ndjsonPath: z.string(),
   errPath: z.string(),
@@ -76,7 +81,7 @@ export type AgentContextUsageResponse = z.infer<
 
 export const ActiveAgentRunSchema = z.object({
   sessionId: z.string(),
-  tmuxName: z.string(),
+  processName: z.string(),
   startedAt: z.string(),
 });
 export type ActiveAgentRun = z.infer<typeof ActiveAgentRunSchema>;
@@ -92,7 +97,7 @@ export type ListActiveAgentRunsResponse = z.infer<
 
 export const AgentReattachRequestSchema = z.object({
   sessionId: z.string().min(1).max(128),
-  tmuxName: z.string().min(1).max(128),
+  processName: z.string().min(1).max(128),
   ndjsonPath: z.string().min(1),
   errPath: z.string().min(1),
   exitPath: z.string().min(1),
