@@ -112,6 +112,9 @@ export async function startSession(
       command: SHELL_COMMAND,
       initialPrompt: "",
       outputPath: logPath(created.id),
+      // pipeDelayMs is vestigial post-VIBE-188; ProcessHost ignores it
+      // but the wire schema still has the field with a zero default.
+      pipeDelayMs: 0,
     });
   } catch (err) {
     await host.tmuxKillSession(name);
@@ -123,7 +126,7 @@ export async function startSession(
   const updated = await updateSession(created.id, {
     worktreePath,
     branchName,
-    tmuxSessionName: name,
+    processName: name,
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
@@ -227,8 +230,8 @@ export async function startOrRestartPreviewSession(
   // Always tear down any prior tmux process for this session before
   // re-bootstrapping, to avoid attaching a stale pane.
   const host = getHostClient();
-  if (sessionRow.tmuxSessionName) {
-    await host.tmuxKillSession(sessionRow.tmuxSessionName);
+  if (sessionRow.processName) {
+    await host.tmuxKillSession(sessionRow.processName);
   }
   let name = tmuxName(issue.key, sessionRow.id);
   if (await host.tmuxHasSession(name)) {
@@ -249,6 +252,7 @@ export async function startOrRestartPreviewSession(
       command,
       initialPrompt: "",
       outputPath: logPath(sessionRow.id),
+      pipeDelayMs: 0,
     });
   } catch (err) {
     await host.tmuxKillSession(name);
@@ -260,7 +264,7 @@ export async function startOrRestartPreviewSession(
   const updated = await updateSession(sessionRow.id, {
     worktreePath,
     branchName,
-    tmuxSessionName: name,
+    processName: name,
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
@@ -293,8 +297,8 @@ export async function stopPreviewSession(
 ): Promise<SessionDTO | null> {
   const row = await findPreviewSessionByIssue(issueId);
   if (!row) return null;
-  if (row.tmuxSessionName) {
-    await getHostClient().tmuxKillSession(row.tmuxSessionName);
+  if (row.processName) {
+    await getHostClient().tmuxKillSession(row.processName);
   }
   const updated = await updateSession(row.id, { status: "stopped" });
   const dto = toSessionDTO(updated ?? row);
@@ -313,8 +317,8 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   // no run is registered for this session, so it's safe to always call.
   await cancelAgentRun(id);
 
-  if (row.tmuxSessionName) {
-    await getHostClient().tmuxKillSession(row.tmuxSessionName);
+  if (row.processName) {
+    await getHostClient().tmuxKillSession(row.processName);
   }
   // The worktree is shared across all sessions for this issue, so stopping a
   // single session must not remove it. Worktrees are torn down when the
@@ -342,10 +346,10 @@ export async function deleteSession(id: string): Promise<void> {
 export async function sendInput(id: string, data: string): Promise<void> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
-  if (!row.tmuxSessionName) {
+  if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await getHostClient().tmuxSendKeysLiteral(row.tmuxSessionName, data);
+  await getHostClient().tmuxSendKeysLiteral(row.processName, data);
 }
 
 export async function streamSessionOutput(
@@ -354,11 +358,11 @@ export async function streamSessionOutput(
 ): Promise<ReadableStream<Uint8Array>> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
-  if (!row.tmuxSessionName) {
+  if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
   return getHostClient().streamTmuxOutput(
-    row.tmuxSessionName,
+    row.processName,
     logPath(id),
     signal,
   );

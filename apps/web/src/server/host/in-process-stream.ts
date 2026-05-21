@@ -2,21 +2,20 @@ import "server-only";
 
 import { spawn } from "node:child_process";
 
-import { tmuxPipePane } from "@/server/sessions/tmux";
-
 /**
- * SSE-formatted ReadableStream that tails a tmux-piped log file directly
- * from this process. Same wire format used by the in-process session
- * stream and global-terminal stream routes have been emitting since
- * before the host service existed: `data: <base64>\n\n` per chunk plus a
- * 15s `: ping\n\n` heartbeat.
+ * SSE-formatted ReadableStream that tails the log file ProcessHost
+ * writes for a session/terminal. Same wire format used by the
+ * in-process session stream and global-terminal stream routes have
+ * been emitting since before the host service existed:
+ * `data: <base64>\n\n` per chunk plus a 15s `: ping\n\n` heartbeat.
  *
- * Re-enables `pipe-pane` only on first connect (when the log file
- * doesn't exist yet); `pipe-pane -o` toggles, so calling it again on an
- * already-piping pane would silence it.
+ * Post-VIBE-188 the file is guaranteed to exist by the time
+ * `processHost.start()` returns (the log sink is wired synchronously
+ * before spawn), so the tmux pipe-pane race the old impl worked
+ * around no longer applies.
  */
 export function inProcessStreamTmuxOutput(
-  name: string,
+  _name: string,
   outputPath: string,
   signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
@@ -42,13 +41,6 @@ export function inProcessStreamTmuxOutput(
           close();
         }
       };
-
-      try {
-        const { stat } = await import("node:fs/promises");
-        await stat(outputPath);
-      } catch {
-        await tmuxPipePane(name, outputPath).catch(() => undefined);
-      }
 
       const startTail = (): ReturnType<typeof spawn> => {
         const proc = spawn("tail", ["-c", "+1", "-f", outputPath], {

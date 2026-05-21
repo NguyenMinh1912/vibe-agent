@@ -230,8 +230,8 @@ export async function cleanupIssueResources(
 
   const sessions = await listSessionsByIssue(id);
   for (const s of sessions) {
-    if (s.tmuxSessionName) {
-      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    if (s.processName) {
+      await tmuxKillSession(s.processName).catch(() => undefined);
     }
     await deleteSessionRow(s.id).catch(() => undefined);
     publishSessionEvent(id, { type: "session.deleted", sessionId: s.id });
@@ -256,8 +256,8 @@ export async function deleteIssue(id: string): Promise<void> {
   // DB cascade will clean up session rows, agent events, and logs.
   const sessions = await listSessionsByIssue(id);
   for (const s of sessions) {
-    if (s.tmuxSessionName) {
-      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    if (s.processName) {
+      await tmuxKillSession(s.processName).catch(() => undefined);
     }
   }
   const project = await findProjectById(issue.projectId);

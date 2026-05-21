@@ -75,7 +75,7 @@ export function SessionTerminalPane({
   }
 
   async function handleResumeInTerminal() {
-    if (!session.agentClaudeSessionId || !session.tmuxSessionName) return;
+    if (!session.agentClaudeSessionId || !session.processName) return;
     setTab("terminal");
     // Server builds the resume command so it can prefix CLAUDE_CONFIG_DIR
     // for custom-provider agents — without it the resumed CLI loses the

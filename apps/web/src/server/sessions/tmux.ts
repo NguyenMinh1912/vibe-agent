@@ -1,15 +1,22 @@
 import "server-only";
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { truncate } from "node:fs/promises";
 
-import { ApiError } from "@/lib/api";
+import { processHost } from "@/server/process";
 
-const execFileP = promisify(execFile);
+/**
+ * Backwards-compat shim for callers that still import the old `tmux*`
+ * helpers. Each function routes to the web-side ProcessHost — same
+ * shape, no tmux subprocess. Kept as a thin wrapper so the HostClient
+ * interface (`apps/web/src/server/host/protocol.ts`) and a handful of
+ * scattered callers don't have to be touched in phase 5; phase 6
+ * renames the wire schemas and these wrappers go away.
+ */
 
-// Terminal-tmux session names are prefixed with the issue key so they're
-// easy to identify in `tmux ls`. A short slice of the session UUID keeps
-// concurrent sessions for the same issue uniquely named.
+// Identifier conventions retained: existing sessions already in the
+// DB use this shape, and the HTTP HostClient (`ws-rpc.ts`) generates
+// the same names so a session created via one impl can be talked to
+// via the other.
 export function tmuxName(issueKey: string, sessionId: string): string {
   return `vibe-${issueKey}-${sessionId.slice(0, 8)}`;
 }
@@ -19,187 +26,88 @@ export function logPath(sessionId: string): string {
 }
 
 export async function tmuxHasSession(name: string): Promise<boolean> {
-  try {
-    await execFileP("tmux", ["has-session", "-t", name]);
-    return true;
-  } catch {
-    return false;
-  }
+  return processHost.has(name);
 }
 
-export async function tmuxNewSession({
-  name,
-  cwd,
-  command,
-}: {
+export async function tmuxBootstrap(input: {
   name: string;
   cwd: string;
   command: string;
+  initialPrompt: string;
+  outputPath: string;
+  /**
+   * Carried over from the tmux contract so the HostClient interface
+   * doesn't have to change in phase 5. Ignored — ProcessHost wires
+   * its log sink synchronously before spawn, so the pipe-pane race
+   * this delay used to work around is gone.
+   */
+  pipeDelayMs?: number;
 }): Promise<void> {
-  try {
-    await execFileP("tmux", [
-      "new-session",
-      "-d",
-      "-s",
-      name,
-      "-c",
-      cwd,
-      command,
-    ]);
-  } catch (err) {
-    throw tmuxError(err);
+  // Truncate any stale log left by a previous owner of the same name —
+  // tmuxBootstrap used to land into a fresh tmux session, and downstream
+  // tail subscribers expect the file to start at offset 0.
+  await truncate(input.outputPath).catch(() => undefined);
+  await processHost.start({
+    name: input.name,
+    cwd: input.cwd,
+    command: input.command,
+    logPath: input.outputPath,
+    mode: "pty",
+  });
+  // Replicate the old "type the initialPrompt and press Enter" path
+  // for parity with tmux's send-keys after bootstrap. Every active
+  // caller passes "" today (the legacy claude CLI launcher is gone
+  // post-VIBE-178), but keep it for surface parity.
+  if (input.initialPrompt.trim().length > 0) {
+    const handle = processHost.get(input.name);
+    if (handle) {
+      handle.write(input.initialPrompt);
+      handle.write("\r");
+    }
   }
 }
 
 export async function tmuxKillSession(name: string): Promise<void> {
-  // tmux kill-session only sends SIGHUP to the pane processes, which the
-  // headless `claude` Node CLI ignores — so cancelling a run would leave
-  // the agent (and its tool subprocesses) running until they finished
-  // naturally. Walk the pane's child tree and SIGKILL every descendant
-  // first; then drop the tmux session for cleanup.
-  const panePids = await listPanePidsForSession(name);
-  for (const pid of panePids) {
-    await killProcessTree(pid);
-  }
-  try {
-    await execFileP("tmux", ["kill-session", "-t", name]);
-  } catch {
-    // Idempotent — silently ignore if it's already gone.
-  }
-}
-
-async function listPanePidsForSession(name: string): Promise<number[]> {
-  try {
-    const { stdout } = await execFileP("tmux", [
-      "list-panes",
-      "-s",
-      "-t",
-      name,
-      "-F",
-      "#{pane_pid}",
-    ]);
-    return stdout
-      .split("\n")
-      .map((s) => Number.parseInt(s.trim(), 10))
-      .filter((n) => Number.isFinite(n) && n > 0);
-  } catch {
-    // Session missing or tmux unavailable — caller falls back to no-op.
-    return [];
-  }
-}
-
-async function killProcessTree(pid: number): Promise<void> {
-  // Recurse into descendants before killing the parent so `pgrep -P`
-  // can still see them; once the parent exits its children re-parent
-  // to init and disappear from `-P` queries.
-  let children: number[] = [];
-  try {
-    const { stdout } = await execFileP("pgrep", ["-P", String(pid)]);
-    children = stdout
-      .split("\n")
-      .map((s) => Number.parseInt(s.trim(), 10))
-      .filter((n) => Number.isFinite(n) && n > 0);
-  } catch {
-    // pgrep exits 1 when no matches — treat as "no children".
-  }
-  for (const child of children) {
-    await killProcessTree(child);
-  }
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already gone — nothing to do.
-  }
+  const handle = processHost.get(name);
+  if (!handle) return;
+  await handle.kill("SIGKILL").catch(() => undefined);
 }
 
 export async function tmuxSendKeysLiteral(
   name: string,
   data: string,
 ): Promise<void> {
-  try {
-    await execFileP("tmux", ["send-keys", "-t", name, "-l", "--", data]);
-  } catch (err) {
-    throw tmuxError(err);
-  }
+  const handle = processHost.get(name);
+  if (!handle) return;
+  handle.write(data);
 }
 
 export async function tmuxSendKeyRaw(
   name: string,
   key: string,
 ): Promise<void> {
-  try {
-    await execFileP("tmux", ["send-keys", "-t", name, "--", key]);
-  } catch (err) {
-    throw tmuxError(err);
-  }
+  const handle = processHost.get(name);
+  if (!handle) return;
+  // Translate the few named keys callers used with tmux into the
+  // matching control bytes. Anything else falls through as a literal
+  // so a future caller doesn't silently lose its input.
+  const translated =
+    key === "Enter"
+      ? "\r"
+      : key === "C-c"
+        ? "\x03"
+        : key === "C-d"
+          ? "\x04"
+          : key;
+  handle.write(translated);
 }
 
 export async function tmuxPipePane(
-  name: string,
-  outputPath: string,
+  _name: string,
+  _outputPath: string,
 ): Promise<void> {
-  // tmux's pipe-pane shell-command argument is itself shelled out by tmux,
-  // so it accepts a single string. We pass the literal command; outputPath
-  // is built from a server-controlled uuid (see logPath()), never user input.
-  try {
-    await execFileP("tmux", [
-      "pipe-pane",
-      "-o",
-      "-t",
-      name,
-      `cat >> ${outputPath}`,
-    ]);
-  } catch (err) {
-    throw tmuxError(err);
-  }
-}
-
-export async function tmuxBootstrap({
-  name,
-  cwd,
-  command,
-  initialPrompt,
-  outputPath,
-  pipeDelayMs = 0,
-}: {
-  name: string;
-  cwd: string;
-  command: string;
-  initialPrompt: string;
-  outputPath: string;
-  pipeDelayMs?: number;
-}): Promise<void> {
-  await tmuxNewSession({ name, cwd, command });
-  // Wait before enabling pipe-pane so that shell/tool initialization
-  // sequences are not captured in the log and replayed as garbage text.
-  if (pipeDelayMs > 0) {
-    await new Promise((r) => setTimeout(r, pipeDelayMs));
-  }
-  await tmuxPipePane(name, outputPath);
-  // Give the spawned CLI a moment to render its prompt before we type.
-  const remainingWait = Math.max(0, 800 - pipeDelayMs);
-  if (remainingWait > 0) {
-    await new Promise((r) => setTimeout(r, remainingWait));
-  }
-  if (initialPrompt.trim().length > 0) {
-    await tmuxSendKeysLiteral(name, initialPrompt);
-    await tmuxSendKeyRaw(name, "Enter");
-  }
-}
-
-function tmuxError(err: unknown): ApiError {
-  const code = (err as { code?: string } | null)?.code;
-  if (code === "ENOENT") {
-    return ApiError.unprocessable("tmux is not installed on the server");
-  }
-  const stderr =
-    (err as { stderr?: unknown } | null)?.stderr ??
-    (err instanceof Error ? err.message : String(err));
-  const text =
-    typeof stderr === "string"
-      ? stderr
-      : stderr instanceof Buffer
-        ? stderr.toString("utf8")
-        : String(stderr);
-  return ApiError.unprocessable(`tmux command failed: ${text.trim()}`);
+  // No-op. ProcessHost wires the log sink synchronously before the
+  // child spawns; the pipe-pane race tmux used to need this for is
+  // gone. Left in place so callers like `in-process-stream.ts` keep
+  // typechecking until phase 6 drops the call entirely.
 }

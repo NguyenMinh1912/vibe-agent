@@ -37,7 +37,10 @@ export const sessions = pgTable("sessions", {
   kind: sessionKindEnum("kind").notNull().default("agent"),
   worktreePath: text("worktree_path"),
   branchName: text("branch_name"),
-  tmuxSessionName: text("tmux_session_name"),
+  // Stable identifier for the underlying ProcessHost handle. Pre-VIBE-188
+  // this column was `tmux_session_name` and held a tmux session name;
+  // renamed in migration 0056.
+  processName: text("process_name"),
   status: sessionStatusEnum("status").notNull().default("pending"),
   agentClaudeSessionId: text("agent_claude_session_id"),
   agentModel: text("agent_model"),
