@@ -132,7 +132,7 @@ export function IssueDocDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-3xl sm:rounded-lg sm:border">
+      <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-5xl sm:rounded-lg sm:border">
         <DialogHeader className="shrink-0 border-b border-border/60 px-3 py-3 sm:px-6 sm:py-4">
           <DialogTitle className="truncate pr-8 text-sm sm:text-base">
             {heading}
