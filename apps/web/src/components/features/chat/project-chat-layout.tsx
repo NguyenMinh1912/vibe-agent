@@ -4,13 +4,14 @@ import {
   ArrowLeft,
   MessageSquarePlus,
   MoreHorizontal,
+  PanelRight,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-import { IssueDrawer } from "@/components/features/issues/issue-drawer";
+import { IssueDrawer, useIssueDrawer } from "@/components/features/issues/issue-drawer";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -191,52 +192,52 @@ export function ProjectChatLayout({ project, initialConversations }: Props) {
   const showChatPanel = Boolean(activeId);
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
-      {error ? (
-        <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
-          {error}
-        </div>
-      ) : null}
+    <IssueDrawer
+      project={project}
+      issues={conversations}
+      onIssueUpdate={onDrawerIssueUpdate}
+    >
+      <div className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
+        {error ? (
+          <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+            {error}
+          </div>
+        ) : null}
 
-      <div className="flex min-h-0 flex-1">
-        <ConversationList
-          conversations={conversations}
-          activeId={activeId}
-          onSelect={selectConversation}
-          onNew={handleCreate}
-          onDelete={handleDelete}
-          creating={creating}
-          className={cn(showChatPanel ? "hidden md:flex" : "flex")}
-        />
+        <div className="flex min-h-0 flex-1">
+          <ConversationList
+            conversations={conversations}
+            activeId={activeId}
+            onSelect={selectConversation}
+            onNew={handleCreate}
+            onDelete={handleDelete}
+            creating={creating}
+            className={cn(showChatPanel ? "hidden md:flex" : "flex")}
+          />
 
-        <div
-          className={cn(
-            "min-w-0 flex-1 md:flex",
-            showChatPanel ? "flex" : "hidden md:flex",
-          )}
-        >
-          {active ? (
-            <ConversationView
-              key={active.id}
-              issue={active}
-              onBack={() => selectConversation(null)}
-              onDelete={handleDelete}
-            />
-          ) : (
-            <EmptyState
-              onNew={handleCreate}
-              hasConversations={conversations.length > 0}
-            />
-          )}
+          <div
+            className={cn(
+              "min-w-0 flex-1 md:flex",
+              showChatPanel ? "flex" : "hidden md:flex",
+            )}
+          >
+            {active ? (
+              <ConversationView
+                key={active.id}
+                issue={active}
+                onBack={() => selectConversation(null)}
+                onDelete={handleDelete}
+              />
+            ) : (
+              <EmptyState
+                onNew={handleCreate}
+                hasConversations={conversations.length > 0}
+              />
+            )}
+          </div>
         </div>
       </div>
-
-      <IssueDrawer
-        project={project}
-        issues={conversations}
-        onIssueUpdate={onDrawerIssueUpdate}
-      />
-    </div>
+    </IssueDrawer>
   );
 }
 
@@ -372,6 +373,8 @@ function ConversationView({
   onBack?: () => void;
   onDelete?: (id: string) => void;
 }) {
+  const drawer = useIssueDrawer();
+
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
       <header className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
@@ -393,6 +396,18 @@ function ConversationView({
         <h2 className="flex-1 truncate text-sm font-semibold tracking-tight">
           {issue.title}
         </h2>
+        {drawer ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => drawer.openIssue(issue.id)}
+            aria-label="Show conversation details and docs"
+            title="Show details & docs"
+          >
+            <PanelRight />
+          </Button>
+        ) : null}
         {onDelete ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
