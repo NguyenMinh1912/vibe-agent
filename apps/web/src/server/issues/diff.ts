@@ -1,18 +1,15 @@
 import "server-only";
 
-import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
-import { promisify } from "node:util";
+
+import { GitError, type SimpleGit } from "simple-git";
 
 import { ApiError } from "@/lib/api";
+import { createGit } from "@/server/lib/git";
 import { findProjectById } from "@/server/projects/project.repository";
 import { issueWorktreePath } from "@/server/sessions/worktree";
 
 import { findIssueById } from "./issue.repository";
-
-const execFileP = promisify(execFile);
-
-const MAX_BUFFER = 64 * 1024 * 1024;
 
 export type DiffFileStatus =
   | "added"
@@ -58,7 +55,7 @@ const STATUS_MAP: Record<string, DiffFileStatus> = {
 // Resolve a stable "fork point" SHA so the diff covers everything the agent
 // has done in this worktree (committed + uncommitted) without dragging in
 // changes that landed on the parent branch after the fork.
-async function resolveBaseSha(worktreePath: string): Promise<string | null> {
+async function resolveBaseSha(git: SimpleGit): Promise<string | null> {
   const candidates = [
     "origin/HEAD",
     "origin/main",
@@ -68,24 +65,12 @@ async function resolveBaseSha(worktreePath: string): Promise<string | null> {
   ];
   for (const ref of candidates) {
     try {
-      await execFileP("git", [
-        "-C",
-        worktreePath,
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        ref,
-      ]);
+      await git.revparse(["--verify", "--quiet", ref]);
     } catch {
       continue;
     }
     try {
-      const { stdout } = await execFileP(
-        "git",
-        ["-C", worktreePath, "merge-base", ref, "HEAD"],
-        { encoding: "utf8" },
-      );
-      const sha = stdout.trim();
+      const sha = await git.raw(["merge-base", ref, "HEAD"]);
       if (sha) return sha;
     } catch {
       // try next candidate
@@ -190,109 +175,6 @@ function splitPatchByFile(patch: string): Map<string, string> {
   return out;
 }
 
-export async function getIssueDiff(
-  issueId: string,
-  commits?: string[],
-): Promise<IssueDiff> {
-  const issue = await findIssueById(issueId);
-  if (!issue) throw ApiError.notFound("Issue not found");
-  const project = await findProjectById(issue.projectId);
-  if (!project) throw ApiError.notFound("Project not found");
-
-  const wt = issueWorktreePath(project.repoPath, issue.key);
-
-  // The worktree is created lazily (first session start or "open in editor").
-  // Before any session has run there's nothing to diff — return empty rather
-  // than failing.
-  const exists = await stat(wt)
-    .then((s) => s.isDirectory())
-    .catch(() => false);
-  if (!exists) return { baseRef: null, files: [] };
-
-  // When specific commits are requested, use a commit-scoped diff.
-  if (commits && commits.length > 0) {
-    return getIssueDiffForCommits(wt, commits);
-  }
-
-  const base = await resolveBaseSha(wt);
-  const refArgs = base ? [base] : [];
-
-  // Stage untracked files so they appear in the diff output.
-  await execFileP("git", ["-C", wt, "add", "."], {
-    encoding: "utf8",
-  }).catch(() => {});
-
-  let nameStatus = "";
-  let numstat = "";
-  let patch = "";
-  try {
-    [nameStatus, numstat, patch] = await Promise.all([
-      execFileP(
-        "git",
-        ["-C", wt, "diff", "--name-status", "-z", "-M", "-C", ...refArgs],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => r.stdout),
-      execFileP(
-        "git",
-        ["-C", wt, "diff", "--numstat", "-z", "-M", "-C", ...refArgs],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => r.stdout),
-      execFileP(
-        "git",
-        ["-C", wt, "diff", "-M", "-C", ...refArgs],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => r.stdout),
-    ]);
-  } catch (err) {
-    const stderr = extractStderr(err);
-    throw ApiError.unprocessable(`git diff failed: ${stderr.trim()}`);
-  }
-
-  const entries = parseNameStatusZ(nameStatus);
-  const stats = parseNumstatZ(numstat);
-  const patches = splitPatchByFile(patch);
-
-  const files: DiffFile[] = entries.map((e) => {
-    const stat = stats.get(e.path) ?? {
-      additions: 0,
-      deletions: 0,
-      isBinary: false,
-    };
-    return {
-      path: e.path,
-      oldPath: e.oldPath,
-      status: STATUS_MAP[e.status] ?? "modified",
-      additions: stat.additions,
-      deletions: stat.deletions,
-      isBinary: stat.isBinary,
-      patch: patches.get(e.path) ?? "",
-    };
-  });
-
-  files.sort((a, b) => a.path.localeCompare(b.path));
-
-  return { baseRef: base, files };
-}
-
-// Defensive trim: some git versions emit a leading newline after `--format=`,
-// which would surface as an empty first record after splitting on NUL.
-function stripLeadingNul(text: string): string {
-  let i = 0;
-  while (i < text.length && (text[i] === "\n" || text[i] === "\r" || text[i] === "\t" || text[i] === " ")) {
-    i += 1;
-  }
-  return i === 0 ? text : text.slice(i);
-}
-
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
 function buildFileList(
   nameStatusText: string,
   numstatText: string,
@@ -322,73 +204,113 @@ function buildFileList(
   return files;
 }
 
-async function getIssueDiffForCommits(
-  wt: string,
-  shas: string[],
+async function resolveWorktree(issueId: string): Promise<string> {
+  const issue = await findIssueById(issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+  const project = await findProjectById(issue.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+  return issueWorktreePath(project.repoPath, issue.key);
+}
+
+function gitErrorMessage(err: unknown): string {
+  if (err instanceof GitError) return err.message;
+  return err instanceof Error ? err.message : String(err);
+}
+
+export async function getIssueDiff(
+  issueId: string,
+  commits?: string[],
 ): Promise<IssueDiff> {
-  if (shas.length === 0) return { baseRef: null, files: [] };
+  const wt = await resolveWorktree(issueId);
 
-  const oldest = shas.length === 1 ? shas[0]! : await (async () => {
-    try {
-      const { stdout } = await execFileP(
-        "git",
-        ["-C", wt, "rev-list", "--topo-order", "--reverse", ...shas],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      );
-      return stdout.trim().split("\n")[0] ?? shas[0]!;
-    } catch {
-      return shas[0]!;
-    }
-  })();
+  // The worktree is created lazily (first session start or "open in editor").
+  // Before any session has run there's nothing to diff — return empty rather
+  // than failing.
+  const exists = await stat(wt)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
+  if (!exists) return { baseRef: null, files: [] };
 
-  const newest = shas.length === 1 ? shas[0]! : await (async () => {
-    try {
-      const { stdout } = await execFileP(
-        "git",
-        ["-C", wt, "rev-list", "--topo-order", ...shas],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      );
-      return stdout.trim().split("\n")[0] ?? shas[shas.length - 1]!;
-    } catch {
-      return shas[shas.length - 1]!;
-    }
-  })();
+  const git = createGit(wt);
 
-  const isSingle = shas.length === 1;
-  const diffRange = isSingle ? [newest] : [`${oldest}^`, newest];
-  const gitShowOrDiff = isSingle ? "show" : "diff";
-  // `git show` prepends a commit header; suppress it so the output is just
-  // the diff payload, matching `git diff`'s shape for the multi-commit path.
-  const suppressHeader = isSingle ? ["--format="] : [];
+  // When specific commits are requested, use a commit-scoped diff.
+  if (commits && commits.length > 0) {
+    return getIssueDiffForCommits(git, commits);
+  }
+
+  const base = await resolveBaseSha(git);
+  const refArgs = base ? [base] : [];
+
+  // Stage untracked files so they appear in the diff output.
+  await git.add(".").catch(() => {});
 
   let nameStatus = "";
   let numstat = "";
   let patch = "";
-
   try {
     [nameStatus, numstat, patch] = await Promise.all([
-      execFileP(
-        "git",
-        ["-C", wt, gitShowOrDiff, ...suppressHeader, "--name-status", "-z", "-M", "-C", ...diffRange],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => stripLeadingNul(r.stdout)),
-      execFileP(
-        "git",
-        ["-C", wt, gitShowOrDiff, ...suppressHeader, "--numstat", "-z", "-M", "-C", ...diffRange],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => stripLeadingNul(r.stdout)),
-      execFileP(
-        "git",
-        ["-C", wt, gitShowOrDiff, ...suppressHeader, "-M", "-C", ...diffRange],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => r.stdout),
+      git.raw(["diff", "--name-status", "-z", "-M", "-C", ...refArgs]),
+      git.raw(["diff", "--numstat", "-z", "-M", "-C", ...refArgs]),
+      git.diff(["-M", "-C", ...refArgs]),
     ]);
   } catch (err) {
-    throw ApiError.unprocessable(`git diff failed: ${extractStderr(err)}`);
+    throw ApiError.unprocessable(`git diff failed: ${gitErrorMessage(err)}`);
   }
 
-  const files = buildFileList(nameStatus, numstat, patch);
-  return { baseRef: oldest, files };
+  return { baseRef: base, files: buildFileList(nameStatus, numstat, patch) };
+}
+
+async function getIssueDiffForCommits(
+  git: SimpleGit,
+  shas: string[],
+): Promise<IssueDiff> {
+  if (shas.length === 0) return { baseRef: null, files: [] };
+
+  const isSingle = shas.length === 1;
+
+  // Sort topologically for the multi-commit case so we always diff oldest^..newest.
+  let oldest = shas[0]!;
+  let newest = shas[shas.length - 1]!;
+  if (!isSingle) {
+    try {
+      const ordered = (
+        await git.raw(["rev-list", "--topo-order", "--reverse", ...shas])
+      )
+        .split("\n")
+        .filter(Boolean);
+      if (ordered.length > 0) {
+        oldest = ordered[0]!;
+        newest = ordered[ordered.length - 1]!;
+      }
+    } catch {
+      // fall back to provided order
+    }
+  }
+
+  // `git show` prepends a commit header; `--format=` suppresses it so the
+  // output is just the diff payload, matching `git diff`'s shape.
+  const subcommand = isSingle ? "show" : "diff";
+  const headerArgs = isSingle ? ["--format="] : [];
+  const refArgs = isSingle ? [newest] : [`${oldest}^`, newest];
+  const renameArgs = ["-M", "-C"];
+
+  let nameStatus = "";
+  let numstat = "";
+  let patch = "";
+  try {
+    [nameStatus, numstat, patch] = await Promise.all([
+      git.raw([subcommand, ...headerArgs, "--name-status", "-z", ...renameArgs, ...refArgs]),
+      git.raw([subcommand, ...headerArgs, "--numstat", "-z", ...renameArgs, ...refArgs]),
+      git.raw([subcommand, ...headerArgs, ...renameArgs, ...refArgs]),
+    ]);
+  } catch (err) {
+    throw ApiError.unprocessable(`git diff failed: ${gitErrorMessage(err)}`);
+  }
+
+  return {
+    baseRef: oldest,
+    files: buildFileList(nameStatus, numstat, patch),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -398,44 +320,47 @@ async function getIssueDiffForCommits(
 export async function getIssueCommits(
   issueId: string,
 ): Promise<IssueCommit[]> {
-  const issue = await findIssueById(issueId);
-  if (!issue) throw ApiError.notFound("Issue not found");
-  const project = await findProjectById(issue.projectId);
-  if (!project) throw ApiError.notFound("Project not found");
-
-  const wt = issueWorktreePath(project.repoPath, issue.key);
+  const wt = await resolveWorktree(issueId);
   const exists = await stat(wt)
     .then((s) => s.isDirectory())
     .catch(() => false);
   if (!exists) return [];
 
-  const base = await resolveBaseSha(wt);
-  const rangeArg = base ? `${base}..HEAD` : "HEAD";
+  const git = createGit(wt);
+  const base = await resolveBaseSha(git);
 
-  let raw = "";
   try {
-    ({ stdout: raw } = await execFileP(
-      "git",
-      ["-C", wt, "log", "--pretty=format:%H|%s|%an|%ae|%aI", rangeArg, "--"],
-      { encoding: "utf8", maxBuffer: MAX_BUFFER },
-    ));
+    const log = await (base
+      ? git.log({
+          format: {
+            hash: "%H",
+            date: "%aI",
+            message: "%s",
+            author_name: "%an",
+            author_email: "%ae",
+          },
+          from: base,
+          to: "HEAD",
+        })
+      : git.log({
+          format: {
+            hash: "%H",
+            date: "%aI",
+            message: "%s",
+            author_name: "%an",
+            author_email: "%ae",
+          },
+        }));
+
+    return log.all.map((c) => ({
+      sha: c.hash,
+      shortSha: c.hash.slice(0, 7),
+      message: c.message,
+      author: c.author_name,
+      authorEmail: c.author_email,
+      timestamp: c.date,
+    }));
   } catch {
     return [];
   }
-
-  return raw
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [sha = "", message = "", author = "", authorEmail = "", timestamp = ""] =
-        line.split("|");
-      return {
-        sha,
-        shortSha: sha.slice(0, 7),
-        message,
-        author,
-        authorEmail,
-        timestamp,
-      };
-    });
 }
