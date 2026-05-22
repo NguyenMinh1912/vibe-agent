@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 
-import { PriorityIcon, StatusIcon } from "@/components/ui";
+import { IssueTypeIcon, PriorityIcon, StatusIcon } from "@/components/ui";
 import { updateIssueRequest } from "@/lib/api-client/issues";
 import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
@@ -26,6 +26,10 @@ import {
 } from "./issue-display";
 import { IssueCleanDialog, isEndStatus } from "./issue-clean-dialog";
 import { useIssueDrawer } from "./issue-drawer";
+import {
+  findIssueType,
+  useProjectIssueTypes,
+} from "./use-project-issue-types";
 
 const DRAG_MIME = "application/x-vibe-issue";
 
@@ -250,6 +254,8 @@ function KanbanCard({
   const searchParams = useSearchParams();
   const drawer = useIssueDrawer();
   const active = searchParams.get("issue") === issue.id;
+  const issueTypes = useProjectIssueTypes(issue.projectId);
+  const issueType = findIssueType(issueTypes, issue.typeId);
 
   function open() {
     // See IssueRow for why we prefer the drawer's imperative opener.
@@ -297,9 +303,20 @@ function KanbanCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="line-clamp-2 flex-1 font-medium leading-snug">
-          {issue.title}
-        </span>
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          {issueType ? (
+            <IssueTypeIcon
+              icon={issueType.icon}
+              color={issueType.color}
+              name={issueType.name}
+              size={16}
+              className="mt-0.5"
+            />
+          ) : null}
+          <span className="line-clamp-2 flex-1 font-medium leading-snug">
+            {issue.title}
+          </span>
+        </div>
         <PriorityIcon
           priority={dbPriorityToIcon(issue.priority)}
           className="mt-0.5 shrink-0 text-muted-foreground"

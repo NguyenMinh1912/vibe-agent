@@ -22,6 +22,7 @@ function toIssueTypeDTO(row: IssueType): IssueTypeDTO {
     projectId: row.projectId,
     name: row.name,
     color: row.color,
+    icon: row.icon ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -40,6 +41,7 @@ export async function createIssueType(
     projectId,
     name: input.name,
     color: input.color ?? "#6B7280",
+    icon: input.icon ?? null,
   });
   return toIssueTypeDTO(row);
 }

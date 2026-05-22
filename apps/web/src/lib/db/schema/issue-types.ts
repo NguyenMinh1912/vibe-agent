@@ -9,6 +9,7 @@ export const issueTypes = pgTable("issue_types", {
     .references(() => projects.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   color: text("color").notNull().default("#6B7280"),
+  icon: text("icon"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

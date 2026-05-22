@@ -16,6 +16,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  IssueTypeIcon,
   PriorityIcon,
   StatusIcon,
 } from "@/components/ui";
@@ -443,17 +444,12 @@ export function TypeDropdown({ value, onChange, issueTypes, variant }: TypeDropd
     {
       value: "",
       label: "No type",
-      icon: <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />,
+      icon: <IssueTypeIcon icon={null} color={null} name="No type" size={16} />,
     },
     ...issueTypes.map((t) => ({
       value: t.id,
       label: t.name,
-      icon: (
-        <span
-          className="size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: t.color }}
-        />
-      ),
+      icon: <IssueTypeIcon icon={t.icon} color={t.color} name={t.name} size={16} />,
     })),
   ];
   return <IssueDropdown value={value} onChange={onChange} options={options} variant={variant} />;
@@ -475,4 +471,20 @@ type InlinePriorityProps = {
 
 export function InlinePriority({ value, onSave }: InlinePriorityProps) {
   return <PriorityDropdown value={value} onChange={(next) => void onSave(next)} />;
+}
+
+type InlineTypeProps = {
+  value: string | null;
+  issueTypes: IssueTypeDTO[];
+  onSave: (next: string | null) => Promise<boolean> | void;
+};
+
+export function InlineType({ value, issueTypes, onSave }: InlineTypeProps) {
+  return (
+    <TypeDropdown
+      value={value ?? ""}
+      issueTypes={issueTypes}
+      onChange={(next) => void onSave(next === "" ? null : next)}
+    />
+  );
 }

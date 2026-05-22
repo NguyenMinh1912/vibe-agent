@@ -5,6 +5,7 @@ export * from "./card";
 export * from "./dialog";
 export * from "./dropdown-menu";
 export * from "./input";
+export * from "./issue-type-icon";
 export * from "./kbd";
 export * from "./label";
 export * from "./priority-icon";

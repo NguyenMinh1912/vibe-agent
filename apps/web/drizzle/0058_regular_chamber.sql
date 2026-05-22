@@ -1,0 +1,1 @@
+ALTER TABLE "issue_types" ADD COLUMN "icon" text;

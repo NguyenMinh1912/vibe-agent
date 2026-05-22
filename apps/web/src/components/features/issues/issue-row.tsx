@@ -9,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  IssueTypeIcon,
   PriorityIcon,
   StatusIcon,
 } from "@/components/ui";
@@ -19,6 +20,10 @@ import { cn } from "@/lib/utils";
 import { AgentStatusIndicator } from "./agent-status-indicator";
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
 import { useIssueDrawer } from "./issue-drawer";
+import {
+  findIssueType,
+  useProjectIssueTypes,
+} from "./use-project-issue-types";
 
 type Props = {
   issue: IssueDTO;
@@ -46,6 +51,8 @@ export function IssueRow({
   const searchParams = useSearchParams();
   const drawer = useIssueDrawer();
   const active = searchParams.get("issue") === issue.id;
+  const issueTypes = useProjectIssueTypes(issue.projectId);
+  const issueType = findIssueType(issueTypes, issue.typeId);
 
   function open() {
     // Prefer the drawer's imperative opener so a click reliably opens it
@@ -108,6 +115,14 @@ export function IssueRow({
         />
       </label>
       <StatusIcon status={dbStatusToIcon(issue.status)} />
+      {issueType ? (
+        <IssueTypeIcon
+          icon={issueType.icon}
+          color={issueType.color}
+          name={issueType.name}
+          size={14}
+        />
+      ) : null}
       <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
         {issue.key}
       </span>

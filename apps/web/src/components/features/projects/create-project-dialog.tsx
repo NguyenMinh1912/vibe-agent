@@ -16,16 +16,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { IssueTypeIcon } from "@/components/ui/issue-type-icon";
 import { Label } from "@/components/ui/label";
 import { ApiClientError, createProjectRequest } from "@/lib/api-client";
 import { CreateProjectSchema } from "@/lib/validations/project-schema";
 import {
   DEFAULT_ISSUE_TYPES,
 } from "@/lib/validations/issue-type-schema";
+import { cn } from "@/lib/utils";
 
 import { FolderPickerDialog } from "./folder-picker-dialog";
+import { IssueTypeIconPickerDialog } from "./settings/issue-type-icon-picker-dialog";
 
-type IssueTypeEntry = { name: string; color: string };
+type IssueTypeEntry = { name: string; color: string; icon: string | null };
 
 type Props = {
   open: boolean;
@@ -49,6 +52,7 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [iconPickerIndex, setIconPickerIndex] = useState<number | null>(null);
 
   function reset() {
     setStep(1);
@@ -90,18 +94,27 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
   }
 
   function addIssueType() {
-    setIssueTypes((prev) => [...prev, { name: "", color: "#6B7280" }]);
+    setIssueTypes((prev) => [
+      ...prev,
+      { name: "", color: "#6B7280", icon: null },
+    ]);
   }
 
-  function updateIssueType(index: number, field: keyof IssueTypeEntry, value: string) {
+  function updateIssueType(
+    index: number,
+    patch: Partial<IssueTypeEntry>,
+  ) {
     setIssueTypes((prev) =>
-      prev.map((t, i) => (i === index ? { ...t, [field]: value } : t)),
+      prev.map((t, i) => (i === index ? { ...t, ...patch } : t)),
     );
   }
 
   function removeIssueType(index: number) {
     setIssueTypes((prev) => prev.filter((_, i) => i !== index));
   }
+
+  const iconPickerEntry =
+    iconPickerIndex !== null ? issueTypes[iconPickerIndex] : null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -270,17 +283,28 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {issueTypes.map((t, i) => (
                     <div key={i} className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={t.color}
-                        onChange={(e) => updateIssueType(i, "color", e.target.value)}
-                        className="h-8 w-8 cursor-pointer rounded border border-input bg-transparent p-0.5"
-                        title="Pick color"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setIconPickerIndex(i)}
+                        aria-label={`Choose icon for ${t.name || "new type"}`}
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-md border border-input bg-background transition-colors",
+                          "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        )}
+                      >
+                        <IssueTypeIcon
+                          icon={t.icon}
+                          color={t.color}
+                          name={t.name}
+                          size={20}
+                        />
+                      </button>
                       <Input
                         placeholder="Type name"
                         value={t.name}
-                        onChange={(e) => updateIssueType(i, "name", e.target.value)}
+                        onChange={(e) =>
+                          updateIssueType(i, { name: e.target.value })
+                        }
                         maxLength={50}
                         className="flex-1"
                       />
@@ -331,6 +355,22 @@ export function CreateProjectDialog({ open, onOpenChange }: Props) {
         onOpenChange={setPickerOpen}
         onSelect={(path) => setRepoPath(path)}
       />
+      {iconPickerEntry ? (
+        <IssueTypeIconPickerDialog
+          open={iconPickerIndex !== null}
+          onOpenChange={(open) => {
+            if (!open) setIconPickerIndex(null);
+          }}
+          initialIcon={iconPickerEntry.icon}
+          initialColor={iconPickerEntry.color}
+          initialName={iconPickerEntry.name}
+          onSubmit={({ icon, color }) => {
+            if (iconPickerIndex !== null) {
+              updateIssueType(iconPickerIndex, { icon, color });
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }
