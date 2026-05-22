@@ -3,18 +3,26 @@ import "server-only";
 import { createWriteStream, type WriteStream } from "node:fs";
 
 /**
- * Append-mode writable for a process's combined output. Created
- * *synchronously before* the child is spawned so the file-tail
- * consumer never misses output written before it attaches — the race
- * tmux's pipe-pane sleep dance used to work around.
+ * Writable for a process's combined output. Created synchronously
+ * before the child is spawned so no output is lost to the file-tail
+ * consumer.
  */
 export interface LogSink {
   write(chunk: string | Buffer): void;
   close(): Promise<void>;
 }
 
-export function createLogSink(path: string): LogSink {
-  const stream: WriteStream = createWriteStream(path, { flags: "a" });
+export interface LogSinkOptions {
+  /** Truncate on open (default true). Pass false to append. */
+  truncate?: boolean;
+}
+
+export function createLogSink(
+  path: string,
+  opts: LogSinkOptions = {},
+): LogSink {
+  const flags = opts.truncate === false ? "a" : "w";
+  const stream: WriteStream = createWriteStream(path, { flags });
   let closed = false;
   return {
     write(chunk) {

@@ -5,15 +5,11 @@ import { startPtyProcess } from "./pty";
 import type { ProcessHandle, ProcessHost, StartOptions } from "./types";
 
 /**
- * In-process registry of live ProcessHandles, keyed by their caller-
- * supplied `name`. Mirrors the role that tmux's named-session lookup
- * played: `has(name)` answers "is this still running?" and `get(name)`
- * returns the handle to write keystrokes to / kill.
- *
- * Handles are auto-removed from the map when the process exits.
- * Persistence is intentionally process-local — a host restart wipes
- * the map and the web reconciler marks orphaned rows as failed (same
- * pattern as the post-VIBE-178 agent runtime).
+ * In-process registry of live ProcessHandles, keyed by `name`.
+ * `has(name)` answers "is this still running?"; `get(name)` returns
+ * the handle to write to / kill. Handles auto-remove on exit. State
+ * is process-local — a host restart wipes the map and the web
+ * reconciler marks orphaned rows as failed.
  */
 export function createProcessHost(): ProcessHost {
   const handles = new Map<string, ProcessHandle>();

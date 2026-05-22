@@ -1,4 +1,4 @@
-import { stat, unlink } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 
 import type {
   CicdScriptStepInput,
@@ -49,11 +49,6 @@ export async function spawnStep(input: {
   const { runId, stepRunId, worktreePath, step } = input;
   const name = ciCdTmuxName(runId, stepRunId);
   const logPath = ciCdLogPath(stepRunId);
-
-  // Wipe any stale log left from an aborted prior run with the same
-  // ids — append-mode createWriteStream would otherwise replay old
-  // bytes to the tail subscriber.
-  await unlink(logPath).catch(() => undefined);
 
   if (step.kind === "script") {
     const cwd = stepWorkingDir(worktreePath, step.workingDir);

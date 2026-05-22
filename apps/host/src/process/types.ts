@@ -1,12 +1,7 @@
 /**
  * Public types for the ProcessHost. See `./index.ts` for the singleton
- * and `./pty.ts` / `./batch.ts` for the two backends.
- *
- * ProcessHost replaces the tmux primitives that used to back session
- * shells, global terminals, project preview, and CI/CD steps. The
- * lifetime contract changed from "survives across host restart" (tmux)
- * to "dies with the owning Node process" — same as the post-VIBE-178
- * Agent SDK runtime.
+ * and `./pty.ts` / `./batch.ts` for the two backends. Handle lifetime
+ * is the host process's lifetime — no recovery on restart.
  */
 
 export type ProcessMode = "pty" | "batch";

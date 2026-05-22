@@ -1,7 +1,6 @@
 import "server-only";
 
 import { spawn } from "node:child_process";
-import { truncate } from "node:fs/promises";
 import { homedir } from "node:os";
 
 import { and, eq } from "drizzle-orm";
@@ -65,14 +64,11 @@ function toDTO(row: {
  * across the lifetime of the web process only — a server restart wipes
  * the in-memory registry, so the DB row outlives any handle. When the
  * row exists but the handle is gone, we transparently spawn a fresh
- * shell under the same name (truncating the log so the user doesn't
- * see stale output from the dead process). Scrollback from before the
- * restart is lost — same UX as the pre-VIBE-188 tmux flow when the
- * tmux server itself restarted.
+ * shell under the same name. Scrollback from before the restart is
+ * lost.
  */
 async function ensureProcess(term: CachedTerminal): Promise<void> {
   if (processHost.has(term.processName)) return;
-  await truncate(logPathFor(term.id)).catch(() => undefined);
   await processHost.start({
     name: term.processName,
     cwd: term.cwd,
@@ -165,8 +161,6 @@ export async function createGlobalTerminal(
     .set({ processName, updatedAt: new Date() })
     .where(eq(globalTerminals.id, row.id));
 
-  // Truncate any stale log file from a previous owner of the same id.
-  await truncate(logPathFor(row.id)).catch(() => undefined);
   await processHost.start({
     name: processName,
     cwd,

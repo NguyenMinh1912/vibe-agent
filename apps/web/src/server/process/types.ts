@@ -1,11 +1,9 @@
 /**
- * Web-side ProcessHost types. Mirrors `apps/host/src/process/types.ts`
- * so Phase 6 (protocol unification) is a mechanical rename.
- *
- * Web uses this module for the in-process HostClient path — global
- * terminals, project preview, and (in Phase 5) session shells. The
- * paired-host setup talks to apps/host's ProcessHost over WS-RPC
- * instead; both implementations expose the same shape.
+ * Web-side ProcessHost types. Mirror of `apps/host/src/process/types.ts`
+ * — used by the in-process HostClient path (global terminals, project
+ * preview, session shells). The paired-host setup talks to apps/host's
+ * ProcessHost over WS-RPC instead; both implementations expose the
+ * same shape.
  */
 
 export type ProcessMode = "pty" | "batch";

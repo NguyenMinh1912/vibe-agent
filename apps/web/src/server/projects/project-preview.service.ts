@@ -1,7 +1,5 @@
 import "server-only";
 
-import { truncate } from "node:fs/promises";
-
 import { and, eq } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
@@ -107,10 +105,6 @@ export async function startOrRestartProjectPreview(
     .where(eq(globalTerminals.id, row.id));
 
   try {
-    // Fresh log so the user doesn't see output from a previous owner
-    // of the same row id (the row is freshly inserted but a stale log
-    // file from a prior aborted run with the same id could exist).
-    await truncate(logPathFor(row.id)).catch(() => undefined);
     await processHost.start({
       name: processName,
       cwd: project.repoPath,

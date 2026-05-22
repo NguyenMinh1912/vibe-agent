@@ -1,10 +1,8 @@
 import "server-only";
 
 /**
- * Web-side ProcessHost — replaces the direct tmux primitives in
- * `@/server/sessions/tmux`. Same shape as the host package's
- * `apps/host/src/process` module so Phase 6 (protocol unification)
- * collapses them into one RPC surface.
+ * Web-side ProcessHost — mirror of `apps/host/src/process` for the
+ * in-process HostClient path.
  */
 
 import { createProcessHost } from "./registry";

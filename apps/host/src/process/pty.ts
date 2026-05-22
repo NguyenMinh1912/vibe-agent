@@ -5,14 +5,11 @@ import { createLogSink, type LogSink } from "./log-sink";
 import type { ExitInfo, ProcessHandle, StartOptions } from "./types";
 
 /**
- * PTY backend — used for surfaces that need real terminal semantics
- * (line editing, ANSI, alt-screen, 256-color): session shells, global
- * terminals, project preview.
- *
- * Wire order matters: open the log sink *before* spawning so the very
- * first byte of output is captured. node-pty itself emits a synthetic
- * "process exited with code N" line on exit which we let through into
- * the log so consumers can see why a fast-failing shell died.
+ * PTY backend — for surfaces that need real terminal semantics (line
+ * editing, ANSI, alt-screen, 256-color): session shells, global
+ * terminals, project preview. The log sink is opened synchronously
+ * before spawn so no output is lost to a tail consumer that attaches
+ * later.
  */
 export function startPtyProcess(opts: StartOptions): {
   handle: ProcessHandle;
@@ -26,8 +23,6 @@ export function startPtyProcess(opts: StartOptions): {
     ...(opts.env ?? {}),
   };
 
-  // Spawn under `sh -c <command>`. Same shape as the old tmux
-  // new-session: tmux passed the command to /bin/sh under the hood.
   const pty: IPty = ptySpawn("/bin/sh", ["-c", opts.command], {
     name: "xterm-256color",
     cols: opts.cols ?? 80,
@@ -51,10 +46,8 @@ export function startPtyProcess(opts: StartOptions): {
         signal: toSignalName(signal),
       };
       exitInfo = info;
-      // Wait for the log sink to drain to disk *before* resolving so
-      // callers awaiting `exited` can read the file with confidence.
-      // The setImmediate gives any in-flight pty.onData chunks that
-      // queued on the same tick a chance to land in the sink first.
+      // setImmediate gives any in-flight onData chunks queued on the
+      // same tick a chance to land in the sink before we close it.
       setImmediate(async () => {
         await sink.close();
         resolve(info);
@@ -82,9 +75,7 @@ export function startPtyProcess(opts: StartOptions): {
     },
     async kill(signal: NodeJS.Signals = "SIGKILL") {
       if (exitResolved) return;
-      // node-pty calls setsid() under the hood, so pty.pid is the
-      // session/process-group leader. Killing the whole group is one
-      // syscall.
+      // node-pty calls setsid() so pty.pid is the process-group leader.
       await killProcessTree(pty.pid, signal);
       await exited;
     },
@@ -104,9 +95,6 @@ export function startPtyProcess(opts: StartOptions): {
 
 function toSignalName(signal: number | undefined): NodeJS.Signals | null {
   if (signal == null || signal === 0) return null;
-  // node-pty gives a numeric signal; map the few we care about. Anything
-  // else is fine to surface as null — callers only special-case SIGKILL
-  // for the "user cancelled" path.
   switch (signal) {
     case 1:
       return "SIGHUP";

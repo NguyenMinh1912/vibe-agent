@@ -23,7 +23,14 @@ export async function killProcessTree(
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return; // already gone
-    // EPERM or other — fall through to the per-pid walk.
+    if (code !== "EPERM") {
+      // Anything other than ESRCH/EPERM is unexpected (e.g. EINVAL for
+      // a bad signal). Log it so the recursive fallback doesn't quietly
+      // mask the real problem.
+      console.warn(
+        `[process] kill(-${pid}, ${signal}) failed with ${code ?? "unknown"}: ${(err as Error).message}`,
+      );
+    }
   }
   await killTreeRecursive(pid, signal);
 }

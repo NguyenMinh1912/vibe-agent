@@ -78,6 +78,8 @@ WORKDIR /app/apps/host
 #   - gh            : `gh pr create` from the host (optional but expected)
 #   - openssh-client: lets the embedded git use SSH remotes
 #   - ca-certificates: HTTPS for git, npm, the outbox relay, agent WS
+#   - procps        : provides `pgrep`, the EPERM fallback path in
+#                     ProcessHost's killProcessTree
 #   - tini          : reaps zombies — every session spawns a PTY shell +
 #                     claude + tail + tool subprocesses
 # (tmux removed in VIBE-188 — PTY handling moved to the prebuilt
@@ -89,6 +91,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         gnupg \
+        procps \
         tini \
  && mkdir -p -m 755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \

@@ -42,6 +42,8 @@ WORKDIR /app
 #   - git           : creates/removes per-issue worktrees
 #   - openssh-client: lets the embedded git use SSH remotes
 #   - ca-certificates: HTTPS for git/npm
+#   - procps        : provides `pgrep`, the EPERM fallback path in
+#                     ProcessHost's killProcessTree
 # (tmux removed in VIBE-188 — PTY handling moved to node-pty, the
 #  prebuilt binary ships in node_modules.)
 RUN apt-get update \
@@ -49,6 +51,7 @@ RUN apt-get update \
         git \
         openssh-client \
         ca-certificates \
+        procps \
         tini \
  && rm -rf /var/lib/apt/lists/*
 

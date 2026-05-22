@@ -29,7 +29,7 @@ import {
   listSessionsByIssue as listRows,
   updateSession,
 } from "./session.repository";
-import { logPath, processName } from "./session.paths";
+import { logPath, startSessionProcess } from "./session.paths";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -96,25 +96,19 @@ export async function startSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
-  let name = processName(issue.key, created.id);
-  if (await host.processHas(name)) {
-    name = `vibe-${issue.key}-${created.id}`;
-  }
-
+  let name: string;
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.processStart({
-      name,
+    name = await startSessionProcess(host, {
+      issueKey: issue.key,
+      sessionId: created.id,
       cwd: worktreePath,
       command: SHELL_COMMAND,
-      initialPrompt: "",
-      outputPath: logPath(created.id),
     });
   } catch (err) {
-    await host.processKill(name);
     // Worktree is shared across sessions for this issue — leave it intact.
     await updateSession(created.id, { status: "stopped" });
     throw err;
@@ -231,28 +225,20 @@ export async function startOrRestartPreviewSession(
   if (sessionRow.processName) {
     await host.processKill(sessionRow.processName);
   }
-  let name = processName(issue.key, sessionRow.id);
-  if (await host.processHas(name)) {
-    await host.processKill(name);
-  }
-  if (await host.processHas(name)) {
-    name = `vibe-${issue.key}-${sessionRow.id}`;
-  }
 
+  let name: string;
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.processStart({
-      name,
+    name = await startSessionProcess(host, {
+      issueKey: issue.key,
+      sessionId: sessionRow.id,
       cwd: worktreePath,
       command,
-      initialPrompt: "",
-      outputPath: logPath(sessionRow.id),
     });
   } catch (err) {
-    await host.processKill(name);
     // Worktree is shared across this issue's sessions — never remove it here.
     await updateSession(sessionRow.id, { status: "stopped" });
     throw err;

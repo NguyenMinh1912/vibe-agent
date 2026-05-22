@@ -6,7 +6,6 @@ import {
   mkdir,
   rm,
   stat,
-  truncate,
   writeFile,
 } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -132,11 +131,6 @@ export async function startCiCdStep(input: {
   const { runId, stepRunId, worktreePath, step, resolvedCredential } = input;
   const name = ciCdTmuxName(runId, stepRunId);
   const log = ciCdLogPath(stepRunId);
-
-  // Truncate any stale log left by a previous owner so the tail
-  // consumer doesn't replay output from an aborted run with the same
-  // ids.
-  await truncate(log).catch(() => undefined);
 
   if (step.type === "script") {
     const cwd = step.workingDir

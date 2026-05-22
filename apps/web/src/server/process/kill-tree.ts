@@ -27,6 +27,11 @@ export async function killProcessTree(
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return;
+    if (code !== "EPERM") {
+      console.warn(
+        `[process] kill(-${pid}, ${signal}) failed with ${code ?? "unknown"}: ${(err as Error).message}`,
+      );
+    }
   }
   await killTreeRecursive(pid, signal);
 }

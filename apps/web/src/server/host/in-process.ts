@@ -51,8 +51,6 @@ import {
 import { inProcessStreamTmuxOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
-import { truncate } from "node:fs/promises";
-
 /**
  * In-process implementation of {@link HostClient}. Delegates straight to
  * the existing server modules. Used as the default and as the fallback
@@ -67,11 +65,9 @@ import { truncate } from "node:fs/promises";
  */
 export const inProcessHostClient: HostClient = {
   // ---- Process primitives ---------------------------------------------
-  // Route to the local ProcessHost. The truncate-before-start matches
-  // the old tmuxBootstrap semantics: callers expect the log-tail to
-  // start at byte 0 after a (re)start.
+  // ProcessHost truncates the log on open, so callers always get a
+  // file-tail that starts at byte 0 after a (re)start.
   processStart: async (input) => {
-    await truncate(input.outputPath).catch(() => undefined);
     await processHost.start({
       name: input.name,
       cwd: input.cwd,

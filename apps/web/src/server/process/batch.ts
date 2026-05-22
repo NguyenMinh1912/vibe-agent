@@ -49,24 +49,26 @@ export function startBatchProcess(opts: StartOptions): {
   let exitInfo: ExitInfo | null = null;
   const exitListeners: Array<(info: ExitInfo) => void> = [];
 
-  const exited = new Promise<ExitInfo>((resolve, reject) => {
-    child.on("error", (err) => {
-      if (exitResolved) return;
-      exitResolved = true;
-      void sink.close();
-      reject(err);
+  const finish = (
+    info: ExitInfo,
+    resolve: (i: ExitInfo) => void,
+  ): void => {
+    if (exitResolved) return;
+    exitResolved = true;
+    exitInfo = info;
+    setImmediate(async () => {
+      await sink.close();
+      resolve(info);
+      for (const cb of exitListeners) cb(info);
     });
-    child.on("exit", (code, signal) => {
-      if (exitResolved) return;
-      exitResolved = true;
-      const info: ExitInfo = { code, signal };
-      exitInfo = info;
-      setImmediate(async () => {
-        await sink.close();
-        resolve(info);
-        for (const cb of exitListeners) cb(info);
-      });
-    });
+  };
+
+  const exited = new Promise<ExitInfo>((resolve) => {
+    // Any 'error' here is post-spawn (pid is already assigned). Surface
+    // as exit code 1, not rejection — the handle contract says `exited`
+    // only rejects on spawn failure.
+    child.on("error", () => finish({ code: 1, signal: null }, resolve));
+    child.on("exit", (code, signal) => finish({ code, signal }, resolve));
   });
 
   const handle: ProcessHandle = {

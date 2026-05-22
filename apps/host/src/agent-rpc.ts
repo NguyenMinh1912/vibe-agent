@@ -22,8 +22,6 @@ import {
   SearchProjectFilesRequestSchema,
 } from "@vibe/host-protocol";
 import type { z } from "zod";
-import { truncate } from "node:fs/promises";
-
 import {
   cancelAgentRun,
   getAgentContextUsage,
@@ -125,9 +123,6 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   // Replaces the legacy `tmux.*` RPCs in VIBE-188 phase 6. Backed by
   // `apps/host/src/process` (node-pty for PTY surfaces).
   defineMethod("process.start", ProcessStartRequestSchema, async (input) => {
-    // Same fresh-log semantics tmuxBootstrap had: callers expect the
-    // file-tail consumer to start at byte 0 after a (re)start.
-    await truncate(input.outputPath).catch(() => undefined);
     await processHost.start({
       name: input.name,
       cwd: input.cwd,
