@@ -18,6 +18,7 @@ import {
   getUnreadCount,
   subscribeUserNotifications,
 } from "@/server/notifications";
+import { subscribeAgent } from "@/server/sessions/agent";
 import { getSessionById } from "@/server/sessions/session.service";
 import {
   getHostContextForSession,
@@ -73,10 +74,31 @@ const handlers: {
     // live events that arrive after the subscription is established. The
     // client de-duplicates by `seq` so an event persisted between the REST
     // fetch and this subscribe is harmless.
+
+    // Subscribe to the agent bus FIRST, before any await, so:
+    //   (a) live events that fire during the async setup below aren't lost
+    //   (b) the abort listener attaches synchronously — without this, a
+    //       client unsubscribe that arrives mid-setup races past the
+    //       `signal.addEventListener("abort", …)` call, leaving an orphan
+    //       bus listener forever (the spec says adding an abort listener
+    //       on an already-aborted signal is a no-op).
+    // The bus is a module-level singleton; calling subscribeAgent directly
+    // sidesteps having to await getHostContextForSession just to get a
+    // HostClient whose subscribeAgent always falls through to it anyway.
+    const unsubscribe = subscribeAgent(sessionId, (ev) => e.emit(ev));
+    if (e.signal.aborted) {
+      unsubscribe();
+      return;
+    }
+    e.signal.addEventListener("abort", unsubscribe, { once: true });
+
     const ctx = await getHostContextForSession(sessionId);
+    if (e.signal.aborted) return;
     await withHostContext(ctx, async () => {
+      if (e.signal.aborted) return;
       const host = ctx.client;
       const session = await getSessionById(sessionId);
+      if (e.signal.aborted) return;
 
       const liveStatus = host.isAgentRunning(sessionId)
         ? "running"
@@ -87,9 +109,6 @@ const handlers: {
         event: { type: "run_status", status: liveStatus, exitCode: null },
         createdAt: new Date().toISOString(),
       });
-
-      const unsubscribe = host.subscribeAgent(sessionId, (ev) => e.emit(ev));
-      e.signal.addEventListener("abort", unsubscribe);
     });
   },
 
