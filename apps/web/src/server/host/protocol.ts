@@ -53,7 +53,7 @@ import type {
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
 import type { OpenEditorResult } from "@/server/editor";
-import type { IssueDiff } from "@/server/issues/diff";
+import type { IssueCommit, IssueDiff } from "@/server/issues/diff";
 import type {
   CommitResult,
   ScmFileDiff,
@@ -233,7 +233,8 @@ export interface HostClient {
   ): Promise<ReadableStream<Uint8Array>>;
 
   // ---- Issues / git ----------------------------------------------------
-  getIssueDiff(issueId: string): Promise<IssueDiff>;
+  getIssueDiff(issueId: string, commits?: string[]): Promise<IssueDiff>;
+  getIssueCommits(issueId: string): Promise<IssueCommit[]>;
   cleanupIssueResources(
     issueId: string,
   ): Promise<{ removedSessions: number }>;

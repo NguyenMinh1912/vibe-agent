@@ -8,6 +8,7 @@ import {
   CreateFolderResponseSchema,
   CreatePullRequestResponseSchema,
   EnsureIssueWorktreeResponseSchema,
+  GetCommitsResponseSchema,
   GetDiffResponseSchema,
   HealthResponseSchema,
   ListActiveAgentRunsResponseSchema,
@@ -19,6 +20,7 @@ import {
   type CreateFolderRequest,
   type CreatePullRequestRequest,
   type EnsureIssueWorktreeRequest,
+  type GetCommitsRequest,
   type GetDiffRequest,
   type OpenEditorRequest,
   type ProcessHasRequest,
@@ -276,16 +278,30 @@ export function createWsRpcHostClient(hostId: string): HostClient {
 
     // ---- Issue diff / PR ------------------------------------------------
 
-    getIssueDiff: async (issueId) => {
+    getIssueDiff: async (issueId, commits) => {
       const issue = await findIssueById(issueId);
       if (!issue) throw ApiError.notFound("Issue not found");
       const project = await findProjectById(issue.projectId);
       if (!project) throw ApiError.notFound("Project not found");
       const body: GetDiffRequest = {
         worktreePath: issueWorktreePath(project.repoPath, issue.key),
+        commits,
       };
       return rpc("git.diff", body).then((raw) =>
         GetDiffResponseSchema.parse(raw),
+      );
+    },
+
+    getIssueCommits: async (issueId) => {
+      const issue = await findIssueById(issueId);
+      if (!issue) throw ApiError.notFound("Issue not found");
+      const project = await findProjectById(issue.projectId);
+      if (!project) throw ApiError.notFound("Project not found");
+      const body: GetCommitsRequest = {
+        worktreePath: issueWorktreePath(project.repoPath, issue.key),
+      };
+      return rpc("git.commits", body).then((raw) =>
+        GetCommitsResponseSchema.parse(raw).commits,
       );
     },
 

@@ -155,6 +155,19 @@ export type IssueDiffDTO = {
   files: IssueDiffFileDTO[];
 };
 
+export type IssueCommitDTO = {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string;
+  authorEmail: string;
+  timestamp: string;
+};
+
+export type IssueCommitsDTO = {
+  commits: IssueCommitDTO[];
+};
+
 export const CreatePrSchema = z.object({
   title: z.string().trim().min(1, { message: "Title is required" }).max(200),
   body: z.string().trim().max(20000).optional(),

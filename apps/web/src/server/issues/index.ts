@@ -6,8 +6,8 @@ export {
   listIssues,
   updateIssue,
 } from "./issue.service";
-export { getIssueDiff } from "./diff";
-export type { DiffFile, DiffFileStatus, IssueDiff } from "./diff";
+export { getIssueCommits, getIssueDiff } from "./diff";
+export type { DiffFile, DiffFileStatus, IssueDiff, IssueCommit } from "./diff";
 export {
   commitStaged,
   discardChanges,

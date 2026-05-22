@@ -1,5 +1,6 @@
 "use client";
-import { ChevronLeft, ChevronRight, ListTree, Loader2 } from "lucide-react";
+
+import { ChevronLeft, ChevronRight, GitCommitHorizontal, ListTree, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,18 +14,26 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-is-mobile";
-import { ApiClientError, getIssueDiffRequest } from "@/lib/api-client";
+import {
+  ApiClientError,
+  getIssueCommitsRequest,
+  getIssueDiffRequest,
+} from "@/lib/api-client";
 import type {
+  IssueCommitDTO,
   IssueDiffDTO,
   IssueDiffFileDTO,
 } from "@/lib/validations/issue-schema";
 
+import { CommitList } from "./commit-list";
 import { DiffFileBlock } from "./diff-file-block";
 import { FileTree } from "./file-tree";
 
 const POLL_INTERVAL_MS = 2000;
 const EMPTY_FILES: IssueDiffFileDTO[] = [];
+const EMPTY_COMMITS: IssueCommitDTO[] = [];
 
 type Props = {
   issueId: string;
@@ -32,56 +41,85 @@ type Props = {
 
 export function GitDiffContent({ issueId }: Props) {
   const isMobile = useIsMobile();
+
+  // ---- Diff state --------------------------------------------------------
   const [diff, setDiff] = useState<IssueDiffDTO | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // User-pinned selection. The effective `selectedPath` derived below
-  // falls back to the first file when the pinned one is absent — which
-  // happens e.g. while the diff is loading or the file disappeared between
-  // poll cycles.
+  const [diffLoading, setDiffLoading] = useState(true);
+  const [diffError, setDiffError] = useState<string | null>(null);
+
+  // ---- Commit state ------------------------------------------------------
+  const [commits, setCommits] = useState<IssueCommitDTO[]>(EMPTY_COMMITS);
+  const [commitsLoading, setCommitsLoading] = useState(true);
+  const [commitsError, setCommitsError] = useState<string | null>(null);
+  const [selectedShas, setSelectedShas] = useState<string[]>([]);
+
+  // ---- File selection state ----------------------------------------------
   const [pinnedPath, setPinnedPath] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<"commits" | "files" | "diff">("diff");
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
 
-  // Desktop keeps every file rendered in one scrollable pane; we hold a ref
-  // map so the file tree can scroll the right block into view.
   const desktopScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopFileRefs = useRef(new Map<string, HTMLDivElement>());
-  // Mobile renders one file at a time. The scroll container resets on file
-  // change so the user always lands at the top of the new diff.
   const mobileScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Polls every 2s while mounted. We only call `setDiff` when the payload
-  // actually differs (per-file shallow check) so unchanged file blocks don't
-  // re-render and the user's scroll position / selection stays put.
+  // ---- Fetch commits once on mount --------------------------------------
+  const fetchCommits = useCallback(async () => {
+    setCommitsLoading(true);
+    setCommitsError(null);
+    try {
+      const result = await getIssueCommitsRequest(issueId);
+      setCommits(result.commits);
+    } catch (err) {
+      setCommitsError(
+        err instanceof ApiClientError ? err.message : "Failed to load commits",
+      );
+    } finally {
+      setCommitsLoading(false);
+    }
+  }, [issueId]);
+
+  useEffect(() => {
+    void fetchCommits();
+  }, [fetchCommits]);
+
+  // ---- Poll diff (suspend poll when commits are selected) ---------------
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     async function tick() {
       try {
-        const next = await getIssueDiffRequest(issueId);
+        const next = await getIssueDiffRequest(
+          issueId,
+          selectedShas.length > 0 ? selectedShas : undefined,
+        );
         if (cancelled) return;
         setDiff((prev) => mergeDiff(prev, next));
-        setError(null);
+        setDiffError(null);
       } catch (err) {
         if (cancelled) return;
-        setError(
+        setDiffError(
           err instanceof ApiClientError ? err.message : "Failed to load diff",
         );
       } finally {
         if (!cancelled) {
-          setLoading(false);
-          timer = setTimeout(tick, POLL_INTERVAL_MS);
+          setDiffLoading(false);
+          // When commits are selected the diff is static — no need to poll.
+          if (selectedShas.length === 0) {
+            timer = setTimeout(tick, POLL_INTERVAL_MS);
+          }
         }
       }
     }
+
     void tick();
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [issueId]);
+  }, [issueId, selectedShas]);
 
+  // ---- Derived values ---------------------------------------------------
   const files = diff?.files ?? EMPTY_FILES;
 
   const selectedIndex = useMemo(() => {
@@ -94,15 +132,38 @@ export function GitDiffContent({ issueId }: Props) {
   const selectedFile = selectedIndex >= 0 ? files[selectedIndex] : null;
   const selectedPath = selectedFile?.path ?? null;
 
-  // Reset the mobile scroll container whenever the selected file changes so
-  // the user starts at the top of the new diff instead of inheriting the
-  // previous file's scroll position.
   useEffect(() => {
     if (mobileScrollRef.current) {
       mobileScrollRef.current.scrollTop = 0;
     }
   }, [selectedPath]);
 
+  const totals = useMemo(() => {
+    let added = 0;
+    let removed = 0;
+    for (const f of files) {
+      added += f.additions;
+      removed += f.deletions;
+    }
+    return { added, removed };
+  }, [files]);
+
+  // ---- Commit selection -------------------------------------------------
+  const handleToggleCommit = useCallback((sha: string) => {
+    setSelectedShas((prev) =>
+      prev.includes(sha) ? prev.filter((s) => s !== sha) : [...prev, sha],
+    );
+    setDiffLoading(true);
+    setPinnedPath(null);
+  }, []);
+
+  const handleClearCommits = useCallback(() => {
+    setSelectedShas([]);
+    setDiffLoading(true);
+    setPinnedPath(null);
+  }, []);
+
+  // ---- File selection ---------------------------------------------------
   const scrollDesktopToFile = useCallback((path: string) => {
     const container = desktopScrollRef.current;
     const el = desktopFileRefs.current.get(path);
@@ -140,26 +201,15 @@ export function GitDiffContent({ issueId }: Props) {
     [],
   );
 
-  const totals = useMemo(() => {
-    let added = 0;
-    let removed = 0;
-    for (const f of files) {
-      added += f.additions;
-      removed += f.deletions;
-    }
-    return { added, removed };
-  }, [files]);
-
   const fileName = selectedFile
     ? selectedFile.path.split("/").pop() ?? selectedFile.path
     : null;
 
-  // Branch on a JS viewport hook so only one layout tree mounts. Toggling
-  // both trees with `md:hidden` showed mobile + desktop chrome together on
-  // some devices.
+  // ===== MOBILE LAYOUT ==================================================
   if (isMobile) {
     return (
       <div className="flex h-full min-h-0 flex-col">
+        {/* Mobile top bar */}
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-2 py-2">
           <Button
             type="button"
@@ -228,18 +278,18 @@ export function GitDiffContent({ issueId }: Props) {
           </div>
         </div>
 
-        {(loading || error) && (
+        {(diffLoading || diffError) && (
           <div className="flex shrink-0 items-center gap-2 px-3 py-1 text-[11px] text-muted-foreground">
-            {loading ? <Loader2 className="size-3 animate-spin" /> : null}
-            {error ? (
+            {diffLoading ? <Loader2 className="size-3 animate-spin" /> : null}
+            {diffError ? (
               <span className="text-destructive" role="alert">
-                {error}
+                {diffError}
               </span>
             ) : null}
           </div>
         )}
 
-        {loading && !diff ? (
+        {diffLoading && !diff ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
             <Loader2 className="mr-2 size-4 animate-spin" />
             Loading diff…
@@ -258,31 +308,71 @@ export function GitDiffContent({ issueId }: Props) {
                 </div>
               )}
             </div>
+            {/* File picker sheet — extended with Commits tab */}
             <Sheet open={mobileTreeOpen} onOpenChange={setMobileTreeOpen}>
               <SheetContent
                 side="left"
                 className="flex w-[85vw] max-w-[360px] flex-col p-0"
               >
-                <div className="shrink-0 border-b border-border/60 px-3 py-2">
-                  <SheetTitle className="text-sm">
-                    Files
-                    <span className="ml-2 font-mono text-[11px] font-normal text-muted-foreground">
-                      <span className="text-[color:var(--success)]">
-                        +{totals.added}
+                <Tabs
+                  defaultValue="files"
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <div className="shrink-0 border-b border-border/60 px-3 py-2">
+                    <SheetTitle className="sr-only">Navigation</SheetTitle>
+                    <TabsList className="w-full">
+                      <TabsTrigger value="commits" className="flex-1 text-xs">
+                        <GitCommitHorizontal className="mr-1 size-3" />
+                        Commits
+                        {selectedShas.length > 0 ? (
+                          <span className="ml-1 rounded-full bg-primary px-1 text-[9px] text-primary-foreground">
+                            {selectedShas.length}
+                          </span>
+                        ) : null}
+                      </TabsTrigger>
+                      <TabsTrigger value="files" className="flex-1 text-xs">
+                        <ListTree className="mr-1 size-3" />
+                        Files
+                        {files.length > 0 ? (
+                          <span className="ml-1 text-[9px] text-muted-foreground">
+                            {files.length}
+                          </span>
+                        ) : null}
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
+                  <TabsContent
+                    value="commits"
+                    className="min-h-0 flex-1 overflow-hidden"
+                  >
+                    <CommitList
+                      commits={commits}
+                      selectedShas={selectedShas}
+                      loading={commitsLoading}
+                      error={commitsError}
+                      onToggle={handleToggleCommit}
+                      onClearAll={handleClearCommits}
+                      onRetry={fetchCommits}
+                    />
+                  </TabsContent>
+                  <TabsContent
+                    value="files"
+                    className="min-h-0 flex-1 overflow-y-auto px-1 py-2"
+                  >
+                    <div className="shrink-0 px-1 pb-1 text-xs font-medium text-muted-foreground">
+                      Files
+                      <span className="ml-1.5 font-mono">
+                        <span className="text-[color:var(--success)]">+{totals.added}</span>
+                        <span className="ml-1 text-destructive">−{totals.removed}</span>
                       </span>
-                      <span className="ml-2 text-destructive">
-                        −{totals.removed}
-                      </span>
-                    </span>
-                  </SheetTitle>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
-                  <FileTree
-                    files={files}
-                    selectedPath={selectedPath}
-                    onSelect={handleSelect}
-                  />
-                </div>
+                    </div>
+                    <FileTree
+                      files={files}
+                      selectedPath={selectedPath}
+                      onSelect={handleSelect}
+                    />
+                  </TabsContent>
+                </Tabs>
               </SheetContent>
             </Sheet>
           </div>
@@ -291,8 +381,10 @@ export function GitDiffContent({ issueId }: Props) {
     );
   }
 
+  // ===== DESKTOP LAYOUT: 3 columns ======================================
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {/* Stats bar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span>
@@ -307,18 +399,32 @@ export function GitDiffContent({ issueId }: Props) {
               vs {diff.baseRef.slice(0, 7)}
             </span>
           ) : null}
+          {selectedShas.length > 0 ? (
+            <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+              <GitCommitHorizontal className="size-3" />
+              {selectedShas.length} commit{selectedShas.length === 1 ? "" : "s"} selected
+              <button
+                type="button"
+                onClick={handleClearCommits}
+                className="ml-0.5 text-primary/70 hover:text-primary"
+                aria-label="Clear commit selection"
+              >
+                ✕
+              </button>
+            </span>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
-          {loading ? <Loader2 className="size-3 animate-spin" /> : null}
-          {error ? (
+          {diffLoading ? <Loader2 className="size-3 animate-spin" /> : null}
+          {diffError ? (
             <span className="text-destructive" role="alert">
-              {error}
+              {diffError}
             </span>
           ) : null}
         </div>
       </div>
 
-      {loading && !diff ? (
+      {diffLoading && !diff ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
           <Loader2 className="mr-2 size-4 animate-spin" />
           Loading diff…
@@ -326,30 +432,70 @@ export function GitDiffContent({ issueId }: Props) {
       ) : (
         <ResizablePanelGroup
           direction="horizontal"
-          autoSaveId="git-diff-modal"
+          autoSaveId="git-diff-modal-3col"
           className="min-h-0 flex-1"
         >
+          {/* Column 1 — Commits */}
           <ResizablePanel
-            id="git-diff-tree"
+            id="git-diff-commits"
             order={1}
-            defaultSize={26}
+            defaultSize={22}
             minSize={15}
-            maxSize={50}
+            maxSize={40}
             className="!overflow-hidden"
           >
-            <div className="h-full min-h-0 overflow-y-auto border-r border-border/60 px-1 py-2">
-              <FileTree
-                files={files}
-                selectedPath={selectedPath}
-                onSelect={handleSelect}
+            <div className="h-full min-h-0 border-r border-border/60">
+              <CommitList
+                commits={commits}
+                selectedShas={selectedShas}
+                loading={commitsLoading}
+                error={commitsError}
+                onToggle={handleToggleCommit}
+                onClearAll={handleClearCommits}
+                onRetry={fetchCommits}
               />
             </div>
           </ResizablePanel>
+
           <ResizableHandle />
+
+          {/* Column 2 — File Tree */}
+          <ResizablePanel
+            id="git-diff-tree"
+            order={2}
+            defaultSize={22}
+            minSize={12}
+            maxSize={40}
+            className="!overflow-hidden"
+          >
+            <div className="flex h-full min-h-0 flex-col border-r border-border/60">
+              <div className="shrink-0 px-2 py-1.5">
+                <span className="text-xs font-medium text-foreground">
+                  Files
+                  {files.length > 0 ? (
+                    <span className="ml-1.5 rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground">
+                      {files.length}
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+                <FileTree
+                  files={files}
+                  selectedPath={selectedPath}
+                  onSelect={handleSelect}
+                />
+              </div>
+            </div>
+          </ResizablePanel>
+
+          <ResizableHandle />
+
+          {/* Column 3 — Diff Viewer */}
           <ResizablePanel
             id="git-diff-viewer"
-            order={2}
-            defaultSize={74}
+            order={3}
+            defaultSize={56}
             minSize={30}
             className="!overflow-hidden"
           >
@@ -359,7 +505,9 @@ export function GitDiffContent({ issueId }: Props) {
             >
               {files.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  No changes in this worktree.
+                  {selectedShas.length > 0
+                    ? "No file changes in selected commits."
+                    : "No changes in this worktree."}
                 </div>
               ) : (
                 files.map((file) => (
@@ -378,8 +526,10 @@ export function GitDiffContent({ issueId }: Props) {
   );
 }
 
-// Reuse previous file objects when nothing about that file changed, so
-// React.memo on DiffFileBlock can short-circuit and avoid jitter.
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
 function mergeDiff(
   prev: IssueDiffDTO | null,
   next: IssueDiffDTO,

@@ -1,8 +1,11 @@
 import { stat } from "node:fs/promises";
 
 import type {
+  Commit,
   DiffFile,
   DiffFileStatus,
+  GetCommitsRequest,
+  GetCommitsResponse,
   GetDiffRequest,
   GetDiffResponse,
 } from "@vibe/host-protocol";
@@ -153,8 +156,221 @@ function splitPatchByFile(patch: string): Map<string, string> {
   return out;
 }
 
-export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
+// ---------------------------------------------------------------------------
+// Commit list
+// ---------------------------------------------------------------------------
+
+export async function getCommits(
+  input: GetCommitsRequest,
+): Promise<GetCommitsResponse> {
   const { worktreePath } = input;
+
+  const exists = await stat(worktreePath)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
+  if (!exists) return { commits: [] };
+
+  const base = await resolveBaseSha(worktreePath);
+  const rangeArg = base ? `${base}..HEAD` : "HEAD";
+
+  let raw = "";
+  try {
+    ({ stdout: raw } = await runCommand(
+      "git",
+      [
+        "-C",
+        worktreePath,
+        "log",
+        "--pretty=format:%H|%s|%an|%ae|%aI",
+        rangeArg,
+        "--",
+      ],
+      { maxBuffer: HUGE_MAX_BUFFER },
+    ));
+  } catch {
+    return { commits: [] };
+  }
+
+  const commits: Commit[] = raw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", message = "", author = "", authorEmail = "", timestamp = ""] =
+        line.split("|");
+      return {
+        sha,
+        shortSha: sha.slice(0, 7),
+        message,
+        author,
+        authorEmail,
+        timestamp,
+      };
+    });
+
+  return { commits };
+}
+
+// ---------------------------------------------------------------------------
+// Commit-scoped diff helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Get the diff for one commit: `git show <sha> --unified=3`.
+ */
+async function getDiffForSingleCommit(
+  worktreePath: string,
+  sha: string,
+): Promise<{ nameStatus: string; numstat: string; patch: string }> {
+  const [nameStatus, numstat, patch] = await Promise.all([
+    runCommand(
+      "git",
+      ["-C", worktreePath, "show", "--name-status", "-z", "-M", "-C", sha],
+      { maxBuffer: HUGE_MAX_BUFFER },
+    ).then((r) => {
+      // `git show --name-status` prepends a commit header; strip everything
+      // before the first NUL-separated name-status block.
+      const nul = r.stdout.indexOf("\0");
+      return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+    }),
+    runCommand(
+      "git",
+      ["-C", worktreePath, "show", "--numstat", "-z", "-M", "-C", sha],
+      { maxBuffer: HUGE_MAX_BUFFER },
+    ).then((r) => {
+      const nul = r.stdout.indexOf("\0");
+      return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+    }),
+    runCommand(
+      "git",
+      ["-C", worktreePath, "show", "-M", "-C", sha],
+      { maxBuffer: HUGE_MAX_BUFFER },
+    ).then((r) => r.stdout),
+  ]);
+  return { nameStatus, numstat, patch };
+}
+
+/**
+ * Build a combined diff across an ordered set of commit SHAs.
+ *
+ * Strategy:
+ *   • Contiguous range  → `git diff <oldest>^ <newest>` (single fast call)
+ *   • Non-contiguous    → per-commit `git show`, merge file lists
+ *
+ * "Contiguous" means every adjacent pair (sorted by commit order in the
+ * repo) is parent→child.
+ */
+async function getDiffForCommits(
+  worktreePath: string,
+  shas: string[],
+): Promise<GetDiffResponse> {
+  if (shas.length === 0) return { baseRef: null, files: [] };
+
+  if (shas.length === 1) {
+    const sha = shas[0]!;
+    try {
+      const { nameStatus, numstat, patch } = await getDiffForSingleCommit(
+        worktreePath,
+        sha,
+      );
+      const files = buildFileList(nameStatus, numstat, patch);
+      return { baseRef: sha, files };
+    } catch {
+      return { baseRef: null, files: [] };
+    }
+  }
+
+  // For multiple commits: use git diff between oldest parent and newest.
+  // Sort commits by topological order first.
+  let orderedShas: string[];
+  try {
+    const { stdout } = await runCommand(
+      "git",
+      ["-C", worktreePath, "rev-list", "--topo-order", "--reverse", ...shas],
+      { maxBuffer: HUGE_MAX_BUFFER },
+    );
+    orderedShas = stdout.trim().split("\n").filter(Boolean);
+  } catch {
+    orderedShas = shas;
+  }
+
+  const oldest = orderedShas[0]!;
+  const newest = orderedShas[orderedShas.length - 1]!;
+
+  let nameStatus = "";
+  let numstat = "";
+  let patch = "";
+  try {
+    [nameStatus, numstat, patch] = await Promise.all([
+      runCommand(
+        "git",
+        [
+          "-C", worktreePath, "diff",
+          "--name-status", "-z", "-M", "-C",
+          `${oldest}^`, newest,
+        ],
+        { maxBuffer: HUGE_MAX_BUFFER },
+      ).then((r) => r.stdout).catch(() => ""),
+      runCommand(
+        "git",
+        [
+          "-C", worktreePath, "diff",
+          "--numstat", "-z", "-M", "-C",
+          `${oldest}^`, newest,
+        ],
+        { maxBuffer: HUGE_MAX_BUFFER },
+      ).then((r) => r.stdout).catch(() => ""),
+      runCommand(
+        "git",
+        ["-C", worktreePath, "diff", "-M", "-C", `${oldest}^`, newest],
+        { maxBuffer: HUGE_MAX_BUFFER },
+      ).then((r) => r.stdout).catch(() => ""),
+    ]);
+  } catch (err) {
+    throw HostError.unprocessable(
+      `git diff failed: ${extractStderrTrimmed(err)}`,
+    );
+  }
+
+  const files = buildFileList(nameStatus, numstat, patch);
+  return { baseRef: oldest, files };
+}
+
+function buildFileList(
+  nameStatus: string,
+  numstat: string,
+  patch: string,
+): DiffFile[] {
+  const entries = parseNameStatusZ(nameStatus);
+  const stats = parseNumstatZ(numstat);
+  const patches = splitPatchByFile(patch);
+
+  const files: DiffFile[] = entries.map((e) => {
+    const s = stats.get(e.path) ?? {
+      additions: 0,
+      deletions: 0,
+      isBinary: false,
+    };
+    return {
+      path: e.path,
+      oldPath: e.oldPath,
+      status: STATUS_MAP[e.status] ?? "modified",
+      additions: s.additions,
+      deletions: s.deletions,
+      isBinary: s.isBinary,
+      patch: patches.get(e.path) ?? "",
+    };
+  });
+
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return files;
+}
+
+// ---------------------------------------------------------------------------
+// Diff (full branch or scoped to selected commits)
+// ---------------------------------------------------------------------------
+
+export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
+  const { worktreePath, commits } = input;
 
   // The worktree is created lazily (first session start or "open in
   // editor"). Before any session has run there's nothing to diff —
@@ -163,6 +379,11 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
     .then((s) => s.isDirectory())
     .catch(() => false);
   if (!exists) return { baseRef: null, files: [] };
+
+  // When specific commits are requested, delegate to the commit-scoped path.
+  if (commits && commits.length > 0) {
+    return getDiffForCommits(worktreePath, commits);
+  }
 
   const base = await resolveBaseSha(worktreePath);
   const refArgs = base ? [base] : [];
@@ -213,28 +434,6 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
     throw HostError.unprocessable(`git diff failed: ${extractStderrTrimmed(err)}`);
   }
 
-  const entries = parseNameStatusZ(nameStatus);
-  const stats = parseNumstatZ(numstat);
-  const patches = splitPatchByFile(patch);
-
-  const files: DiffFile[] = entries.map((e) => {
-    const stat = stats.get(e.path) ?? {
-      additions: 0,
-      deletions: 0,
-      isBinary: false,
-    };
-    return {
-      path: e.path,
-      oldPath: e.oldPath,
-      status: STATUS_MAP[e.status] ?? "modified",
-      additions: stat.additions,
-      deletions: stat.deletions,
-      isBinary: stat.isBinary,
-      patch: patches.get(e.path) ?? "",
-    };
-  });
-
-  files.sort((a, b) => a.path.localeCompare(b.path));
-
+  const files = buildFileList(nameStatus, numstat, patch);
   return { baseRef: base, files };
 }

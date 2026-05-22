@@ -3,6 +3,7 @@ import type {
   CreateIssueInput,
   CreatePrInput,
   CreatePullRequestAccepted,
+  IssueCommitsDTO,
   IssueDiffDTO,
   IssueDTO,
   IssueKind,
@@ -155,8 +156,22 @@ export function stopPreviewRequest(issueId: string): Promise<void> {
   });
 }
 
-export function getIssueDiffRequest(issueId: string): Promise<IssueDiffDTO> {
-  return apiFetch<IssueDiffDTO>(`/api/v1/issues/${issueId}/diff`, {
+export function getIssueDiffRequest(
+  issueId: string,
+  commits?: string[],
+): Promise<IssueDiffDTO> {
+  const params = commits && commits.length > 0
+    ? `?commits=${commits.join(",")}`
+    : "";
+  return apiFetch<IssueDiffDTO>(`/api/v1/issues/${issueId}/diff${params}`, {
+    method: "GET",
+  });
+}
+
+export function getIssueCommitsRequest(
+  issueId: string,
+): Promise<IssueCommitsDTO> {
+  return apiFetch<IssueCommitsDTO>(`/api/v1/issues/${issueId}/commits`, {
     method: "GET",
   });
 }

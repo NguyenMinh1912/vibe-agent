@@ -19,6 +19,7 @@ import {
   commitStaged,
   createPullRequest,
   discardChanges,
+  getIssueCommits,
   getIssueDiff,
   getIssuePullRequest,
   getScmFileDiff,
@@ -175,6 +176,7 @@ export const inProcessHostClient: HostClient = {
 
   // ---- Issues / git ---------------------------------------------------
   getIssueDiff,
+  getIssueCommits,
   cleanupIssueResources,
   createPullRequest,
   getIssuePullRequest,

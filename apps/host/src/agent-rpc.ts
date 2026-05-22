@@ -11,6 +11,7 @@ import {
   CreateFolderRequestSchema,
   CreatePullRequestRequestSchema,
   EnsureIssueWorktreeRequestSchema,
+  GetCommitsRequestSchema,
   GetDiffRequestSchema,
   OpenEditorRequestSchema,
   ProcessHasRequestSchema,
@@ -30,7 +31,7 @@ import {
   startAgentRun,
 } from "./agent/runtime";
 import * as cicdRuntime from "./ci-cd/runtime";
-import { getDiff } from "./diff";
+import { getCommits, getDiff } from "./diff";
 import { openInVSCode } from "./editor";
 import { browseFolder } from "./filesystem/browse";
 import { createFolder } from "./filesystem/create-folder";
@@ -117,6 +118,7 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
 
   // ---- Diff / PR -----------------------------------------------------
   defineMethod("git.diff", GetDiffRequestSchema, getDiff),
+  defineMethod("git.commits", GetCommitsRequestSchema, getCommits),
   defineMethod("git.pr", CreatePullRequestRequestSchema, createPullRequest),
 
   // ---- Process primitives --------------------------------------------
