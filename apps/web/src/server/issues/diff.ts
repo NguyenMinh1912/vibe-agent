@@ -274,6 +274,16 @@ export async function getIssueDiff(
   return { baseRef: base, files };
 }
 
+// Defensive trim: some git versions emit a leading newline after `--format=`,
+// which would surface as an empty first record after splitting on NUL.
+function stripLeadingNul(text: string): string {
+  let i = 0;
+  while (i < text.length && (text[i] === "\n" || text[i] === "\r" || text[i] === "\t" || text[i] === " ")) {
+    i += 1;
+  }
+  return i === 0 ? text : text.slice(i);
+}
+
 function extractStderr(err: unknown): string {
   if (err && typeof err === "object" && "stderr" in err) {
     const s = (err as { stderr?: unknown }).stderr;
@@ -344,8 +354,12 @@ async function getIssueDiffForCommits(
     }
   })();
 
-  const diffRange = shas.length === 1 ? [newest] : [`${oldest}^`, newest];
-  const gitShowOrDiff = shas.length === 1 ? "show" : "diff";
+  const isSingle = shas.length === 1;
+  const diffRange = isSingle ? [newest] : [`${oldest}^`, newest];
+  const gitShowOrDiff = isSingle ? "show" : "diff";
+  // `git show` prepends a commit header; suppress it so the output is just
+  // the diff payload, matching `git diff`'s shape for the multi-commit path.
+  const suppressHeader = isSingle ? ["--format="] : [];
 
   let nameStatus = "";
   let numstat = "";
@@ -355,29 +369,17 @@ async function getIssueDiffForCommits(
     [nameStatus, numstat, patch] = await Promise.all([
       execFileP(
         "git",
-        ["-C", wt, gitShowOrDiff, "--name-status", "-z", "-M", "-C", ...diffRange],
+        ["-C", wt, gitShowOrDiff, ...suppressHeader, "--name-status", "-z", "-M", "-C", ...diffRange],
         { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => {
-        if (shas.length === 1) {
-          const nul = r.stdout.indexOf("\0");
-          return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
-        }
-        return r.stdout;
-      }),
+      ).then((r) => stripLeadingNul(r.stdout)),
       execFileP(
         "git",
-        ["-C", wt, gitShowOrDiff, "--numstat", "-z", "-M", "-C", ...diffRange],
+        ["-C", wt, gitShowOrDiff, ...suppressHeader, "--numstat", "-z", "-M", "-C", ...diffRange],
         { encoding: "utf8", maxBuffer: MAX_BUFFER },
-      ).then((r) => {
-        if (shas.length === 1) {
-          const nul = r.stdout.indexOf("\0");
-          return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
-        }
-        return r.stdout;
-      }),
+      ).then((r) => stripLeadingNul(r.stdout)),
       execFileP(
         "git",
-        ["-C", wt, gitShowOrDiff, "-M", "-C", ...diffRange],
+        ["-C", wt, gitShowOrDiff, ...suppressHeader, "-M", "-C", ...diffRange],
         { encoding: "utf8", maxBuffer: MAX_BUFFER },
       ).then((r) => r.stdout),
     ]);
