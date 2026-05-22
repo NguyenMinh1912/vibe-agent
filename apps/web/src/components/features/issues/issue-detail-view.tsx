@@ -22,10 +22,12 @@ import {
   InlinePriority,
   InlineStatus,
   InlineTitle,
+  InlineType,
   useInlineIssue,
 } from "./inline-issue-fields";
 import { useIssueDrawer } from "./issue-drawer";
 import { SubIssuesPanel } from "./sub-issues-panel";
+import { useProjectIssueTypes } from "./use-project-issue-types";
 
 type Props = {
   issue: IssueDTO;
@@ -38,6 +40,7 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
   const drawer = useIssueDrawer();
+  const issueTypes = useProjectIssueTypes(issue.projectId);
   const {
     sessions,
     loading,
@@ -154,6 +157,11 @@ export function IssueDetailView({ issue: initial }: Props) {
           <InlinePriority
             value={issue.priority}
             onSave={(priority) => save({ priority })}
+          />
+          <InlineType
+            value={issue.typeId}
+            issueTypes={issueTypes}
+            onSave={(typeId) => save({ typeId })}
           />
         </div>
         <p className="text-xs text-muted-foreground" suppressHydrationWarning>

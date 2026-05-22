@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { IssueTypeIcon } from "@/components/ui/issue-type-icon";
 import { PriorityIcon } from "@/components/ui/priority-icon";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { listIssueTypesRequest } from "@/lib/api-client";
@@ -386,10 +387,11 @@ function ValuePicker({
             id: t.id,
             label: t.name,
             icon: (
-              <span
-                className="inline-block size-2.5 rounded-full"
-                style={{ backgroundColor: t.color }}
-                aria-hidden
+              <IssueTypeIcon
+                icon={t.icon}
+                color={t.color}
+                name={t.name}
+                size={14}
               />
             ),
           }))}

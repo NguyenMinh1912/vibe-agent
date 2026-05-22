@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { IssueTypeIcon } from "@/components/ui/issue-type-icon";
 import { Label } from "@/components/ui/label";
 import {
   ApiClientError,
@@ -20,7 +21,9 @@ import {
   type IssueTypeDTO,
 } from "@/lib/validations/issue-type-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
+import { cn } from "@/lib/utils";
 
+import { IssueTypeIconPickerDialog } from "./issue-type-icon-picker-dialog";
 import { SectionCard } from "./section-card";
 
 type Props = {
@@ -30,16 +33,21 @@ type Props = {
 type RowDraft = {
   name: string;
   color: string;
+  icon: string | null;
 };
 
 const DEFAULT_NEW_COLOR = "#6B7280";
 
 function toDraft(type: IssueTypeDTO): RowDraft {
-  return { name: type.name, color: type.color };
+  return { name: type.name, color: type.color, icon: type.icon };
 }
 
 function isDirty(type: IssueTypeDTO, draft: RowDraft): boolean {
-  return draft.name.trim() !== type.name || draft.color !== type.color;
+  return (
+    draft.name.trim() !== type.name ||
+    draft.color !== type.color ||
+    draft.icon !== type.icon
+  );
 }
 
 export function IssueTypesSection({ project }: Props) {
@@ -47,10 +55,14 @@ export function IssueTypesSection({ project }: Props) {
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pickerOpenFor, setPickerOpenFor] = useState<string | "__new__" | null>(
+    null,
+  );
 
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState(DEFAULT_NEW_COLOR);
+  const [newIcon, setNewIcon] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [submittingNew, setSubmittingNew] = useState(false);
 
@@ -89,10 +101,11 @@ export function IssueTypesSection({ project }: Props) {
   async function handleSaveRow(type: IssueTypeDTO) {
     const draft = drafts[type.id];
     if (!draft) return;
-    const patch: { name?: string; color?: string } = {};
+    const patch: { name?: string; color?: string; icon?: string | null } = {};
     const trimmed = draft.name.trim();
     if (trimmed !== type.name) patch.name = trimmed;
     if (draft.color !== type.color) patch.color = draft.color;
+    if (draft.icon !== type.icon) patch.icon = draft.icon;
     if (Object.keys(patch).length === 0) return;
 
     const parsed = UpdateIssueTypeSchema.safeParse(patch);
@@ -151,6 +164,7 @@ export function IssueTypesSection({ project }: Props) {
     setCreating(true);
     setNewName("");
     setNewColor(DEFAULT_NEW_COLOR);
+    setNewIcon(null);
     setCreateError(null);
   }
 
@@ -158,6 +172,7 @@ export function IssueTypesSection({ project }: Props) {
     setCreating(false);
     setNewName("");
     setNewColor(DEFAULT_NEW_COLOR);
+    setNewIcon(null);
     setCreateError(null);
   }
 
@@ -168,6 +183,7 @@ export function IssueTypesSection({ project }: Props) {
     const parsed = CreateIssueTypeSchema.safeParse({
       name: newName,
       color: newColor,
+      icon: newIcon,
     });
     if (!parsed.success) {
       setCreateError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -190,11 +206,18 @@ export function IssueTypesSection({ project }: Props) {
     }
   }
 
+  const pickerDraft =
+    pickerOpenFor === "__new__"
+      ? { name: newName, color: newColor, icon: newIcon }
+      : pickerOpenFor
+        ? drafts[pickerOpenFor]
+        : null;
+
   return (
     <SectionCard
       id="issue-types"
       title="Issue types"
-      description="Categorize issues in this project. Each type has a name and a color used in lists and badges."
+      description="Categorize issues in this project. Each type has an icon, color, and name used in lists and badges."
     >
       {loadError ? (
         <p className="text-sm text-destructive" role="alert">
@@ -221,15 +244,13 @@ export function IssueTypesSection({ project }: Props) {
                     key={type.id}
                     className="flex flex-wrap items-center gap-2 rounded-md border bg-background px-2 py-2"
                   >
-                    <input
-                      type="color"
-                      aria-label={`Color for ${type.name}`}
-                      value={draft.color}
-                      onChange={(e) =>
-                        updateDraft(type.id, { color: e.target.value })
-                      }
+                    <IconButton
+                      icon={draft.icon}
+                      color={draft.color}
+                      name={trimmedName || type.name}
+                      onClick={() => setPickerOpenFor(type.id)}
                       disabled={busyId === type.id}
-                      className="h-8 w-8 cursor-pointer rounded border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                      ariaLabel={`Choose icon for ${type.name}`}
                     />
                     <Input
                       aria-label={`Name for ${type.name}`}
@@ -287,13 +308,13 @@ export function IssueTypesSection({ project }: Props) {
             >
               <Label className="text-xs font-medium">New issue type</Label>
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="color"
-                  aria-label="Color for new issue type"
-                  value={newColor}
-                  onChange={(e) => setNewColor(e.target.value)}
+                <IconButton
+                  icon={newIcon}
+                  color={newColor}
+                  name={newName || "New type"}
+                  onClick={() => setPickerOpenFor("__new__")}
                   disabled={submittingNew}
-                  className="h-8 w-8 cursor-pointer rounded border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                  ariaLabel="Choose icon for new issue type"
                 />
                 <Input
                   autoFocus
@@ -341,6 +362,58 @@ export function IssueTypesSection({ project }: Props) {
           )}
         </div>
       )}
+
+      {pickerDraft ? (
+        <IssueTypeIconPickerDialog
+          open={pickerOpenFor !== null}
+          onOpenChange={(open) => {
+            if (!open) setPickerOpenFor(null);
+          }}
+          initialIcon={pickerDraft.icon}
+          initialColor={pickerDraft.color}
+          initialName={pickerDraft.name}
+          onSubmit={({ icon, color }) => {
+            if (pickerOpenFor === "__new__") {
+              setNewIcon(icon);
+              setNewColor(color);
+            } else if (pickerOpenFor) {
+              updateDraft(pickerOpenFor, { icon, color });
+            }
+          }}
+        />
+      ) : null}
     </SectionCard>
+  );
+}
+
+function IconButton({
+  icon,
+  color,
+  name,
+  onClick,
+  disabled,
+  ariaLabel,
+}: {
+  icon: string | null;
+  color: string;
+  name: string;
+  onClick: () => void;
+  disabled?: boolean;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-md border border-input bg-background transition-colors",
+        "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "disabled:cursor-not-allowed disabled:opacity-50",
+      )}
+    >
+      <IssueTypeIcon icon={icon} color={color} name={name} size={20} />
+    </button>
   );
 }
