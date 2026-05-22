@@ -87,17 +87,17 @@ export {
   type UnsubscribeMessage,
 } from "./schemas/stream";
 export {
-  TmuxBootstrapRequestSchema,
-  TmuxHasSessionRequestSchema,
-  TmuxHasSessionResponseSchema,
-  TmuxKillSessionRequestSchema,
-  TmuxSendKeysRequestSchema,
-  type TmuxBootstrapRequest,
-  type TmuxHasSessionRequest,
-  type TmuxHasSessionResponse,
-  type TmuxKillSessionRequest,
-  type TmuxSendKeysRequest,
-} from "./schemas/tmux";
+  ProcessHasRequestSchema,
+  ProcessHasResponseSchema,
+  ProcessKillRequestSchema,
+  ProcessStartRequestSchema,
+  ProcessWriteRequestSchema,
+  type ProcessHasRequest,
+  type ProcessHasResponse,
+  type ProcessKillRequest,
+  type ProcessStartRequest,
+  type ProcessWriteRequest,
+} from "./schemas/process";
 export {
   TerminalOutputChunkSchema,
   TerminalOutputParamsSchema,

@@ -11,11 +11,12 @@ import { hosts } from "./hosts";
 import { projects } from "./projects";
 import { users } from "./users";
 
-// Persistent record of a global terminal tab. The actual interactive process
-// lives in tmux on the server; this row exists so the tab survives page
-// refreshes and is visible from any device for its owning user. The in-memory
-// cache in `src/server/terminal/global-terminal.ts` is rebuilt from these
-// rows on demand after a server restart.
+// Persistent record of a global terminal tab. The actual interactive
+// process lives in the ProcessHost on the server; this row exists so the
+// tab survives page refreshes and is visible from any device for its
+// owning user. The ProcessHost registry is in-memory only, so a server
+// restart marks every previously-running terminal as terminated — the
+// row stays but reopening the tab spawns a fresh process.
 export const globalTerminals = pgTable(
   "global_terminals",
   {
@@ -24,10 +25,11 @@ export const globalTerminals = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    // Name of the underlying tmux session. Stable for the lifetime of the row
-    // so we can reattach across server restarts (and recreate the tmux
-    // session under the same name if it was killed).
-    tmuxName: text("tmux_name").notNull().unique(),
+    // Stable identifier for the underlying ProcessHost handle. Unique
+    // across rows so concurrent terminals can't collide in the registry.
+    // Pre-VIBE-188 this column was named `tmux_name` and held a tmux
+    // session name; renamed in migration 0055.
+    processName: text("process_name").notNull().unique(),
     cwd: text("cwd").notNull(),
     // When set, this terminal is the project preview tab for the given
     // project — running the project's preview script in its repoPath. At

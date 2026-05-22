@@ -36,7 +36,7 @@ export type CicdStepStateRow = {
   name: string;
   status: CicdStepStatus;
   exitCode: number | null;
-  tmuxSessionName: string | null;
+  processName: string | null;
   logPath: string | null;
   logOffset: number;
   startedAt: number | null;
@@ -224,7 +224,7 @@ type CicdStepStateDbRow = {
   name: string;
   status: string;
   exit_code: number | null;
-  tmux_session_name: string | null;
+  process_name: string | null;
   log_path: string | null;
   log_offset: number;
   started_at: number | null;
@@ -259,7 +259,7 @@ function mapStepRow(row: CicdStepStateDbRow): CicdStepStateRow {
     name: row.name,
     status: row.status as CicdStepStatus,
     exitCode: row.exit_code,
-    tmuxSessionName: row.tmux_session_name,
+    processName: row.process_name,
     logPath: row.log_path,
     logOffset: row.log_offset,
     startedAt: row.started_at,

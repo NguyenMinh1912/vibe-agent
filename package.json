@@ -10,6 +10,7 @@
     "lint": "pnpm -r lint",
     "lint:staged": "pnpm --filter @vibe/web lint:staged",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --if-present test",
     "db:generate": "pnpm --filter @vibe/web db:generate",
     "db:migrate": "pnpm --filter @vibe/web db:migrate",
     "db:studio": "pnpm --filter @vibe/web db:studio",

@@ -72,13 +72,13 @@ export async function runStep(
   log.info("step spawned", {
     runId: ctx.runId,
     stepIndex: stepState.stepIndex,
-    tmux: spawned.tmuxSessionName,
+    process: spawned.processName,
     log: spawned.logPath,
   });
   repo.emitStepStarted({
     runId: ctx.runId,
     stepRunId: stepState.stepRunId,
-    tmuxSessionName: spawned.tmuxSessionName,
+    processName: spawned.processName,
     logPath: spawned.logPath,
     startedAt: Date.now(),
   });
@@ -88,7 +88,7 @@ export async function runStep(
     waitResult = await exec.waitForExit(
       {
         stepRunId: stepState.stepRunId,
-        tmuxSessionName: spawned.tmuxSessionName,
+        processName: spawned.processName,
         logPath: spawned.logPath,
       },
       ctx.abortSignal,

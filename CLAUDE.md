@@ -56,7 +56,7 @@ Project → Issues → GitWorktree (one per issue)
 
 **PTY streaming:** Sessions use `node-pty` to spawn `claude` (or `claude-code`) as a pseudo-terminal process. I/O is streamed to the browser via WebSocket or SSE. The browser renders it with `xterm.js`.
 
-**Session multiplexing:** Multiple concurrent sessions per issue are supported. They all run inside the same worktree but each gets its own tmux session/PTY, so concurrent edits are visible to all sessions on the filesystem.
+**Session multiplexing:** Multiple concurrent sessions per issue are supported. They all run inside the same worktree but each gets its own `node-pty` handle in the ProcessHost, so concurrent edits are visible to all sessions on the filesystem.
 
 ### Directory Layout
 
@@ -64,7 +64,8 @@ This is a **pnpm workspace** with two apps:
 
 - `apps/web` — the Next.js app (UI, API routes, business logic).
 - `apps/host` — a long-running Node.js service that owns every host-side
-  operation (tmux, claude CLI, git worktrees, filesystem, PR creation).
+  operation (ProcessHost / node-pty, claude CLI, git worktrees,
+  filesystem, PR creation).
   Currently a skeleton with `/health`; modules are still in `apps/web`
   and routes call them through the in-process `HostClient` at
   `apps/web/src/server/host/`. The plan to fully extract them lives in
@@ -78,8 +79,8 @@ before creating new files or directories.
 **API routes** follow the rules in
 [`docs/API_ARCHITECTURE.md`](./docs/API_ARCHITECTURE.md) — response envelope,
 error codes, Zod validation, auth guards. Read it before adding a handler.
-Routes that touch host-side concerns (filesystem, worktree, tmux, claude,
-git/gh, editor) MUST go through `getHostClient()` in
+Routes that touch host-side concerns (filesystem, worktree, ProcessHost,
+claude, git/gh, editor) MUST go through `getHostClient()` in
 `@/server/host`, never importing the underlying modules directly.
 
 High-level map:

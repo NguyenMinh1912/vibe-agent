@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
 # ---------- Base image ----------
-# Debian slim gives us a glibc base that plays nicely with `git`, `tmux`,
-# and the Claude Code CLI's spawned subprocesses.
+# Debian slim gives us a glibc base that plays nicely with `git`, the
+# prebuilt node-pty addon, and the Claude Code CLI's spawned subprocesses.
 FROM node:20-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -40,15 +40,18 @@ WORKDIR /app
 
 # Runtime tools the agent shells out to:
 #   - git           : creates/removes per-issue worktrees
-#   - tmux          : multiplexes Claude sessions inside each worktree
 #   - openssh-client: lets the embedded git use SSH remotes
 #   - ca-certificates: HTTPS for git/npm
+#   - procps        : provides `pgrep`, the EPERM fallback path in
+#                     ProcessHost's killProcessTree
+# (tmux removed in VIBE-188 — PTY handling moved to node-pty, the
+#  prebuilt binary ships in node_modules.)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         git \
-        tmux \
         openssh-client \
         ca-certificates \
+        procps \
         tini \
  && rm -rf /var/lib/apt/lists/*
 
@@ -90,7 +93,7 @@ EXPOSE 3000
 
 WORKDIR /app/apps/web
 
-# tini reaps zombie children — important because each session spawns
-# tmux + claude + tool subprocesses.
+# tini reaps zombie children — each session spawns a PTY shell, the
+# Claude Code CLI, and tool subprocesses.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

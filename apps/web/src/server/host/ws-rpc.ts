@@ -21,11 +21,11 @@ import {
   type EnsureIssueWorktreeRequest,
   type GetDiffRequest,
   type OpenEditorRequest,
+  type ProcessHasRequest,
+  type ProcessKillRequest,
+  type ProcessStartRequest,
+  type ProcessWriteRequest,
   type SearchProjectFilesRequest,
-  type TmuxBootstrapRequest,
-  type TmuxHasSessionRequest,
-  type TmuxKillSessionRequest,
-  type TmuxSendKeysRequest,
 } from "@vibe/host-protocol";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -53,7 +53,7 @@ import {
 import {
   GLOBAL_TERMINAL_SHELL_COMMAND,
   globalTerminalLogPath,
-  globalTerminalTmuxName,
+  globalTerminalProcessName,
   type GlobalTerminalDTO,
 } from "@/server/terminal/global-terminal";
 
@@ -155,22 +155,22 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     return EnsureIssueWorktreeResponseSchema.parse(result).worktreePath;
   };
 
-  const tmuxBootstrap = (body: TmuxBootstrapRequest) =>
-    rpc<null>("tmux.bootstrap", body).then(() => undefined);
-  const tmuxHasSession = (body: TmuxHasSessionRequest) =>
-    rpc("tmux.hasSession", body).then((raw) =>
+  const processStart = (body: ProcessStartRequest) =>
+    rpc<null>("process.start", body).then(() => undefined);
+  const processHas = (body: ProcessHasRequest) =>
+    rpc("process.has", body).then((raw) =>
       z.object({ exists: z.boolean() }).parse(raw),
     );
-  const tmuxKillSession = (body: TmuxKillSessionRequest) =>
-    rpc<null>("tmux.killSession", body).then(() => undefined);
-  const tmuxSendKeys = (body: TmuxSendKeysRequest) =>
-    rpc<null>("tmux.sendKeys", body).then(() => undefined);
+  const processKill = (body: ProcessKillRequest) =>
+    rpc<null>("process.kill", body).then(() => undefined);
+  const processWriteRpc = (body: ProcessWriteRequest) =>
+    rpc<null>("process.write", body).then(() => undefined);
 
-  // Avoid colliding with an orphaned tmux session from a previous boot —
-  // same logic the in-process and HTTP impls use.
-  async function chooseGlobalTerminalTmuxName(id: string): Promise<string> {
-    const desired = globalTerminalTmuxName(id);
-    const { exists } = await tmuxHasSession({ name: desired });
+  // Avoid colliding with an orphaned handle from a previous boot — same
+  // logic the in-process impl uses.
+  async function chooseGlobalTerminalProcessName(id: string): Promise<string> {
+    const desired = globalTerminalProcessName(id);
+    const { exists } = await processHas({ name: desired });
     return exists ? `vibe-gt-${id}` : desired;
   }
 
@@ -185,15 +185,13 @@ export function createWsRpcHostClient(hostId: string): HostClient {
         ListRunningSessionsResponseSchema.parse(raw),
       ),
 
-    // ---- Tmux primitives -------------------------------------------------
+    // ---- Process primitives ---------------------------------------------
 
-    tmuxBootstrap: (input) => tmuxBootstrap(input),
-    tmuxHasSession: async (name) =>
-      (await tmuxHasSession({ name })).exists,
-    tmuxKillSession: (name) => tmuxKillSession({ name }),
-    tmuxSendKeysLiteral: (name, data) =>
-      tmuxSendKeys({ name, data, raw: false }),
-    streamTmuxOutput: async (name, outputPath, signal) =>
+    processStart: (input) => processStart(input),
+    processHas: async (name) => (await processHas({ name })).exists,
+    processKill: (name) => processKill({ name }),
+    processWrite: (name, data) => processWriteRpc({ name, data }),
+    streamProcessOutput: async (name, outputPath, signal) =>
       terminalOutputSseStream(name, outputPath, signal),
 
     // ---- Agent runtime --------------------------------------------------
@@ -349,24 +347,23 @@ export function createWsRpcHostClient(hostId: string): HostClient {
           title,
           cwd,
           hostId,
-          tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          processName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         })
         .returning();
 
-      const tmuxName = await chooseGlobalTerminalTmuxName(row.id);
+      const processName = await chooseGlobalTerminalProcessName(row.id);
       await db
         .update(globalTerminals)
-        .set({ tmuxName, updatedAt: new Date() })
+        .set({ processName, updatedAt: new Date() })
         .where(eq(globalTerminals.id, row.id));
 
       try {
-        await tmuxBootstrap({
-          name: tmuxName,
+        await processStart({
+          name: processName,
           cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
-          pipeDelayMs: 800,
         });
       } catch (err) {
         await db
@@ -388,7 +385,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
         ),
       });
       if (!row) throw ApiError.notFound("Terminal not found");
-      await tmuxKillSession({ name: row.tmuxName });
+      await processKill({ name: row.processName });
       await db
         .delete(globalTerminals)
         .where(
@@ -408,18 +405,17 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       });
       if (!row) throw ApiError.notFound("Terminal not found");
 
-      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      const { exists } = await processHas({ name: row.processName });
       if (!exists) {
-        await tmuxBootstrap({
-          name: row.tmuxName,
+        await processStart({
+          name: row.processName,
           cwd: row.cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
-          pipeDelayMs: 800,
         });
       }
-      await tmuxSendKeys({ name: row.tmuxName, data, raw: false });
+      await processWriteRpc({ name: row.processName, data });
     },
 
     streamGlobalTerminalOutput: async (id, userId, signal) => {
@@ -431,20 +427,19 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       });
       if (!row) throw ApiError.notFound("Terminal not found");
 
-      const { exists } = await tmuxHasSession({ name: row.tmuxName });
+      const { exists } = await processHas({ name: row.processName });
       if (!exists) {
-        await tmuxBootstrap({
-          name: row.tmuxName,
+        await processStart({
+          name: row.processName,
           cwd: row.cwd,
           command: GLOBAL_TERMINAL_SHELL_COMMAND,
           initialPrompt: "",
           outputPath: globalTerminalLogPath(row.id),
-          pipeDelayMs: 800,
         });
       }
 
       return terminalOutputSseStream(
-        row.tmuxName,
+        row.processName,
         globalTerminalLogPath(row.id),
         signal,
       );

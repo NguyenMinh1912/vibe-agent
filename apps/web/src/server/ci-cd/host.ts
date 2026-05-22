@@ -1,20 +1,25 @@
 import "server-only";
 
 import { execFile } from "node:child_process";
-import { mkdir, rm, stat, writeFile, readFile, chmod, unlink } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
 import type { Step } from "@/lib/ci-cd/spec-schema";
-import { tmuxKillSession } from "@/server/sessions/tmux";
+import { processHost } from "@/server/process";
 
 import {
-  ciCdExitSentinelPath,
   ciCdLogPath,
+  ciCdProcessName,
   ciCdRunBranchName,
   ciCdSshKeyDir,
   ciCdSshKeyPath,
-  ciCdTmuxName,
   ciCdWorktreePath,
 } from "./paths";
 
@@ -96,8 +101,12 @@ export async function removeCiCdWorktree(input: {
 }
 
 // ---- Step execution -----------------------------------------------------
+//
+// In-process counterpart to apps/host/src/ci-cd/process-step.ts. Each
+// step spawns under the web ProcessHost's batch backend; exit codes
+// come from `handle.exited`.
 
-export type StartStepResult = { tmuxSessionName: string; logPath: string };
+export type StartStepResult = { processName: string; logPath: string };
 
 export async function startCiCdStep(input: {
   runId: string;
@@ -113,22 +122,22 @@ export async function startCiCdStep(input: {
   };
 }): Promise<StartStepResult> {
   const { runId, stepRunId, worktreePath, step, resolvedCredential } = input;
-  const name = ciCdTmuxName(runId, stepRunId);
+  const name = ciCdProcessName(runId, stepRunId);
   const log = ciCdLogPath(stepRunId);
-  const exitFile = ciCdExitSentinelPath(stepRunId);
-
-  // Always clear the exit sentinel first so waitCiCdStep won't read a
-  // stale value from a prior aborted run with the same ids.
-  await unlink(exitFile).catch(() => undefined);
-  await unlink(log).catch(() => undefined);
 
   if (step.type === "script") {
     const cwd = step.workingDir
       ? `${worktreePath}/${step.workingDir.replace(/^\/+/, "")}`
       : worktreePath;
-    const command = wrapShellWithSentinel(step.script, exitFile, step.env);
-    await spawnTmuxAndPipe({ name, cwd, command, log });
-    return { tmuxSessionName: name, logPath: log };
+    await processHost.start({
+      name,
+      cwd,
+      command: step.script,
+      env: step.env,
+      logPath: log,
+      mode: "batch",
+    });
+    return { processName: name, logPath: log };
   }
 
   // step.type === "ssh"
@@ -145,56 +154,41 @@ export async function startCiCdStep(input: {
   });
   await writeSshKeyfileIfNeeded(runId, stepRunId, resolvedCredential);
 
-  const command = wrapShellWithSentinel(remote, exitFile, {});
-  await spawnTmuxAndPipe({ name, cwd: worktreePath, command, log });
-  return { tmuxSessionName: name, logPath: log };
+  await processHost.start({
+    name,
+    cwd: worktreePath,
+    command: remote,
+    logPath: log,
+    mode: "batch",
+  });
+  return { processName: name, logPath: log };
 }
 
 export async function waitCiCdStep(input: {
   stepRunId: string;
-  tmuxSessionName: string;
+  processName: string;
   logPath: string;
 }): Promise<{ exitCode: number; logOffset: number }> {
-  const exitFile = ciCdExitSentinelPath(input.stepRunId);
-
-  // Poll until the tmux session has exited AND the sentinel exists.
-  // Sentinel-only check isn't enough because we want pipe-pane to have
-  // flushed its trailing output before we report logOffset.
-  //
-  // If tmux is killed externally (OOM, manual `tmux kill-session`,
-  // SIGKILL on the shell) the sentinel never lands. Without a grace
-  // timeout this loop would spin forever and the orchestrator would
-  // never finalise the run — visible to the user as a run permanently
-  // stuck at "running". After GRACE_AFTER_TMUX_GONE_MS with no
-  // sentinel, treat the step as a crash (exit code 137, the SIGKILL
-  // convention) and let the orchestrator move on.
-  const POLL_MS = 250;
-  const GRACE_AFTER_TMUX_GONE_MS = 2_000;
-  let tmuxGoneSince: number | null = null;
-  for (;;) {
-    const stillRunning = await tmuxSessionExists(input.tmuxSessionName);
-    const sentinel = await readSentinel(exitFile);
-    if (!stillRunning && sentinel != null) {
-      const logSize = await fileSize(input.logPath);
-      return { exitCode: sentinel, logOffset: logSize };
-    }
-    if (!stillRunning) {
-      if (tmuxGoneSince == null) tmuxGoneSince = Date.now();
-      if (Date.now() - tmuxGoneSince > GRACE_AFTER_TMUX_GONE_MS) {
-        const logSize = await fileSize(input.logPath);
-        return { exitCode: 137, logOffset: logSize };
-      }
-    } else {
-      tmuxGoneSince = null;
-    }
-    await sleep(POLL_MS);
+  const handle = processHost.get(input.processName);
+  if (!handle) {
+    // Process gone — web restart since spawn. Synthesise a kill-by-9
+    // exit so the orchestrator finalises the run.
+    const logSize = await fileSize(input.logPath);
+    return { exitCode: 137, logOffset: logSize };
   }
+  const info = await handle.exited;
+  const logSize = await fileSize(input.logPath);
+  // `code === null` means the process died by signal; treat as 137.
+  const exitCode = info.code ?? 137;
+  return { exitCode, logOffset: logSize };
 }
 
 export async function cancelCiCdStep(input: {
-  tmuxSessionName: string;
+  processName: string;
 }): Promise<void> {
-  await tmuxKillSession(input.tmuxSessionName).catch(() => undefined);
+  const handle = processHost.get(input.processName);
+  if (!handle) return;
+  await handle.kill("SIGKILL").catch(() => undefined);
 }
 
 // ---- Finalize -----------------------------------------------------------
@@ -247,9 +241,13 @@ export async function finalizeCiCdRun(input: {
 
 // ---- Streaming ----------------------------------------------------------
 
-// Reuses the same tail-based SSE format as session streams (see
-// in-process-stream.ts). Implemented inline to avoid coupling to the
-// session-specific pipe-pane assumption.
+// Same SSE wire format as session streams: `data: <base64>\n\n` per
+// chunk + 15s `: ping\n\n` heartbeats. Post-VIBE-188 the log file is
+// guaranteed to exist by the time `processHost.start` returns, so
+// there's no first-connect race to wait around for — but we keep a
+// brief stat-retry loop because finished CI/CD steps can be streamed
+// long after the process is gone and the log file might have been
+// rotated/removed between checks.
 export function streamCiCdStep(
   _stepRunId: string,
   logPath: string,
@@ -278,8 +276,6 @@ export function streamCiCdStep(
       };
       const { spawn } = await import("node:child_process");
 
-      // Wait briefly for the log file to exist; pipe-pane may not have
-      // flushed yet on first connect.
       for (let i = 0; i < 20; i++) {
         try {
           await stat(logPath);
@@ -314,72 +310,6 @@ export function streamCiCdStep(
 
 // ---- Internals ----------------------------------------------------------
 
-async function spawnTmuxAndPipe(input: {
-  name: string;
-  cwd: string;
-  command: string;
-  log: string;
-}): Promise<void> {
-  // Start the session with a holding `sleep` so the pane exists before
-  // pipe-pane attaches. Running the real command directly is racy:
-  // fast-failing scripts can end the session before pipe-pane attaches,
-  // producing "can't find pane". pipe-pane settings persist across
-  // respawn-pane, so the actual command's output is captured.
-  try {
-    await execFileP("tmux", [
-      "new-session",
-      "-d",
-      "-s",
-      input.name,
-      "-c",
-      input.cwd,
-      "sleep 86400",
-    ]);
-  } catch (err) {
-    throw tmuxError(err);
-  }
-  try {
-    await execFileP("tmux", [
-      "pipe-pane",
-      "-o",
-      "-t",
-      input.name,
-      `cat >> ${input.log}`,
-    ]);
-    await execFileP("tmux", [
-      "respawn-pane",
-      "-k",
-      "-c",
-      input.cwd,
-      "-t",
-      input.name,
-      input.command,
-    ]);
-  } catch (err) {
-    await tmuxKillSession(input.name).catch(() => undefined);
-    throw tmuxError(err);
-  }
-}
-
-async function tmuxSessionExists(name: string): Promise<boolean> {
-  try {
-    await execFileP("tmux", ["has-session", "-t", name]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function readSentinel(p: string): Promise<number | null> {
-  try {
-    const raw = (await readFile(p, "utf8")).trim();
-    const n = Number.parseInt(raw, 10);
-    return Number.isFinite(n) ? n : null;
-  } catch {
-    return null;
-  }
-}
-
 async function fileSize(p: string): Promise<number> {
   try {
     const s = await stat(p);
@@ -387,24 +317,6 @@ async function fileSize(p: string): Promise<number> {
   } catch {
     return 0;
   }
-}
-
-function wrapShellWithSentinel(
-  script: string,
-  exitFile: string,
-  env: Record<string, string> | undefined,
-): string {
-  const envPrelude = env
-    ? Object.entries(env)
-        .map(([k, v]) => `export ${k}=${shellSingleQuote(v)}\n`)
-        .join("")
-    : "";
-  // Separate statements with newlines, not `;`. The user's script comes
-  // from a YAML `|` literal and typically ends with a newline; a `;`
-  // right after that newline is a syntax error ("Syntax error: ';'
-  // unexpected"), whereas blank lines between statements are valid.
-  const body = `${envPrelude}set +e\n${script}\nSTATUS=$?\necho $STATUS > ${shellSingleQuote(exitFile)}\nexit $STATUS`;
-  return `sh -c ${shellSingleQuote(body)}`;
 }
 
 function buildSshCommand(input: {
@@ -495,13 +407,4 @@ function worktreeError(err: unknown): ApiError {
     return ApiError.unprocessable("git is not installed on the server");
   }
   return ApiError.unprocessable(`git worktree failed: ${stderr.trim()}`);
-}
-
-function tmuxError(err: unknown): ApiError {
-  const code = (err as { code?: string } | null)?.code;
-  if (code === "ENOENT") {
-    return ApiError.unprocessable("tmux is not installed on the server");
-  }
-  const stderr = extractStderr(err);
-  return ApiError.unprocessable(`tmux command failed: ${stderr.trim()}`);
 }

@@ -16,13 +16,13 @@ import {
   allocateNextIssueNumber,
   findProjectById,
 } from "@/server/projects/project.repository";
+import { getHostClient } from "@/server/host";
 import { publishSessionEvent } from "@/server/sessions/session.events";
 import {
   deleteSession as deleteSessionRow,
   findLatestAgentSessionByIssue,
   listSessionsByIssue,
 } from "@/server/sessions/session.repository";
-import { tmuxKillSession } from "@/server/sessions/tmux";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
 
 import { publishIssueEvent } from "./issue.events";
@@ -230,8 +230,8 @@ export async function cleanupIssueResources(
 
   const sessions = await listSessionsByIssue(id);
   for (const s of sessions) {
-    if (s.tmuxSessionName) {
-      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    if (s.processName) {
+      await getHostClient().processKill(s.processName).catch(() => undefined);
     }
     await deleteSessionRow(s.id).catch(() => undefined);
     publishSessionEvent(id, { type: "session.deleted", sessionId: s.id });
@@ -256,8 +256,8 @@ export async function deleteIssue(id: string): Promise<void> {
   // DB cascade will clean up session rows, agent events, and logs.
   const sessions = await listSessionsByIssue(id);
   for (const s of sessions) {
-    if (s.tmuxSessionName) {
-      await tmuxKillSession(s.tmuxSessionName).catch(() => undefined);
+    if (s.processName) {
+      await getHostClient().processKill(s.processName).catch(() => undefined);
     }
   }
   const project = await findProjectById(issue.projectId);

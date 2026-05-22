@@ -9,26 +9,20 @@ import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { globalTerminals } from "@/lib/db/schema";
 import { currentHostId } from "@/server/host/context";
-import {
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-  tmuxPipePane,
-  tmuxSendKeysLiteral,
-} from "@/server/sessions/tmux";
+import { processHost } from "@/server/process";
 
 // Global terminal sessions are not tied to an issue or a project. Each tab is
 // persisted as a `global_terminals` row so it survives page refreshes and is
-// visible from any device. The actual interactive process lives in tmux on
-// the server; the in-memory map below is just a hot cache that's lazily
-// rehydrated from the DB after a server restart.
+// visible from any device. The actual interactive process lives in the
+// ProcessHost registry; the in-memory map below is just a hot cache that's
+// lazily rehydrated from the DB after a server restart.
 
 // Conventions exported for the HTTP HostClient impl to reuse — both the
 // in-process and HTTP paths should pick the same name and log path so a
 // terminal created via one can be talked to via the other.
 export const GLOBAL_TERMINAL_SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
 
-export function globalTerminalTmuxName(id: string): string {
+export function globalTerminalProcessName(id: string): string {
   return `vibe-gt-${id.slice(0, 8)}`;
 }
 
@@ -41,15 +35,11 @@ const SHELL_COMMAND = GLOBAL_TERMINAL_SHELL_COMMAND;
 type CachedTerminal = {
   id: string;
   userId: string;
-  tmuxName: string;
+  processName: string;
   cwd: string;
 };
 
 const terminals = new Map<string, CachedTerminal>();
-
-function tmuxNameFor(id: string): string {
-  return globalTerminalTmuxName(id);
-}
 
 function logPathFor(id: string): string {
   return globalTerminalLogPath(id);
@@ -69,19 +59,22 @@ function toDTO(row: {
   return { id: row.id, title: row.title, cwd: row.cwd };
 }
 
-// Ensure the tmux session backing this terminal exists. tmux dies when the
-// host reboots (or someone runs `tmux kill-server`); in that case the DB row
-// outlives it and we transparently recreate the session under the same name.
-// Scrollback is lost but the tab identity and title are preserved.
-async function ensureTmux(term: CachedTerminal): Promise<void> {
-  if (await tmuxHasSession(term.tmuxName)) return;
-  await tmuxBootstrap({
-    name: term.tmuxName,
+/**
+ * Ensure a live PTY exists for this terminal. ProcessHost handles live
+ * across the lifetime of the web process only — a server restart wipes
+ * the in-memory registry, so the DB row outlives any handle. When the
+ * row exists but the handle is gone, we transparently spawn a fresh
+ * shell under the same name. Scrollback from before the restart is
+ * lost.
+ */
+async function ensureProcess(term: CachedTerminal): Promise<void> {
+  if (processHost.has(term.processName)) return;
+  await processHost.start({
+    name: term.processName,
     cwd: term.cwd,
     command: SHELL_COMMAND,
-    initialPrompt: "",
-    outputPath: logPathFor(term.id),
-    pipeDelayMs: 800,
+    logPath: logPathFor(term.id),
+    mode: "pty",
   });
 }
 
@@ -100,7 +93,7 @@ async function loadTerminal(
   const term: CachedTerminal = {
     id: row.id,
     userId: row.userId,
-    tmuxName: row.tmuxName,
+    processName: row.processName,
     cwd: row.cwd,
   };
   terminals.set(id, term);
@@ -110,10 +103,10 @@ async function loadTerminal(
 export async function listGlobalTerminals(
   userId: string,
 ): Promise<GlobalTerminalDTO[]> {
-  // Each terminal is tied to the host its tmux session lives on
+  // Each terminal is tied to the host its process lives on
   // (`global_terminals.host_id`). When the user has a host selected
   // we only surface terminals that belong to it — otherwise the panel
-  // would lie about reality since attaching to a tmux on another
+  // would lie about reality since attaching to a process on another
   // machine is impossible. With no selection, show legacy terminals
   // whose host_id is null so existing single-host installs aren't
   // affected.
@@ -142,9 +135,9 @@ export async function createGlobalTerminal(
   // Stamp the host this terminal is bound to. `currentHostId()` is
   // set by the route's `withHostContext` wrapper. Operations against
   // this row (delete, attach, send-input, stream) need the host id
-  // later to know which machine's tmux owns the session.
+  // later to know which machine's ProcessHost owns the handle.
   const hostId = currentHostId() ?? null;
-  // Insert first to claim a UUID and reserve a unique tmux name.
+  // Insert first to claim a UUID and reserve a unique process name.
   const [row] = await db
     .insert(globalTerminals)
     .values({
@@ -153,31 +146,30 @@ export async function createGlobalTerminal(
       cwd,
       hostId,
       // Placeholder; replaced below once we know the row id.
-      tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      processName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     })
     .returning();
 
-  const desiredName = tmuxNameFor(row.id);
-  // Avoid colliding with an orphaned tmux session left by a previous run.
-  const tmuxName = (await tmuxHasSession(desiredName))
+  const desiredName = globalTerminalProcessName(row.id);
+  // Avoid colliding with an orphaned handle left by a previous run.
+  const processName = processHost.has(desiredName)
     ? `vibe-gt-${row.id}`
     : desiredName;
 
   await db
     .update(globalTerminals)
-    .set({ tmuxName, updatedAt: new Date() })
+    .set({ processName, updatedAt: new Date() })
     .where(eq(globalTerminals.id, row.id));
 
-  await tmuxBootstrap({
-    name: tmuxName,
+  await processHost.start({
+    name: processName,
     cwd,
     command: SHELL_COMMAND,
-    initialPrompt: "",
-    outputPath: logPathFor(row.id),
-    pipeDelayMs: 800,
+    logPath: logPathFor(row.id),
+    mode: "pty",
   });
 
-  terminals.set(row.id, { id: row.id, userId, tmuxName, cwd });
+  terminals.set(row.id, { id: row.id, userId, processName, cwd });
   return { id: row.id, title, cwd };
 }
 
@@ -203,7 +195,8 @@ export async function deleteGlobalTerminal(
     where: and(eq(globalTerminals.id, id), eq(globalTerminals.userId, userId)),
   });
   if (!row) throw ApiError.notFound("Terminal not found");
-  await tmuxKillSession(row.tmuxName);
+  const handle = processHost.get(row.processName);
+  if (handle) await handle.kill("SIGKILL").catch(() => undefined);
   await db
     .delete(globalTerminals)
     .where(and(eq(globalTerminals.id, id), eq(globalTerminals.userId, userId)));
@@ -216,8 +209,12 @@ export async function sendGlobalTerminalInput(
   data: string,
 ): Promise<void> {
   const term = await loadTerminal(id, userId);
-  await ensureTmux(term);
-  await tmuxSendKeysLiteral(term.tmuxName, data);
+  await ensureProcess(term);
+  const handle = processHost.get(term.processName);
+  if (!handle) {
+    throw ApiError.notFound("Terminal process is no longer running");
+  }
+  handle.write(data);
 }
 
 export async function streamGlobalTerminalOutput(
@@ -226,19 +223,10 @@ export async function streamGlobalTerminalOutput(
   signal: AbortSignal,
 ): Promise<ReadableStream<Uint8Array>> {
   const term = await loadTerminal(id, userId);
-  await ensureTmux(term);
+  await ensureProcess(term);
 
   const file = logPathFor(id);
   const encoder = new TextEncoder();
-
-  // Same approach as session streaming: only re-enable pipe-pane if the log
-  // file is missing, since `tmux pipe-pane -o` toggles.
-  try {
-    const { stat } = await import("node:fs/promises");
-    await stat(file);
-  } catch {
-    await tmuxPipePane(term.tmuxName, file).catch(() => undefined);
-  }
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -268,6 +256,9 @@ export async function streamGlobalTerminalOutput(
 
       let tail = startTail();
 
+      // ProcessHost wires its log sink synchronously before the child
+      // spawns, so the file always exists once `ensureProcess`
+      // resolves — no need for the pre-VIBE-188 tail retry.
       const retryTimer = setTimeout(() => {
         if (closed) return;
         if (tail.exitCode !== null) {

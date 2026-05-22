@@ -2,21 +2,13 @@ import "server-only";
 
 import { spawn } from "node:child_process";
 
-import { tmuxPipePane } from "@/server/sessions/tmux";
-
 /**
- * SSE-formatted ReadableStream that tails a tmux-piped log file directly
- * from this process. Same wire format used by the in-process session
- * stream and global-terminal stream routes have been emitting since
- * before the host service existed: `data: <base64>\n\n` per chunk plus a
- * 15s `: ping\n\n` heartbeat.
- *
- * Re-enables `pipe-pane` only on first connect (when the log file
- * doesn't exist yet); `pipe-pane -o` toggles, so calling it again on an
- * already-piping pane would silence it.
+ * SSE-formatted ReadableStream that tails the log file ProcessHost
+ * writes for a session/terminal. Frame format: `data: <base64>\n\n`
+ * per chunk plus a 15s `: ping\n\n` heartbeat.
  */
-export function inProcessStreamTmuxOutput(
-  name: string,
+export function inProcessStreamProcessOutput(
+  _name: string,
   outputPath: string,
   signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
@@ -43,13 +35,6 @@ export function inProcessStreamTmuxOutput(
         }
       };
 
-      try {
-        const { stat } = await import("node:fs/promises");
-        await stat(outputPath);
-      } catch {
-        await tmuxPipePane(name, outputPath).catch(() => undefined);
-      }
-
       const startTail = (): ReturnType<typeof spawn> => {
         const proc = spawn("tail", ["-c", "+1", "-f", outputPath], {
           stdio: ["ignore", "pipe", "pipe"],
@@ -63,7 +48,7 @@ export function inProcessStreamTmuxOutput(
 
       let tail = startTail();
 
-      // Retry once after 200ms if tmux hasn't flushed any output yet.
+      // Retry once after 200ms if the writer hasn't flushed any output yet.
       const retryTimer = setTimeout(() => {
         if (closed) return;
         if (tail.exitCode !== null) {

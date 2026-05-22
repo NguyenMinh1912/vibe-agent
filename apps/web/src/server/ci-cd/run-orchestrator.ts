@@ -77,25 +77,25 @@ export async function runOrchestrator(input: {
           });
         }
 
-        const { tmuxSessionName, logPath } = await host.startCiCdStep({
+        const { processName, logPath } = await host.startCiCdStep({
           runId,
           stepRunId: stepRow.id,
           worktreePath: wt,
           step,
           resolvedCredential,
         });
-        await updateStepRun(stepRow.id, { tmuxSessionName, logPath });
+        await updateStepRun(stepRow.id, { processName, logPath });
 
         const { exitCode, logOffset } = await host.waitCiCdStep({
           stepRunId: stepRow.id,
-          tmuxSessionName,
+          processName,
           logPath,
         });
 
-        // If a cancel landed while we were waiting on tmux, leave the
-        // step row alone — the cancel route already set it to
-        // "cancelled" and reading back the exit code from a killed
-        // process would write the wrong status.
+        // If a cancel landed while we were waiting, leave the step
+        // row alone — the cancel route already set it to "cancelled"
+        // and reading back the exit code from a killed process would
+        // write the wrong status.
         if (await isCancelled(runId)) return;
 
         await updateStepRun(stepRow.id, {

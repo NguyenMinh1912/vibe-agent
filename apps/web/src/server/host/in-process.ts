@@ -27,14 +27,9 @@ import {
   unstageFiles,
 } from "@/server/issues";
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
+import { processHost } from "@/server/process";
 import * as agent from "@/server/sessions/agent";
 import * as sessionService from "@/server/sessions/session.service";
-import {
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-  tmuxSendKeysLiteral,
-} from "@/server/sessions/tmux";
 import { ensureIssueWorktree } from "@/server/sessions/worktree";
 import {
   createGlobalTerminal,
@@ -53,7 +48,7 @@ import {
   reattachAgentRunInProcess,
   startAgentRunInProcess,
 } from "./in-process-agent-runtime";
-import { inProcessStreamTmuxOutput } from "./in-process-stream";
+import { inProcessStreamProcessOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
 /**
@@ -69,13 +64,36 @@ import type { HostClient } from "./protocol";
  * order during module init doesn't leave us with `undefined` methods.
  */
 export const inProcessHostClient: HostClient = {
-  // ---- Tmux primitives ------------------------------------------------
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-  tmuxSendKeysLiteral,
-  streamTmuxOutput: async (name, outputPath, signal) =>
-    inProcessStreamTmuxOutput(name, outputPath, signal),
+  // ---- Process primitives ---------------------------------------------
+  // ProcessHost truncates the log on open, so callers always get a
+  // file-tail that starts at byte 0 after a (re)start.
+  processStart: async (input) => {
+    await processHost.start({
+      name: input.name,
+      cwd: input.cwd,
+      command: input.command,
+      logPath: input.outputPath,
+      mode: "pty",
+    });
+    if (input.initialPrompt.trim().length > 0) {
+      const handle = processHost.get(input.name);
+      if (handle) {
+        handle.write(input.initialPrompt);
+        handle.write("\r");
+      }
+    }
+  },
+  processHas: async (name) => processHost.has(name),
+  processKill: async (name) => {
+    const handle = processHost.get(name);
+    if (handle) await handle.kill("SIGKILL").catch(() => undefined);
+  },
+  processWrite: async (name, data) => {
+    const handle = processHost.get(name);
+    if (handle) handle.write(data);
+  },
+  streamProcessOutput: async (name, outputPath, signal) =>
+    inProcessStreamProcessOutput(name, outputPath, signal),
 
   // ---- Agent runtime --------------------------------------------------
   // The runtime singleton lives in `in-process-agent-runtime.ts` — it

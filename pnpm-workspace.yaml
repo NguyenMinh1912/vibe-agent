@@ -7,4 +7,5 @@ ignoredBuiltDependencies:
   - unrs-resolver
 
 onlyBuiltDependencies:
+  - "@homebridge/node-pty-prebuilt-multiarch"
   - better-sqlite3

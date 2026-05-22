@@ -5,11 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { globalTerminals } from "@/lib/db/schema";
-import {
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-} from "@/server/sessions/tmux";
+import { processHost } from "@/server/process";
 import { type GlobalTerminalDTO } from "@/server/terminal";
 
 import { findProjectById } from "./project.repository";
@@ -19,8 +15,14 @@ import { findProjectById } from "./project.repository";
 // shell. The link from project → terminal is held by `previewProjectId` on
 // the global_terminals row, with at most one such terminal per (user,
 // project) enforced by a partial unique index.
+//
+// The preview process is interactive: the wrapped command exec-replaces
+// into the user's login shell once the preview script exits, so the
+// user can keep typing in the same panel. ProcessHost runs it in PTY
+// mode for the same reason — line editing, ANSI, alt-screen all need
+// real terminal semantics.
 
-function tmuxNameFor(terminalId: string): string {
+function processNameFor(terminalId: string): string {
   return `vibe-pp-${terminalId.slice(0, 8)}`;
 }
 
@@ -55,15 +57,15 @@ export async function findProjectPreviewTerminal(
     ),
   });
   if (!row) return null;
-  // If tmux died (host reboot, manual kill), report null so the UI shows
-  // "not running" — clicking start will recreate the session.
-  if (!(await tmuxHasSession(row.tmuxName))) return null;
+  // If the process died (web restart, manual kill), report null so the
+  // UI shows "not running" — clicking start will recreate it.
+  if (!processHost.has(row.processName)) return null;
   return toDTO(row);
 }
 
 // Starts (or restarts) the project preview. Any existing preview terminal
 // for this (user, project) is torn down first so we never leave an orphan
-// tmux process or stale row.
+// process or stale row.
 export async function startOrRestartProjectPreview(
   userId: string,
   projectId: string,
@@ -88,32 +90,33 @@ export async function startOrRestartProjectPreview(
       title,
       cwd: project.repoPath,
       previewProjectId: projectId,
-      tmuxName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      processName: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     })
     .returning();
 
-  const desiredName = tmuxNameFor(row.id);
-  const tmuxName = (await tmuxHasSession(desiredName))
+  const desiredName = processNameFor(row.id);
+  const processName = processHost.has(desiredName)
     ? `vibe-pp-${row.id}`
     : desiredName;
 
   await db
     .update(globalTerminals)
-    .set({ tmuxName, updatedAt: new Date() })
+    .set({ processName, updatedAt: new Date() })
     .where(eq(globalTerminals.id, row.id));
 
   try {
-    await tmuxBootstrap({
-      name: tmuxName,
+    await processHost.start({
+      name: processName,
       cwd: project.repoPath,
       command,
-      initialPrompt: "",
-      outputPath: logPathFor(row.id),
+      logPath: logPathFor(row.id),
+      mode: "pty",
     });
   } catch (err) {
-    // Roll the row back so a failed bootstrap doesn't leave a phantom
+    // Roll the row back so a failed spawn doesn't leave a phantom
     // preview tab in the database.
-    await tmuxKillSession(tmuxName);
+    const handle = processHost.get(processName);
+    if (handle) await handle.kill("SIGKILL").catch(() => undefined);
     await db.delete(globalTerminals).where(eq(globalTerminals.id, row.id));
     throw err;
   }
@@ -132,6 +135,7 @@ export async function stopProjectPreview(
     ),
   });
   if (!row) return;
-  await tmuxKillSession(row.tmuxName);
+  const handle = processHost.get(row.processName);
+  if (handle) await handle.kill("SIGKILL").catch(() => undefined);
   await db.delete(globalTerminals).where(eq(globalTerminals.id, row.id));
 }

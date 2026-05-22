@@ -1,0 +1,22 @@
+/**
+ * ProcessHost — spawn/manage processes the host operates on behalf of
+ * the web app. Two backends share one `ProcessHandle` interface:
+ *   - `pty`  : interactive terminals (session shells, global terminals,
+ *              project preview).
+ *   - `batch`: one-shot scripts (CI/CD steps).
+ */
+
+import { createProcessHost } from "./registry";
+import type { ProcessHost } from "./types";
+
+export { createProcessHost } from "./registry";
+export type {
+  ExitInfo,
+  ProcessHandle,
+  ProcessHost,
+  ProcessMode,
+  StartOptions,
+} from "./types";
+
+/** Singleton instance. */
+export const processHost: ProcessHost = createProcessHost();

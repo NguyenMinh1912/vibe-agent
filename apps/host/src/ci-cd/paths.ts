@@ -19,16 +19,12 @@ export function ciCdRunBranchName(runId: string): string {
   return `vibe/ci-cd-${runId}`;
 }
 
-export function ciCdTmuxName(runId: string, stepRunId: string): string {
+export function ciCdProcessName(runId: string, stepRunId: string): string {
   return `vibe-ci-${SHORT(runId)}-${SHORT(stepRunId)}`;
 }
 
 export function ciCdLogPath(stepRunId: string): string {
   return `/tmp/vibe-ci-${stepRunId}.log`;
-}
-
-export function ciCdExitSentinelPath(stepRunId: string): string {
-  return `/tmp/vibe-ci-${stepRunId}.exit`;
 }
 
 export const CI_CD_KEYS_ROOT = "/tmp/vibe-ci-keys";

@@ -3,7 +3,8 @@
  * split during the VIBE-157 refactor into four focused files:
  *
  *  - `./worktree`        — git worktree lifecycle
- *  - `./tmux-step`       — tmux spawn + waitForExit + killStep
+ *  - `./process-step`    — ProcessHost-backed spawn / waitForExit / kill
+ *                          (replaced the tmux-driven impl in VIBE-188)
  *  - `./ssh-credentials` — per-step keyfile writes + buildSshCommand
  *  - `./commit`          — auto-commit on finalize
  *
@@ -22,11 +23,11 @@ export {
 export {
   killStep,
   spawnStep,
-  tmuxSessionExists,
+  stepProcessExists,
   waitForExit,
   type SpawnStepResult,
   type WaitForExitResult,
-} from "./tmux-step";
+} from "./process-step";
 
 export {
   removeCredentialTempfiles,

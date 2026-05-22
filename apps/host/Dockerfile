@@ -2,18 +2,18 @@
 
 # ---------- Local host agent ----------
 # This image runs `apps/host` (the `vibe-agent` CLI) — the long-running
-# process that owns tmux, git worktrees, the Claude Code CLI, and the
-# SQLite outbox on a user's machine. It dials a paired web app over WS
-# and posts agent events back through the outbox relay; there is no
-# inbound HTTP port.
+# process that owns the ProcessHost (node-pty), git worktrees, the
+# Claude Code CLI, and the SQLite outbox on a user's machine. It dials
+# a paired web app over WS and posts agent events back through the
+# outbox relay; there is no inbound HTTP port.
 #
 # Build from the repo root so the pnpm workspace context is available:
 #   docker build -f apps/host/Dockerfile -t vibe-agent:host .
 
 # ---------- Base image ----------
-# Debian slim gives a glibc base that better-sqlite3's prebuilt binaries
-# resolve cleanly against, and the runtime tools the host shells out to
-# (git, tmux, gh, claude) all install via apt or npm here.
+# Debian slim gives a glibc base that better-sqlite3's and node-pty's
+# prebuilt binaries resolve cleanly against, and the runtime tools the
+# host shells out to (git, gh, claude) all install via apt or npm here.
 FROM node:20-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -75,20 +75,23 @@ WORKDIR /app/apps/host
 
 # Runtime tools the host shells out to via child_process:
 #   - git           : creates/removes per-issue worktrees, diffs
-#   - tmux          : multiplexes Claude sessions inside each worktree
 #   - gh            : `gh pr create` from the host (optional but expected)
 #   - openssh-client: lets the embedded git use SSH remotes
 #   - ca-certificates: HTTPS for git, npm, the outbox relay, agent WS
-#   - tini          : reaps zombies — every run spawns tmux + claude +
-#                     tail + tool subprocesses
+#   - procps        : provides `pgrep`, the EPERM fallback path in
+#                     ProcessHost's killProcessTree
+#   - tini          : reaps zombies — every session spawns a PTY shell +
+#                     claude + tail + tool subprocesses
+# (tmux removed in VIBE-188 — PTY handling moved to the prebuilt
+#  node-pty addon shipped in node_modules.)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         git \
-        tmux \
         openssh-client \
         ca-certificates \
         curl \
         gnupg \
+        procps \
         tini \
  && mkdir -p -m 755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -134,9 +137,9 @@ USER node
 
 VOLUME ["/data", "/home/node/.claude"]
 
-# tini reaps zombie children. The host spawns tmux, claude, tail, git,
-# and gh as long- and short-lived subprocesses; without tini they'd
-# accumulate as defunct entries under PID 1.
+# tini reaps zombie children. The host spawns PTY shells (via node-pty),
+# claude, tail, git, and gh as long- and short-lived subprocesses;
+# without tini they'd accumulate as defunct entries under PID 1.
 #
 # `node dist/cli.js` is part of the entrypoint (not CMD) so that
 # `docker run vibe-agent-host --help` and similar pass-through flags

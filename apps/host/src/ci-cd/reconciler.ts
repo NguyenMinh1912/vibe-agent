@@ -107,11 +107,11 @@ async function reattachOne(
     return;
   }
 
-  const tmuxAlive =
-    activeStep.tmuxSessionName != null &&
-    (await exec.tmuxSessionExists(activeStep.tmuxSessionName));
+  const processAlive =
+    activeStep.processName != null &&
+    (await exec.stepProcessExists(activeStep.processName));
 
-  if (!tmuxAlive) {
+  if (!processAlive) {
     // Synthesise the exit we never saw.
     const logOffset = activeStep.logPath
       ? await fileSize(activeStep.logPath)
@@ -129,18 +129,18 @@ async function reattachOne(
     return;
   }
 
-  // Tmux is alive — wait it out.
-  log.info("reattach: live step, re-waiting on tmux", {
+  // Process is alive — wait it out.
+  log.info("reattach: live step, re-waiting", {
     runId: run.runId,
     stepRunId: activeStep.stepRunId,
-    tmux: activeStep.tmuxSessionName,
+    process: activeStep.processName,
   });
   let exitCode: number;
   let logOffset: number;
   try {
     const result = await exec.waitForExit({
       stepRunId: activeStep.stepRunId,
-      tmuxSessionName: activeStep.tmuxSessionName!,
+      processName: activeStep.processName!,
       logPath: activeStep.logPath ?? "",
     });
     exitCode = result.exitCode;

@@ -29,7 +29,7 @@ import {
   listSessionsByIssue as listRows,
   updateSession,
 } from "./session.repository";
-import { logPath, tmuxName } from "./tmux";
+import { logPath, startSessionProcess } from "./session.paths";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -96,25 +96,19 @@ export async function startSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
-  let name = tmuxName(issue.key, created.id);
-  if (await host.tmuxHasSession(name)) {
-    name = `vibe-${issue.key}-${created.id}`;
-  }
-
+  let name: string;
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.tmuxBootstrap({
-      name,
+    name = await startSessionProcess(host, {
+      issueKey: issue.key,
+      sessionId: created.id,
       cwd: worktreePath,
       command: SHELL_COMMAND,
-      initialPrompt: "",
-      outputPath: logPath(created.id),
     });
   } catch (err) {
-    await host.tmuxKillSession(name);
     // Worktree is shared across sessions for this issue — leave it intact.
     await updateSession(created.id, { status: "stopped" });
     throw err;
@@ -123,7 +117,7 @@ export async function startSession(
   const updated = await updateSession(created.id, {
     worktreePath,
     branchName,
-    tmuxSessionName: name,
+    processName: name,
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
@@ -183,9 +177,9 @@ export async function startSession(
 }
 
 // Each issue has at most one preview session row that lives across runs:
-// stopping kills the tmux process but keeps the row + worktree, so a later
-// "run preview" reuses the same session, branch, and checkout instead of
-// piling up new ones.
+// stopping kills the underlying process but keeps the row + worktree, so
+// a later "run preview" reuses the same session, branch, and checkout
+// instead of piling up new ones.
 export async function startOrRestartPreviewSession(
   issueId: string,
 ): Promise<SessionDTO> {
@@ -199,10 +193,11 @@ export async function startOrRestartPreviewSession(
     throw ApiError.unprocessable("Project has no preview script configured");
   }
 
-  // tmux passes this string to `/bin/sh -c`, which expands `${SHELL:-bash}`
-  // and then runs the user's login shell with -lc so PATH/nvm/asdf are set
-  // up. After the script exits we drop back to an interactive login shell so
-  // the user can see the exit code and re-run.
+  // ProcessHost passes this string to `/bin/sh -c`, which expands
+  // `${SHELL:-bash}` and then runs the user's login shell with -lc so
+  // PATH/nvm/asdf are set up. After the script exits we drop back to an
+  // interactive login shell so the user can see the exit code and
+  // re-run.
   const escaped = `${script}; exec "$SHELL" -l`.replace(/'/g, `'\\''`);
   const command = `exec "\${SHELL:-bash}" -lc '${escaped.replace(/'/g, "'\\''")}'`;
 
@@ -224,34 +219,26 @@ export async function startOrRestartPreviewSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
 
-  // Always tear down any prior tmux process for this session before
-  // re-bootstrapping, to avoid attaching a stale pane.
+  // Always tear down any prior process for this session before
+  // re-bootstrapping, to avoid attaching a stale handle.
   const host = getHostClient();
-  if (sessionRow.tmuxSessionName) {
-    await host.tmuxKillSession(sessionRow.tmuxSessionName);
-  }
-  let name = tmuxName(issue.key, sessionRow.id);
-  if (await host.tmuxHasSession(name)) {
-    await host.tmuxKillSession(name);
-  }
-  if (await host.tmuxHasSession(name)) {
-    name = `vibe-${issue.key}-${sessionRow.id}`;
+  if (sessionRow.processName) {
+    await host.processKill(sessionRow.processName);
   }
 
+  let name: string;
   try {
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
     });
-    await host.tmuxBootstrap({
-      name,
+    name = await startSessionProcess(host, {
+      issueKey: issue.key,
+      sessionId: sessionRow.id,
       cwd: worktreePath,
       command,
-      initialPrompt: "",
-      outputPath: logPath(sessionRow.id),
     });
   } catch (err) {
-    await host.tmuxKillSession(name);
     // Worktree is shared across this issue's sessions — never remove it here.
     await updateSession(sessionRow.id, { status: "stopped" });
     throw err;
@@ -260,7 +247,7 @@ export async function startOrRestartPreviewSession(
   const updated = await updateSession(sessionRow.id, {
     worktreePath,
     branchName,
-    tmuxSessionName: name,
+    processName: name,
     status: "running",
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
@@ -286,15 +273,15 @@ export async function findActivePreviewSession(
   return row && row.status === "running" ? toSessionDTO(row) : null;
 }
 
-// Stops the preview session's tmux process but keeps the row and worktree
-// so it can be restarted later from the same checkout.
+// Stops the preview session's underlying process but keeps the row and
+// worktree so it can be restarted later from the same checkout.
 export async function stopPreviewSession(
   issueId: string,
 ): Promise<SessionDTO | null> {
   const row = await findPreviewSessionByIssue(issueId);
   if (!row) return null;
-  if (row.tmuxSessionName) {
-    await getHostClient().tmuxKillSession(row.tmuxSessionName);
+  if (row.processName) {
+    await getHostClient().processKill(row.processName);
   }
   const updated = await updateSession(row.id, { status: "stopped" });
   const dto = toSessionDTO(updated ?? row);
@@ -306,15 +293,16 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
 
-  // The headless agent runs in its own tmux, separate from the terminal.
-  // Without cancelling it here, killing the terminal tmux below leaves the
-  // agent process alive and the UI stuck with agentRunStatus="running",
-  // which keeps the Send button disabled. cancelAgentRun is a no-op when
-  // no run is registered for this session, so it's safe to always call.
+  // The headless agent runs in its own SDK runtime, separate from the
+  // terminal's ProcessHost handle. Without cancelling it here, killing
+  // the terminal process below leaves the agent run alive and the UI
+  // stuck with agentRunStatus="running", which keeps the Send button
+  // disabled. cancelAgentRun is a no-op when no run is registered for
+  // this session, so it's safe to always call.
   await cancelAgentRun(id);
 
-  if (row.tmuxSessionName) {
-    await getHostClient().tmuxKillSession(row.tmuxSessionName);
+  if (row.processName) {
+    await getHostClient().processKill(row.processName);
   }
   // The worktree is shared across all sessions for this issue, so stopping a
   // single session must not remove it. Worktrees are torn down when the
@@ -342,10 +330,10 @@ export async function deleteSession(id: string): Promise<void> {
 export async function sendInput(id: string, data: string): Promise<void> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
-  if (!row.tmuxSessionName) {
+  if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await getHostClient().tmuxSendKeysLiteral(row.tmuxSessionName, data);
+  await getHostClient().processWrite(row.processName, data);
 }
 
 export async function streamSessionOutput(
@@ -354,11 +342,11 @@ export async function streamSessionOutput(
 ): Promise<ReadableStream<Uint8Array>> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
-  if (!row.tmuxSessionName) {
+  if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  return getHostClient().streamTmuxOutput(
-    row.tmuxSessionName,
+  return getHostClient().streamProcessOutput(
+    row.processName,
     logPath(id),
     signal,
   );

@@ -24,7 +24,7 @@ import type { RunSubscriber } from "./subscriber";
 
 export type AgentRunControllerLike = {
   readonly sessionId: string;
-  readonly tmuxName: string;
+  readonly processName: string;
   readonly startedAt: number;
   cancel(): void;
   subscribe(fromOffset: number, sub: RunSubscriber, signal: AbortSignal): void;
@@ -41,9 +41,9 @@ function deregister(sessionId: string): void {
  * Empty paths returned to the web side — the wire schema still has
  * them so callers don't break, but the SDK runtime owns no temp files.
  */
-function emptyLaunchResponse(tmuxName: string): AgentRunResponse {
+function emptyLaunchResponse(processName: string): AgentRunResponse {
   return {
-    tmuxName,
+    processName,
     ndjsonPath: "",
     errPath: "",
     exitPath: "",
@@ -63,12 +63,12 @@ export async function startAgentRun(
   const controller = new SdkRunController({ spec, onFinished: deregister });
   upsertRunningRun({
     sessionId: spec.sessionId,
-    tmuxName: controller.tmuxName,
+    processName: controller.processName,
     ndjsonOffset: 0,
   });
   controllers.set(spec.sessionId, controller);
   controller.start();
-  return emptyLaunchResponse(controller.tmuxName);
+  return emptyLaunchResponse(controller.processName);
 }
 
 /**
@@ -107,7 +107,7 @@ export function getController(
 export function listActiveAgentRuns(): ActiveAgentRun[] {
   return Array.from(controllers.values()).map((c) => ({
     sessionId: c.sessionId,
-    tmuxName: c.tmuxName,
+    processName: c.processName,
     startedAt: new Date(c.startedAt).toISOString(),
   }));
 }

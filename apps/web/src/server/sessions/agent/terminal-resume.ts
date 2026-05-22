@@ -18,7 +18,7 @@ const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 export async function resumeAgentInTerminal(sessionId: string): Promise<void> {
   const row = await findSessionById(sessionId);
   if (!row) throw ApiError.notFound("Session not found");
-  if (!row.tmuxSessionName) {
+  if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
   if (!row.agentClaudeSessionId) {
@@ -34,5 +34,5 @@ export async function resumeAgentInTerminal(sessionId: string): Promise<void> {
     ? `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} `
     : "";
   const cmd = `${prefix}${CLAUDE_BIN} --resume ${row.agentClaudeSessionId}\r`;
-  await getHostClient().tmuxSendKeysLiteral(row.tmuxSessionName, cmd);
+  await getHostClient().processWrite(row.processName, cmd);
 }

@@ -16,7 +16,7 @@ export function toSessionDTO(row: Session): SessionDTO {
     kind: row.kind as SessionKind,
     worktreePath: row.worktreePath,
     branchName: row.branchName,
-    tmuxSessionName: row.tmuxSessionName,
+    processName: row.processName,
     status: row.status,
     agentClaudeSessionId: row.agentClaudeSessionId,
     agentModel: (row.agentModel as AgentModel | null) ?? null,

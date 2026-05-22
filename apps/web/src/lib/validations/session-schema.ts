@@ -63,7 +63,7 @@ export type SessionDTO = {
   kind: SessionKind;
   worktreePath: string | null;
   branchName: string | null;
-  tmuxSessionName: string | null;
+  processName: string | null;
   status: SessionStatus;
   agentClaudeSessionId: string | null;
   agentModel: AgentModel | null;

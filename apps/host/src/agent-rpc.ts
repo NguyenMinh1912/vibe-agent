@@ -13,16 +13,15 @@ import {
   EnsureIssueWorktreeRequestSchema,
   GetDiffRequestSchema,
   OpenEditorRequestSchema,
+  ProcessHasRequestSchema,
+  ProcessKillRequestSchema,
+  ProcessStartRequestSchema,
+  ProcessWriteRequestSchema,
   PROTOCOL_VERSION,
   RemoveIssueWorktreeRequestSchema,
   SearchProjectFilesRequestSchema,
-  TmuxBootstrapRequestSchema,
-  TmuxHasSessionRequestSchema,
-  TmuxKillSessionRequestSchema,
-  TmuxSendKeysRequestSchema,
 } from "@vibe/host-protocol";
 import type { z } from "zod";
-
 import {
   cancelAgentRun,
   getAgentContextUsage,
@@ -37,13 +36,7 @@ import { browseFolder } from "./filesystem/browse";
 import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { createPullRequest } from "./pr";
-import {
-  tmuxBootstrap,
-  tmuxHasSession,
-  tmuxKillSession,
-  tmuxSendKeyRaw,
-  tmuxSendKeysLiteral,
-} from "./tmux";
+import { processHost } from "./process";
 import {
   ensureIssueWorktree,
   removeIssueWorktree,
@@ -126,28 +119,37 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   defineMethod("git.diff", GetDiffRequestSchema, getDiff),
   defineMethod("git.pr", CreatePullRequestRequestSchema, createPullRequest),
 
-  // ---- Tmux primitives -----------------------------------------------
-  defineMethod("tmux.bootstrap", TmuxBootstrapRequestSchema, async (input) => {
-    await tmuxBootstrap(input);
+  // ---- Process primitives --------------------------------------------
+  // Replaces the legacy `tmux.*` RPCs in VIBE-188 phase 6. Backed by
+  // `apps/host/src/process` (node-pty for PTY surfaces).
+  defineMethod("process.start", ProcessStartRequestSchema, async (input) => {
+    await processHost.start({
+      name: input.name,
+      cwd: input.cwd,
+      command: input.command,
+      logPath: input.outputPath,
+      mode: "pty",
+    });
+    if (input.initialPrompt.trim().length > 0) {
+      const handle = processHost.get(input.name);
+      if (handle) {
+        handle.write(input.initialPrompt);
+        handle.write("\r");
+      }
+    }
     return null;
   }),
-  defineMethod("tmux.hasSession", TmuxHasSessionRequestSchema, async (input) => ({
-    exists: await tmuxHasSession(input.name),
+  defineMethod("process.has", ProcessHasRequestSchema, (input) => ({
+    exists: processHost.has(input.name),
   })),
-  defineMethod(
-    "tmux.killSession",
-    TmuxKillSessionRequestSchema,
-    async (input) => {
-      await tmuxKillSession(input.name);
-      return null;
-    },
-  ),
-  defineMethod("tmux.sendKeys", TmuxSendKeysRequestSchema, async (input) => {
-    if (input.raw) {
-      await tmuxSendKeyRaw(input.name, input.data);
-    } else {
-      await tmuxSendKeysLiteral(input.name, input.data);
-    }
+  defineMethod("process.kill", ProcessKillRequestSchema, async (input) => {
+    const handle = processHost.get(input.name);
+    if (handle) await handle.kill("SIGKILL").catch(() => undefined);
+    return null;
+  }),
+  defineMethod("process.write", ProcessWriteRequestSchema, (input) => {
+    const handle = processHost.get(input.name);
+    if (handle) handle.write(input.data);
     return null;
   }),
 
