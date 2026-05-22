@@ -1,5 +1,7 @@
 import { stat } from "node:fs/promises";
 
+import { GitError } from "simple-git";
+
 import type {
   Commit,
   DiffFile,
@@ -11,7 +13,7 @@ import type {
 } from "@vibe/host-protocol";
 
 import { HostError } from "./lib/error";
-import { HUGE_MAX_BUFFER, extractStderrTrimmed, runCommand } from "./lib/shell";
+import { createGit } from "./lib/git";
 
 const STATUS_MAP: Record<string, DiffFileStatus> = {
   A: "added",
@@ -26,6 +28,7 @@ const STATUS_MAP: Record<string, DiffFileStatus> = {
 // the worktree (committed + uncommitted) without dragging in changes that
 // landed on the parent branch after the fork.
 async function resolveBaseSha(worktreePath: string): Promise<string | null> {
+  const git = createGit(worktreePath);
   const candidates = [
     "origin/HEAD",
     "origin/main",
@@ -35,26 +38,12 @@ async function resolveBaseSha(worktreePath: string): Promise<string | null> {
   ];
   for (const ref of candidates) {
     try {
-      await runCommand("git", [
-        "-C",
-        worktreePath,
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        ref,
-      ]);
+      await git.revparse(["--verify", "--quiet", ref]);
     } catch {
       continue;
     }
     try {
-      const { stdout } = await runCommand("git", [
-        "-C",
-        worktreePath,
-        "merge-base",
-        ref,
-        "HEAD",
-      ]);
-      const sha = stdout.trim();
+      const sha = await git.raw(["merge-base", ref, "HEAD"]);
       if (sha) return sha;
     } catch {
       // try next candidate
@@ -171,43 +160,31 @@ export async function getCommits(
   if (!exists) return { commits: [] };
 
   const base = await resolveBaseSha(worktreePath);
-  const rangeArg = base ? `${base}..HEAD` : "HEAD";
+  const git = createGit(worktreePath);
 
-  let raw = "";
   try {
-    ({ stdout: raw } = await runCommand(
-      "git",
-      [
-        "-C",
-        worktreePath,
-        "log",
-        "--pretty=format:%H|%s|%an|%ae|%aI",
-        rangeArg,
-        "--",
-      ],
-      { maxBuffer: HUGE_MAX_BUFFER },
-    ));
+    const log = await (base
+      ? git.log({
+          format: { hash: "%H", date: "%aI", message: "%s", author_name: "%an", author_email: "%ae" },
+          from: base,
+          to: "HEAD",
+        })
+      : git.log({
+          format: { hash: "%H", date: "%aI", message: "%s", author_name: "%an", author_email: "%ae" },
+        }));
+
+    const commits: Commit[] = log.all.map((c) => ({
+      sha: c.hash,
+      shortSha: c.hash.slice(0, 7),
+      message: c.message,
+      author: c.author_name,
+      authorEmail: c.author_email,
+      timestamp: c.date,
+    }));
+    return { commits };
   } catch {
     return { commits: [] };
   }
-
-  const commits: Commit[] = raw
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [sha = "", message = "", author = "", authorEmail = "", timestamp = ""] =
-        line.split("|");
-      return {
-        sha,
-        shortSha: sha.slice(0, 7),
-        message,
-        author,
-        authorEmail,
-        timestamp,
-      };
-    });
-
-  return { commits };
 }
 
 // ---------------------------------------------------------------------------
@@ -215,36 +192,25 @@ export async function getCommits(
 // ---------------------------------------------------------------------------
 
 /**
- * Get the diff for one commit: `git show <sha> --unified=3`.
+ * Get the diff for one commit: `git show <sha>`.
  */
 async function getDiffForSingleCommit(
   worktreePath: string,
   sha: string,
 ): Promise<{ nameStatus: string; numstat: string; patch: string }> {
+  const git = createGit(worktreePath);
   const [nameStatus, numstat, patch] = await Promise.all([
-    runCommand(
-      "git",
-      ["-C", worktreePath, "show", "--name-status", "-z", "-M", "-C", sha],
-      { maxBuffer: HUGE_MAX_BUFFER },
-    ).then((r) => {
+    git.raw(["show", "--name-status", "-z", "-M", "-C", sha]).then((r) => {
       // `git show --name-status` prepends a commit header; strip everything
       // before the first NUL-separated name-status block.
-      const nul = r.stdout.indexOf("\0");
-      return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+      const nul = r.indexOf("\0");
+      return nul >= 0 ? r.slice(nul) : r;
     }),
-    runCommand(
-      "git",
-      ["-C", worktreePath, "show", "--numstat", "-z", "-M", "-C", sha],
-      { maxBuffer: HUGE_MAX_BUFFER },
-    ).then((r) => {
-      const nul = r.stdout.indexOf("\0");
-      return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+    git.raw(["show", "--numstat", "-z", "-M", "-C", sha]).then((r) => {
+      const nul = r.indexOf("\0");
+      return nul >= 0 ? r.slice(nul) : r;
     }),
-    runCommand(
-      "git",
-      ["-C", worktreePath, "show", "-M", "-C", sha],
-      { maxBuffer: HUGE_MAX_BUFFER },
-    ).then((r) => r.stdout),
+    git.show(["-M", "-C", sha]),
   ]);
   return { nameStatus, numstat, patch };
 }
@@ -253,11 +219,8 @@ async function getDiffForSingleCommit(
  * Build a combined diff across an ordered set of commit SHAs.
  *
  * Strategy:
- *   • Contiguous range  → `git diff <oldest>^ <newest>` (single fast call)
- *   • Non-contiguous    → per-commit `git show`, merge file lists
- *
- * "Contiguous" means every adjacent pair (sorted by commit order in the
- * repo) is parent→child.
+ *   • Single commit  → `git show <sha>`
+ *   • Multiple       → `git diff <oldest>^ <newest>` (sorted topologically)
  */
 async function getDiffForCommits(
   worktreePath: string,
@@ -279,16 +242,17 @@ async function getDiffForCommits(
     }
   }
 
-  // For multiple commits: use git diff between oldest parent and newest.
-  // Sort commits by topological order first.
+  // For multiple commits: sort topologically, then diff oldest^..newest.
+  const git = createGit(worktreePath);
   let orderedShas: string[];
   try {
-    const { stdout } = await runCommand(
-      "git",
-      ["-C", worktreePath, "rev-list", "--topo-order", "--reverse", ...shas],
-      { maxBuffer: HUGE_MAX_BUFFER },
-    );
-    orderedShas = stdout.trim().split("\n").filter(Boolean);
+    const out = await git.raw([
+      "rev-list",
+      "--topo-order",
+      "--reverse",
+      ...shas,
+    ]);
+    orderedShas = out.split("\n").filter(Boolean);
   } catch {
     orderedShas = shas;
   }
@@ -301,33 +265,33 @@ async function getDiffForCommits(
   let patch = "";
   try {
     [nameStatus, numstat, patch] = await Promise.all([
-      runCommand(
-        "git",
-        [
-          "-C", worktreePath, "diff",
-          "--name-status", "-z", "-M", "-C",
-          `${oldest}^`, newest,
-        ],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout).catch(() => ""),
-      runCommand(
-        "git",
-        [
-          "-C", worktreePath, "diff",
-          "--numstat", "-z", "-M", "-C",
-          `${oldest}^`, newest,
-        ],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout).catch(() => ""),
-      runCommand(
-        "git",
-        ["-C", worktreePath, "diff", "-M", "-C", `${oldest}^`, newest],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout).catch(() => ""),
+      git
+        .raw([
+          "diff",
+          "--name-status",
+          "-z",
+          "-M",
+          "-C",
+          `${oldest}^`,
+          newest,
+        ])
+        .catch(() => ""),
+      git
+        .raw([
+          "diff",
+          "--numstat",
+          "-z",
+          "-M",
+          "-C",
+          `${oldest}^`,
+          newest,
+        ])
+        .catch(() => ""),
+      git.diff(["-M", "-C", `${oldest}^`, newest]).catch(() => ""),
     ]);
   } catch (err) {
     throw HostError.unprocessable(
-      `git diff failed: ${extractStderrTrimmed(err)}`,
+      `git diff failed: ${err instanceof GitError ? err.message : String(err)}`,
     );
   }
 
@@ -387,51 +351,24 @@ export async function getDiff(input: GetDiffRequest): Promise<GetDiffResponse> {
 
   const base = await resolveBaseSha(worktreePath);
   const refArgs = base ? [base] : [];
+  const git = createGit(worktreePath);
 
   // Stage untracked files so they appear in the diff output.
-  await runCommand("git", ["-C", worktreePath, "add", "."]).catch(() => {});
+  await git.add(".").catch(() => {});
 
   let nameStatus = "";
   let numstat = "";
   let patch = "";
   try {
     [nameStatus, numstat, patch] = await Promise.all([
-      runCommand(
-        "git",
-        [
-          "-C",
-          worktreePath,
-          "diff",
-          "--name-status",
-          "-z",
-          "-M",
-          "-C",
-          ...refArgs,
-        ],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout),
-      runCommand(
-        "git",
-        [
-          "-C",
-          worktreePath,
-          "diff",
-          "--numstat",
-          "-z",
-          "-M",
-          "-C",
-          ...refArgs,
-        ],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout),
-      runCommand(
-        "git",
-        ["-C", worktreePath, "diff", "-M", "-C", ...refArgs],
-        { maxBuffer: HUGE_MAX_BUFFER },
-      ).then((r) => r.stdout),
+      git.raw(["diff", "--name-status", "-z", "-M", "-C", ...refArgs]),
+      git.raw(["diff", "--numstat", "-z", "-M", "-C", ...refArgs]),
+      git.diff(["-M", "-C", ...refArgs]),
     ]);
   } catch (err) {
-    throw HostError.unprocessable(`git diff failed: ${extractStderrTrimmed(err)}`);
+    throw HostError.unprocessable(
+      `git diff failed: ${err instanceof GitError ? err.message : String(err)}`,
+    );
   }
 
   const files = buildFileList(nameStatus, numstat, patch);

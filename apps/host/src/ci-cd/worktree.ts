@@ -1,14 +1,14 @@
-import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
-import { promisify } from "node:util";
+
+import { GitError } from "simple-git";
 
 import { HostError } from "../lib/error";
+import { createGit } from "../lib/git";
 
 import { createCicdLogger } from "./log";
 import { ciCdRunBranchName, ciCdSshKeyDir, ciCdWorktreePath } from "./paths";
 
 const log = createCicdLogger("ci-cd-exec");
-const execFileP = promisify(execFile);
 
 /**
  * Git worktree lifecycle for CI/CD runs. Each run lives in
@@ -43,26 +43,22 @@ export async function ensureCiCdWorktree(
     runBranch,
   });
 
+  const git = createGit(repoPath);
+
   // Best-effort fetch so we branch off something recent. A failed fetch
   // (offline, no remote) shouldn't block local runs.
-  await execFileP("git", ["-C", repoPath, "fetch", "origin", baseBranch]).catch(
-    (err) => {
-      log.warn("git fetch failed, branching from local ref", {
-        runId,
-        baseBranch,
-        stderr: extractStderr(err),
-      });
-    },
-  );
+  await git.fetch("origin", baseBranch).catch((err) => {
+    log.warn("git fetch failed, branching from local ref", {
+      runId,
+      baseBranch,
+      message: err instanceof GitError ? err.message : String(err),
+    });
+  });
 
-  await execFileP("git", ["-C", repoPath, "worktree", "prune"]).catch(
-    () => undefined,
-  );
+  await git.raw(["worktree", "prune"]).catch(() => undefined);
 
   const tryAdd = async (startPoint: string): Promise<void> => {
-    await execFileP("git", [
-      "-C",
-      repoPath,
+    await git.raw([
       "worktree",
       "add",
       "-B",
@@ -81,7 +77,7 @@ export async function ensureCiCdWorktree(
   } catch (firstErr) {
     log.warn("ensureCiCdWorktree: origin add failed, trying local ref", {
       runId,
-      stderr: extractStderr(firstErr),
+      message: firstErr instanceof GitError ? firstErr.message : String(firstErr),
     });
     try {
       await tryAdd(baseBranch);
@@ -90,7 +86,7 @@ export async function ensureCiCdWorktree(
         startPoint: baseBranch,
       });
     } catch {
-      throw worktreeError(firstErr);
+      throw gitWorktreeError(firstErr);
     }
   }
 
@@ -106,38 +102,30 @@ export async function removeCiCdWorktree(input: {
     runId: input.runId,
     worktreePath: input.worktreePath,
   });
-  await execFileP("git", [
-    "-C",
-    input.repoPath,
-    "worktree",
-    "remove",
-    "--force",
-    input.worktreePath,
-  ]).catch((err) => {
-    const stderr = extractStderr(err);
-    if (stderr.includes("not a working tree") || stderr.includes("ENOENT")) {
-      return;
-    }
-    log.warn("worktree remove failed", { runId: input.runId, stderr });
-  });
+
+  const git = createGit(input.repoPath);
+  await git
+    .raw(["worktree", "remove", "--force", input.worktreePath])
+    .catch((err) => {
+      const msg = err instanceof GitError ? err.message : String(err);
+      if (msg.includes("not a working tree") || msg.includes("ENOENT")) return;
+      log.warn("worktree remove failed", { runId: input.runId, message: msg });
+    });
+
   await rm(ciCdSshKeyDir(input.runId), { recursive: true, force: true }).catch(
     () => undefined,
   );
 }
 
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
-function worktreeError(err: unknown): HostError {
-  const stderr = extractStderr(err);
-  if (stderr.includes("ENOENT") && stderr.includes("git")) {
+function gitWorktreeError(err: unknown): HostError {
+  const msg =
+    err instanceof GitError
+      ? err.message
+      : err instanceof Error
+        ? err.message
+        : String(err);
+  if (msg.includes("ENOENT") && msg.includes("git")) {
     return HostError.unprocessable("git is not installed on the server");
   }
-  return HostError.unprocessable(`git worktree failed: ${stderr.trim()}`);
+  return HostError.unprocessable(`git worktree failed: ${msg.trim()}`);
 }
