@@ -1,25 +1,19 @@
 // Next.js runs this hook once before the server begins handling
-// requests. We use it to reconcile any agent runs that were still
-// flagged as 'running' when the previous process died — re-attaching to
-// live tmux sessions or finalising them as appropriate. CI-CD runs are
-// in-process only (no separate host runtime), so they can't be
-// re-attached: the orchestrator is gone with the old process. The
-// CI-CD pass just marks orphaned rows as failed so the UI doesn't
-// show them stuck at "running" forever.
+// requests. Agent-session reconciliation is owned by the host:
+// when a paired host dials back, it triggers a host-scoped
+// `reconcileRunningSessions` (see apps/web/src/server/host-agent/server.ts).
+// The web app must NOT mark sessions as failed on its own startup,
+// because a remote host may still be running them — and even for
+// web-owned sessions we'd rather wait for the runtime to declare them
+// dead than guess from this side. CI-CD runs are in-process only,
+// so they still need this pass to clear orphaned rows.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  const [
-    { reconcileRunningSessions },
-    { reconcileStuckCiCdRuns, startPendingRunWatchdog },
-  ] = await Promise.all([
-    import("@/server/sessions/agent"),
-    import("@/server/ci-cd"),
-  ]);
+  const { reconcileStuckCiCdRuns, startPendingRunWatchdog } = await import(
+    "@/server/ci-cd"
+  );
 
-  await reconcileRunningSessions().catch((err) => {
-    console.error("[startup] session reconciliation failed", err);
-  });
   await reconcileStuckCiCdRuns().catch((err) => {
     console.error("[startup] ci-cd reconciliation failed", err);
   });
