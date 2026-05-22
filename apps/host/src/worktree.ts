@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { GitError } from "simple-git";
+
 import type {
   EnsureIssueWorktreeRequest,
   EnsureIssueWorktreeResponse,
@@ -7,8 +9,9 @@ import type {
   RemoveIssueWorktreeResponse,
 } from "@vibe/host-protocol";
 
+import { HostError } from "./lib/error";
+import { createGit } from "./lib/git";
 import { createLogger } from "./lib/log";
-import { extractStderr, runCommand, shellError } from "./lib/shell";
 
 const log = createLogger("worktree");
 
@@ -53,38 +56,20 @@ async function createWorktree({
   worktreePath: string;
   branchName: string;
 }): Promise<void> {
+  const git = createGit(repoPath);
   try {
-    await runCommand("git", [
-      "-C",
-      repoPath,
-      "worktree",
-      "add",
-      worktreePath,
-      "-b",
-      branchName,
-    ]);
-    return;
+    await git.raw(["worktree", "add", worktreePath, "-b", branchName]);
   } catch (err) {
-    const stderr = extractStderr(err);
-    if (
-      stderr.includes("already exists") ||
-      stderr.includes("a branch named")
-    ) {
+    const msg = err instanceof GitError ? err.message : String(err);
+    if (msg.includes("already exists") || msg.includes("a branch named")) {
       try {
-        await runCommand("git", [
-          "-C",
-          repoPath,
-          "worktree",
-          "add",
-          worktreePath,
-          branchName,
-        ]);
+        await git.raw(["worktree", "add", worktreePath, branchName]);
         return;
       } catch (err2) {
-        throw shellError(err2, "git", "git worktree failed");
+        throw gitWorktreeError(err2);
       }
     }
-    throw shellError(err, "git", "git worktree failed");
+    throw gitWorktreeError(err);
   }
 }
 
@@ -104,16 +89,15 @@ async function ensureWorktree({
   } catch {
     // Path is gone — fall through to recreate.
   }
+  const git = createGit(repoPath);
   // Pull latest code so the new worktree starts from an up-to-date base.
-  await runCommand("git", ["-C", repoPath, "pull", "--ff-only"]).catch((err) => {
+  await git.raw(["pull", "--ff-only"]).catch((err) => {
     log.warn("git pull failed, proceeding anyway", {
-      stderr: extractStderr(err),
+      message: err instanceof GitError ? err.message : String(err),
     });
   });
   // Drop any stale worktree registration before re-adding the path.
-  await runCommand("git", ["-C", repoPath, "worktree", "prune"]).catch(
-    () => undefined,
-  );
+  await git.raw(["worktree", "prune"]).catch(() => undefined);
   await createWorktree({ repoPath, worktreePath, branchName });
 }
 
@@ -124,21 +108,28 @@ async function removeWorktree({
   repoPath: string;
   worktreePath: string;
 }): Promise<void> {
+  const git = createGit(repoPath);
   try {
-    await runCommand("git", [
-      "-C",
-      repoPath,
-      "worktree",
-      "remove",
-      "--force",
-      worktreePath,
-    ]);
+    await git.raw(["worktree", "remove", "--force", worktreePath]);
   } catch (err) {
-    const stderr = extractStderr(err);
-    if (stderr.includes("not a working tree") || stderr.includes("ENOENT")) {
+    const msg = err instanceof GitError ? err.message : String(err);
+    if (msg.includes("not a working tree") || msg.includes("ENOENT")) {
       return;
     }
     // Non-fatal — log and continue so cleanup paths don't get stuck.
-    log.warn("remove failed", { stderr: stderr || String(err) });
+    log.warn("remove failed", { message: msg || String(err) });
   }
+}
+
+function gitWorktreeError(err: unknown): HostError {
+  const msg =
+    err instanceof GitError
+      ? err.message
+      : err instanceof Error
+        ? err.message
+        : String(err);
+  if (msg.includes("ENOENT") && msg.includes("git")) {
+    return HostError.unprocessable("git is not installed on the server");
+  }
+  return HostError.unprocessable(`git worktree failed: ${msg.trim()}`);
 }

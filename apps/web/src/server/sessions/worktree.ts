@@ -1,12 +1,11 @@
 import "server-only";
 
-import { execFile } from "node:child_process";
 import path from "node:path";
-import { promisify } from "node:util";
+
+import { GitError } from "simple-git";
 
 import { ApiError } from "@/lib/api";
-
-const execFileP = promisify(execFile);
+import { createGit } from "@/server/lib/git";
 
 // One worktree per issue, shared by every session for that issue. Lives
 // directly under the project's `.worktrees` dir keyed by the human-readable
@@ -58,32 +57,14 @@ export async function createWorktree({
   worktreePath: string;
   branchName: string;
 }): Promise<void> {
+  const git = createGit(repoPath);
   try {
-    await execFileP("git", [
-      "-C",
-      repoPath,
-      "worktree",
-      "add",
-      worktreePath,
-      "-b",
-      branchName,
-    ]);
-    return;
+    await git.raw(["worktree", "add", worktreePath, "-b", branchName]);
   } catch (err) {
-    const stderr = extractStderr(err);
-    if (
-      stderr.includes("already exists") ||
-      stderr.includes("a branch named")
-    ) {
+    const msg = err instanceof GitError ? err.message : String(err);
+    if (msg.includes("already exists") || msg.includes("a branch named")) {
       try {
-        await execFileP("git", [
-          "-C",
-          repoPath,
-          "worktree",
-          "add",
-          worktreePath,
-          branchName,
-        ]);
+        await git.raw(["worktree", "add", worktreePath, branchName]);
         return;
       } catch (err2) {
         throw worktreeError(err2);
@@ -109,14 +90,16 @@ export async function ensureWorktree({
   } catch {
     // Path is gone — fall through to recreate.
   }
+  const git = createGit(repoPath);
   // Pull latest code so the new worktree starts from an up-to-date base.
-  await execFileP("git", ["-C", repoPath, "pull", "--ff-only"]).catch((err) => {
-    console.warn("[worktree] git pull failed, proceeding anyway:", extractStderr(err));
+  await git.raw(["pull", "--ff-only"]).catch((err) => {
+    console.warn(
+      "[worktree] git pull failed, proceeding anyway:",
+      err instanceof GitError ? err.message : String(err),
+    );
   });
   // Drop any stale worktree registration before re-adding the path.
-  await execFileP("git", ["-C", repoPath, "worktree", "prune"]).catch(
-    () => undefined,
-  );
+  await git.raw(["worktree", "prune"]).catch(() => undefined);
   await createWorktree({ repoPath, worktreePath, branchName });
 }
 
@@ -127,38 +110,28 @@ export async function removeWorktree({
   repoPath: string;
   worktreePath: string;
 }): Promise<void> {
+  const git = createGit(repoPath);
   try {
-    await execFileP("git", [
-      "-C",
-      repoPath,
-      "worktree",
-      "remove",
-      "--force",
-      worktreePath,
-    ]);
+    await git.raw(["worktree", "remove", "--force", worktreePath]);
   } catch (err) {
-    const stderr = extractStderr(err);
-    if (stderr.includes("not a working tree") || stderr.includes("ENOENT")) {
+    const msg = err instanceof GitError ? err.message : String(err);
+    if (msg.includes("not a working tree") || msg.includes("ENOENT")) {
       return;
     }
     // Non-fatal — log and continue so cleanup paths don't get stuck.
-    console.warn("[worktree.remove] failed", stderr || err);
+    console.warn("[worktree.remove] failed", msg || err);
   }
-}
-
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
 }
 
 function worktreeError(err: unknown): ApiError {
-  const stderr = extractStderr(err);
-  if (stderr.includes("ENOENT") && stderr.includes("git")) {
+  const msg =
+    err instanceof GitError
+      ? err.message
+      : err instanceof Error
+        ? err.message
+        : String(err);
+  if (msg.includes("ENOENT") && msg.includes("git")) {
     return ApiError.unprocessable("git is not installed on the server");
   }
-  return ApiError.unprocessable(`git worktree failed: ${stderr.trim()}`);
+  return ApiError.unprocessable(`git worktree failed: ${msg.trim()}`);
 }
