@@ -113,18 +113,15 @@ export class CicdRunController {
 
   /**
    * Request cancel. The run loop observes the flag between steps;
-   * any currently-running tmux is killed so the inner waitForExit
+   * the active step's process is killed so the inner waitForExit
    * returns quickly with `exitCode=137`.
    */
   cancel(): void {
     log.info("cancel requested", { runId: this.runId });
     repo.requestCancel(this.runId);
     this.abort.abort();
-    // The runtime keeps a Map<runId, controller> with the active
-    // tmuxSessionName per step — but the controller is the canonical
-    // owner of "what's running right now". The next tick of waitForExit
-    // sees the abort signal and returns 137; if we also kill the tmux
-    // session here the wait can return in ~250ms instead of 2s.
+    // Killing the process here lets waitForExit return in ~250ms
+    // instead of waiting on the abort signal alone.
     void this.killActiveStep();
   }
 
@@ -233,17 +230,17 @@ export class CicdRunController {
     this.failureState.firstFailureExitCode = derived.firstFailureExitCode;
     this.failureState.allSucceeded = derived.allSucceeded;
 
-    // If the active step's tmux is still alive, re-wait on it before
+    // If the active step's process is still alive, re-wait on it before
     // continuing. Otherwise treat it as a crash and march on.
     const active = snapshot.activeStep;
-    if (active && active.tmuxSessionName && active.logPath) {
-      const stillRunning = await exec.tmuxSessionExists(active.tmuxSessionName);
+    if (active && active.processName && active.logPath) {
+      const stillRunning = await exec.stepProcessExists(active.processName);
       if (stillRunning) {
         try {
           const { exitCode, logOffset } = await exec.waitForExit(
             {
               stepRunId: active.stepRunId,
-              tmuxSessionName: active.tmuxSessionName,
+              processName: active.processName,
               logPath: active.logPath,
             },
             this.abort.signal,
@@ -274,7 +271,7 @@ export class CicdRunController {
           this.failureState.firstFailureExitCode ??= 137;
         }
       } else {
-        // Tmux is gone but step was marked running — synthesise the
+        // Process is gone but step was marked running — synthesise the
         // exit we never observed.
         repo.emitStepFinished({
           runId: this.runId,
@@ -345,8 +342,8 @@ export class CicdRunController {
   private async killActiveStep(): Promise<void> {
     const steps = repo.getStepStates(this.runId);
     const active = steps.find((s) => s.status === "running");
-    if (active?.tmuxSessionName) {
-      await exec.killStep(active.tmuxSessionName).catch(() => undefined);
+    if (active?.processName) {
+      await exec.killStep(active.processName).catch(() => undefined);
     }
   }
 

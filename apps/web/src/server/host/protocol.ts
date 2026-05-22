@@ -297,7 +297,7 @@ export interface HostClient {
       authType: "key" | "password";
       secret: string;
     };
-  }): Promise<{ tmuxSessionName: string; logPath: string }>;
+  }): Promise<{ processName: string; logPath: string }>;
 
   streamCiCdStep(
     stepRunId: string,
@@ -307,7 +307,7 @@ export interface HostClient {
 
   waitCiCdStep(input: {
     stepRunId: string;
-    tmuxSessionName: string;
+    processName: string;
     logPath: string;
   }): Promise<{ exitCode: number; logOffset: number }>;
 

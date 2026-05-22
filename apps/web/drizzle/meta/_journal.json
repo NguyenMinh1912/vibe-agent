@@ -400,6 +400,13 @@
       "when": 1779264160286,
       "tag": "0056_rename_sessions_tmux_session_name",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1779264160287,
+      "tag": "0057_rename_cicd_step_runs_tmux_session_name",
+      "breakpoints": true
     }
   ]
 }

@@ -154,7 +154,7 @@ export const AgentRunStatusChunkSchema = z.object({
   kind: z.literal("run_status"),
   status: z.enum(["succeeded", "failed", "cancelled"]),
   exitCode: z.number().int().nullable(),
-  reason: z.enum(["sentinel", "tmux_gone"]),
+  reason: z.enum(["sentinel", "process_gone"]),
   claudeSessionId: z.string().nullish(),
   lastAssistantText: z.string().nullish(),
   resultText: z.string().nullish(),

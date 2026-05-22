@@ -167,7 +167,7 @@ async function applyStepStarted(
     .update(cicdStepRuns)
     .set({
       status: "running",
-      tmuxSessionName: payload.tmuxSessionName,
+      processName: payload.processName,
       logPath: payload.logPath,
       startedAt: new Date(payload.startedAt),
     })

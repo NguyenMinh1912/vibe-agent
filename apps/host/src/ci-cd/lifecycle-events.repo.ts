@@ -47,26 +47,26 @@ export function emitRunStarted(input: {
 export function emitStepStarted(input: {
   runId: string;
   stepRunId: string;
-  tmuxSessionName: string;
+  processName: string;
   logPath: string;
   startedAt: number;
 }): CicdEventEnvelope {
   return appendEvent(input.runId, {
     kind: "step_started",
     stepRunId: input.stepRunId,
-    tmuxSessionName: input.tmuxSessionName,
+    processName: input.processName,
     logPath: input.logPath,
     startedAt: input.startedAt,
   }, (db) => {
     db.prepare(
       `UPDATE cicd_step_state
           SET status = 'running',
-              tmux_session_name = ?,
+              process_name = ?,
               log_path = ?,
               started_at = ?
         WHERE step_run_id = ?`,
     ).run(
-      input.tmuxSessionName,
+      input.processName,
       input.logPath,
       input.startedAt,
       input.stepRunId,

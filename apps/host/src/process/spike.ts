@@ -228,7 +228,7 @@ async function checkCicdProcessStep(): Promise<void> {
   const exit = await waitForExit(
     {
       stepRunId,
-      tmuxSessionName: spawned.tmuxSessionName,
+      processName: spawned.processName,
       logPath: spawned.logPath,
     },
   );
@@ -270,7 +270,7 @@ async function checkCicdProcessStep(): Promise<void> {
   const cancelExit = await waitForExit(
     {
       stepRunId: cancelStepRunId,
-      tmuxSessionName: cancelled.tmuxSessionName,
+      processName: cancelled.processName,
       logPath: cancelled.logPath,
     },
     abort.signal,

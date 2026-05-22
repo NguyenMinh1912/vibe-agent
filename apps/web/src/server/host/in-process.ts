@@ -48,7 +48,7 @@ import {
   reattachAgentRunInProcess,
   startAgentRunInProcess,
 } from "./in-process-agent-runtime";
-import { inProcessStreamTmuxOutput } from "./in-process-stream";
+import { inProcessStreamProcessOutput } from "./in-process-stream";
 import type { HostClient } from "./protocol";
 
 /**
@@ -93,7 +93,7 @@ export const inProcessHostClient: HostClient = {
     if (handle) handle.write(data);
   },
   streamProcessOutput: async (name, outputPath, signal) =>
-    inProcessStreamTmuxOutput(name, outputPath, signal),
+    inProcessStreamProcessOutput(name, outputPath, signal),
 
   // ---- Agent runtime --------------------------------------------------
   // The runtime singleton lives in `in-process-agent-runtime.ts` — it

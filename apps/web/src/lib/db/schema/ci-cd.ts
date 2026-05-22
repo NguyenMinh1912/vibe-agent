@@ -111,7 +111,7 @@ export const cicdStepRuns = pgTable(
     name: text("name").notNull(),
     status: cicdStepStatusEnum("status").notNull().default("pending"),
     exitCode: integer("exit_code"),
-    tmuxSessionName: text("tmux_session_name"),
+    processName: text("process_name"),
     logPath: text("log_path"),
     // Bytes already streamed to subscribed clients. Used for SSE replay on
     // reconnect, mirroring `session_agent_events`'s offset pattern.

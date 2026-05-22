@@ -8,7 +8,7 @@ import type {
 import { processHost } from "../process";
 
 import { createCicdLogger } from "./log";
-import { ciCdLogPath, ciCdTmuxName } from "./paths";
+import { ciCdLogPath, ciCdProcessName } from "./paths";
 import {
   buildSshCommand,
   writeSshKeyfileIfNeeded,
@@ -17,26 +17,17 @@ import {
 const log = createCicdLogger("ci-cd-exec");
 
 /**
- * ProcessHost-backed step execution for CI/CD runs. Replaces the
- * tmux-driven version (sleep 86400 + respawn-pane + exit sentinel),
- * which was working around a race between `tmux pipe-pane` and
- * fast-failing scripts. ProcessHost wires the log sink synchronously
- * before the child spawns, so the race is gone and the sentinel is
- * unnecessary.
- *
- * Public surface kept identical so step-lifecycle / reconciler /
- * run-controller need no churn here; the rename of `tmuxSessionName`
- * to `processName` is deferred to Phase 6's dedicated cleanup.
+ * ProcessHost-backed step execution for CI/CD runs. Each step spawns
+ * under the batch backend; exit codes come from `handle.exited`.
  */
 
 export type SpawnStepResult = {
   /**
    * Stable identifier the run-controller stores on the step row and
-   * later passes to `waitForExit` / `killStep`. The name is generated
-   * by `ciCdTmuxName()` — kept as the same shape (`vibe-ci-<short>-<short>`)
-   * so any in-flight rows on upgrade don't get confused.
+   * later passes to `waitForExit` / `killStep`. Shape:
+   * `vibe-ci-<short>-<short>` per `ciCdProcessName()`.
    */
-  tmuxSessionName: string;
+  processName: string;
   logPath: string;
 };
 
@@ -47,7 +38,7 @@ export async function spawnStep(input: {
   step: CicdScriptStepInput | CicdSshStepInput;
 }): Promise<SpawnStepResult> {
   const { runId, stepRunId, worktreePath, step } = input;
-  const name = ciCdTmuxName(runId, stepRunId);
+  const name = ciCdProcessName(runId, stepRunId);
   const logPath = ciCdLogPath(stepRunId);
 
   if (step.kind === "script") {
@@ -73,7 +64,7 @@ export async function spawnStep(input: {
       logPath,
       mode: "batch",
     });
-    return { tmuxSessionName: name, logPath };
+    return { processName: name, logPath };
   }
 
   // SSH step — write the credential's keyfile (if any) before spawning
@@ -101,7 +92,7 @@ export async function spawnStep(input: {
     logPath,
     mode: "batch",
   });
-  return { tmuxSessionName: name, logPath };
+  return { processName: name, logPath };
 }
 
 export type WaitForExitResult = {
@@ -117,19 +108,19 @@ export type WaitForExitResult = {
  * reattach to anything that no longer exists in-memory.
  */
 export async function waitForExit(
-  input: { stepRunId: string; tmuxSessionName: string; logPath: string },
+  input: { stepRunId: string; processName: string; logPath: string },
   signal?: AbortSignal,
 ): Promise<WaitForExitResult> {
   log.debug("waitForExit: waiting", {
     stepRunId: input.stepRunId,
-    name: input.tmuxSessionName,
+    name: input.processName,
   });
-  const handle = processHost.get(input.tmuxSessionName);
+  const handle = processHost.get(input.processName);
   if (!handle) {
     const logOffset = await fileSize(input.logPath);
     log.warn("waitForExit: process not in registry", {
       stepRunId: input.stepRunId,
-      name: input.tmuxSessionName,
+      name: input.processName,
       logBytes: logOffset,
     });
     return { exitCode: 137, logOffset };
@@ -170,8 +161,7 @@ export async function waitForExit(
   }
 
   // `code === null` means the process was terminated by a signal we
-  // didn't trigger. Treat any signal-death as 137 to match the prior
-  // tmux behaviour for externally-killed steps.
+  // didn't trigger. Treat any signal-death as 137.
   const exitCode = result.code ?? 137;
   const logOffset = await fileSize(input.logPath);
   log.info("waitForExit: clean exit", {
@@ -186,24 +176,22 @@ export async function waitForExit(
  * Kill the process group for the given step name. Idempotent — a
  * second call after exit (or for an unknown name) is a no-op.
  */
-export async function killStep(tmuxSessionName: string): Promise<void> {
-  const handle = processHost.get(tmuxSessionName);
+export async function killStep(processName: string): Promise<void> {
+  const handle = processHost.get(processName);
   if (!handle) return;
   await handle.kill("SIGKILL").catch(() => undefined);
 }
 
 /**
- * "Is this step still running?" Replaces `tmux has-session`. Async
- * for parity with the prior signature; the underlying lookup is a
- * synchronous in-memory map read.
+ * "Is this step still running?" Async for parity with the prior
+ * signature; the underlying lookup is a synchronous map read.
  *
  * After a host restart the registry is empty, so this returns false
  * for every previously-running step — the reconciler then synthesises
- * a `step_finished{failed, 137}` for it. This is intentional: process
- * lifetime is tied to the host process, same as the post-VIBE-178
- * agent SDK runtime.
+ * a `step_finished{failed, 137}` for it. Process lifetime is tied to
+ * the host process.
  */
-export function tmuxSessionExists(name: string): Promise<boolean> {
+export function stepProcessExists(name: string): Promise<boolean> {
   return Promise.resolve(processHost.has(name));
 }
 

@@ -215,15 +215,14 @@ export async function cancelRun(id: string): Promise<CicdRunSummaryDTO> {
     });
   } else {
     // Legacy in-process path: mark every non-terminal step as
-    // cancelled. The currently-running step's tmux session gets a
-    // SIGKILL below so its waitCiCdStep returns; the orchestrator's
-    // post-wait check then no-ops because the row is already
-    // terminal.
+    // cancelled. The currently-running step's process gets a SIGKILL
+    // below so its waitCiCdStep returns; the orchestrator's post-wait
+    // check then no-ops because the row is already terminal.
     const stepRows = await listStepRunsByRun(id);
     for (const s of stepRows) {
       if (s.status === "running") {
-        if (s.tmuxSessionName) {
-          await cancelCiCdStep({ tmuxSessionName: s.tmuxSessionName }).catch(
+        if (s.processName) {
+          await cancelCiCdStep({ processName: s.processName }).catch(
             () => undefined,
           );
         }

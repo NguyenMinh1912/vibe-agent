@@ -17,6 +17,7 @@
     "cli": "tsx src/cli.ts",
     "sdk-spike": "tsx src/agent/sdk-spike.ts",
     "process-spike": "tsx src/process/spike.ts",
+    "test": "tsx src/process/spike.ts",
     "build": "tsup",
     "prepublishOnly": "pnpm build",
     "typecheck": "tsc --noEmit",

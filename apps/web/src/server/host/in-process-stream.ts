@@ -4,17 +4,10 @@ import { spawn } from "node:child_process";
 
 /**
  * SSE-formatted ReadableStream that tails the log file ProcessHost
- * writes for a session/terminal. Same wire format used by the
- * in-process session stream and global-terminal stream routes have
- * been emitting since before the host service existed:
- * `data: <base64>\n\n` per chunk plus a 15s `: ping\n\n` heartbeat.
- *
- * Post-VIBE-188 the file is guaranteed to exist by the time
- * `processHost.start()` returns (the log sink is wired synchronously
- * before spawn), so the tmux pipe-pane race the old impl worked
- * around no longer applies.
+ * writes for a session/terminal. Frame format: `data: <base64>\n\n`
+ * per chunk plus a 15s `: ping\n\n` heartbeat.
  */
-export function inProcessStreamTmuxOutput(
+export function inProcessStreamProcessOutput(
   _name: string,
   outputPath: string,
   signal: AbortSignal,
@@ -55,7 +48,7 @@ export function inProcessStreamTmuxOutput(
 
       let tail = startTail();
 
-      // Retry once after 200ms if tmux hasn't flushed any output yet.
+      // Retry once after 200ms if the writer hasn't flushed any output yet.
       const retryTimer = setTimeout(() => {
         if (closed) return;
         if (tail.exitCode !== null) {

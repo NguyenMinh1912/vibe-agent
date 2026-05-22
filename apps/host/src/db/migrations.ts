@@ -119,6 +119,13 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE run_state RENAME COLUMN tmux_name TO process_name;
     `,
   },
+  {
+    id: 5,
+    name: "rename_cicd_step_state_tmux_session_name_to_process_name",
+    sql: `
+      ALTER TABLE cicd_step_state RENAME COLUMN tmux_session_name TO process_name;
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): {

@@ -19,7 +19,7 @@ export function ciCdRunBranchName(runId: string): string {
   return `vibe/ci-cd-${runId}`;
 }
 
-export function ciCdTmuxName(runId: string, stepRunId: string): string {
+export function ciCdProcessName(runId: string, stepRunId: string): string {
   return `vibe-ci-${SHORT(runId)}-${SHORT(stepRunId)}`;
 }
 

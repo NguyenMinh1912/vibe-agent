@@ -23,7 +23,7 @@ export {
 export {
   killStep,
   spawnStep,
-  tmuxSessionExists,
+  stepProcessExists,
   waitForExit,
   type SpawnStepResult,
   type WaitForExitResult,

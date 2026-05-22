@@ -16,10 +16,10 @@ import { processHost } from "@/server/process";
 
 import {
   ciCdLogPath,
+  ciCdProcessName,
   ciCdRunBranchName,
   ciCdSshKeyDir,
   ciCdSshKeyPath,
-  ciCdTmuxName,
   ciCdWorktreePath,
 } from "./paths";
 
@@ -102,18 +102,11 @@ export async function removeCiCdWorktree(input: {
 
 // ---- Step execution -----------------------------------------------------
 //
-// In-process counterpart to apps/host/src/ci-cd/process-step.ts.
-// Migrated off tmux in VIBE-188 phase 7: spawns each step under the
-// web ProcessHost's batch backend, drops the sleep+respawn+sentinel
-// dance the tmux version needed to work around its pipe-pane race.
-//
-// Public type kept as `tmuxSessionName` because the CI/CD lifecycle
-// events (step_started.tmuxSessionName) and `cicd_step_runs.tmux_session_name`
-// column on the web DB still use the legacy field name. Renaming the
-// wire / DB is a separate cleanup; the value stored here is now a
-// ProcessHost handle name, not a tmux session.
+// In-process counterpart to apps/host/src/ci-cd/process-step.ts. Each
+// step spawns under the web ProcessHost's batch backend; exit codes
+// come from `handle.exited`.
 
-export type StartStepResult = { tmuxSessionName: string; logPath: string };
+export type StartStepResult = { processName: string; logPath: string };
 
 export async function startCiCdStep(input: {
   runId: string;
@@ -129,7 +122,7 @@ export async function startCiCdStep(input: {
   };
 }): Promise<StartStepResult> {
   const { runId, stepRunId, worktreePath, step, resolvedCredential } = input;
-  const name = ciCdTmuxName(runId, stepRunId);
+  const name = ciCdProcessName(runId, stepRunId);
   const log = ciCdLogPath(stepRunId);
 
   if (step.type === "script") {
@@ -144,7 +137,7 @@ export async function startCiCdStep(input: {
       logPath: log,
       mode: "batch",
     });
-    return { tmuxSessionName: name, logPath: log };
+    return { processName: name, logPath: log };
   }
 
   // step.type === "ssh"
@@ -168,15 +161,15 @@ export async function startCiCdStep(input: {
     logPath: log,
     mode: "batch",
   });
-  return { tmuxSessionName: name, logPath: log };
+  return { processName: name, logPath: log };
 }
 
 export async function waitCiCdStep(input: {
   stepRunId: string;
-  tmuxSessionName: string;
+  processName: string;
   logPath: string;
 }): Promise<{ exitCode: number; logOffset: number }> {
-  const handle = processHost.get(input.tmuxSessionName);
+  const handle = processHost.get(input.processName);
   if (!handle) {
     // Process gone — web restart since spawn. Synthesise a kill-by-9
     // exit so the orchestrator finalises the run.
@@ -185,16 +178,15 @@ export async function waitCiCdStep(input: {
   }
   const info = await handle.exited;
   const logSize = await fileSize(input.logPath);
-  // `code === null` means the process died by signal; treat as 137 for
-  // parity with the old tmux path's "tmux gone without sentinel" branch.
+  // `code === null` means the process died by signal; treat as 137.
   const exitCode = info.code ?? 137;
   return { exitCode, logOffset: logSize };
 }
 
 export async function cancelCiCdStep(input: {
-  tmuxSessionName: string;
+  processName: string;
 }): Promise<void> {
-  const handle = processHost.get(input.tmuxSessionName);
+  const handle = processHost.get(input.processName);
   if (!handle) return;
   await handle.kill("SIGKILL").catch(() => undefined);
 }

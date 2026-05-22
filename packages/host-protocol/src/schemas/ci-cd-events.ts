@@ -43,7 +43,7 @@ const RunStartedPayloadSchema = z.object({
 const StepStartedPayloadSchema = z.object({
   kind: z.literal("step_started"),
   stepRunId: z.string().min(1).max(64),
-  tmuxSessionName: z.string().min(1).max(128),
+  processName: z.string().min(1).max(128),
   logPath: z.string().min(1),
   startedAt: z.number().int().nonnegative(),
 });
@@ -54,9 +54,9 @@ const StepFinishedPayloadSchema = z.object({
   status: CicdStepStatusSchema,
   /**
    * Exit code of the underlying script/ssh process. `null` only when
-   * the host can't observe a real exit (tmux killed externally, host
-   * crash). The reconciler convention is `137` in that case; this
-   * field stays nullable for forward-compat.
+   * the host can't observe a real exit (e.g. host crash). The
+   * reconciler convention is `137` in that case; this field stays
+   * nullable for forward-compat.
    */
   exitCode: z.number().int().nullable(),
   /** Bytes written to the per-step log file when the step finished. */

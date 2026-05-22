@@ -46,9 +46,9 @@ export async function reconcileStuckCiCdRuns(): Promise<void> {
       const steps = await listStepRunsByRun(run.id);
       for (const step of steps) {
         if (step.status === "running" || step.status === "pending") {
-          if (step.tmuxSessionName) {
+          if (step.processName) {
             await cancelCiCdStep({
-              tmuxSessionName: step.tmuxSessionName,
+              processName: step.processName,
             }).catch(() => undefined);
           }
           await updateStepRun(step.id, {
