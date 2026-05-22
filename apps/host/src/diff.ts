@@ -193,6 +193,12 @@ export async function getCommits(
 
 /**
  * Get the diff for one commit: `git show <sha>`.
+ *
+ * `--format=` suppresses the commit header so the output is just the diff
+ * payload — without it, slicing the header off `--name-status -z` output
+ * drops the leading status character and shifts every remaining status
+ * into a path slot (paths become "A"/"M", with duplicate React keys
+ * downstream).
  */
 async function getDiffForSingleCommit(
   worktreePath: string,
@@ -200,17 +206,9 @@ async function getDiffForSingleCommit(
 ): Promise<{ nameStatus: string; numstat: string; patch: string }> {
   const git = createGit(worktreePath);
   const [nameStatus, numstat, patch] = await Promise.all([
-    git.raw(["show", "--name-status", "-z", "-M", "-C", sha]).then((r) => {
-      // `git show --name-status` prepends a commit header; strip everything
-      // before the first NUL-separated name-status block.
-      const nul = r.indexOf("\0");
-      return nul >= 0 ? r.slice(nul) : r;
-    }),
-    git.raw(["show", "--numstat", "-z", "-M", "-C", sha]).then((r) => {
-      const nul = r.indexOf("\0");
-      return nul >= 0 ? r.slice(nul) : r;
-    }),
-    git.show(["-M", "-C", sha]),
+    git.raw(["show", "--format=", "--name-status", "-z", "-M", "-C", sha]),
+    git.raw(["show", "--format=", "--numstat", "-z", "-M", "-C", sha]),
+    git.raw(["show", "--format=", "-M", "-C", sha]),
   ]);
   return { nameStatus, numstat, patch };
 }
