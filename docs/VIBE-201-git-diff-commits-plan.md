@@ -20,81 +20,102 @@ Allow users to browse branch commits and select one or more commits to scope the
 
 ## 2. UI/UX Design
 
-### 2.1 Desktop Layout
+### 2.1 Desktop Layout — 3-Column
+
+The dialog uses three independently resizable columns.
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│  Git Diff — my-feature-branch           [2 commits selected] [✕ Clear] │
-├──────────────────────────┬─────────────────────────────────────────────┤
-│  LEFT PANEL (resizable)  │  RIGHT PANEL — Diff Viewer                  │
-│  ┌────────────────────┐  │                                             │
-│  │ COMMITS  (3)       │  │  ┌─────────────────────────────────────┐   │
-│  │ ──────────────────  │  │  │ src/components/Foo.tsx     +12 -3   │   │
-│  │ ☑ abc1234  2h ago  │  │  │ @@ -1,5 +1,14 @@                   │   │
-│  │   Fix login bug    │  │  │  …                                  │   │
-│  │ ☑ def5678  5h ago  │  │  │                                     │   │
-│  │   Add auth guard   │  │  └─────────────────────────────────────┘   │
-│  │ ☐ ghi9012  1d ago  │  │                                             │
-│  │   Initial scaffold │  │  ┌─────────────────────────────────────┐   │
-│  └────────────────────┘  │  │ src/lib/auth.ts             +5  -1   │   │
-│  ┌────────────────────┐  │  │ @@ …                                │   │
-│  │ FILES  (4)         │  │  └─────────────────────────────────────┘   │
-│  │ ── src/            │  │                                             │
-│  │    components/     │  │                                             │
-│  │    ├ Foo.tsx ●     │  │                                             │
-│  │    lib/            │  │                                             │
-│  │    ├ auth.ts       │  │                                             │
-│  └────────────────────┘  │                                             │
-└──────────────────────────┴─────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│  Git Diff — my-feature-branch                        [2 commits selected] [Clear] │
+├────────────────────┬──────────────────────┬───────────────────────────────────────┤
+│  COL 1 – COMMITS   │  COL 2 – FILES       │  COL 3 – DIFF VIEWER                  │
+│  (resizable ~22%)  │  (resizable ~22%)    │  (resizable ~56%)                     │
+│                    │                      │                                       │
+│  Commits (3)       │  Files (4)  +17 −4   │  src/components/Foo.tsx    +12 −3     │
+│  ─────────────────  │  ─────────────────   │  ───────────────────────────────────  │
+│                    │  src/                │  @@ -1,5 +1,14 @@                     │
+│  ☑ abc1234         │  ├ components/      │   import React from 'react'            │
+│    Fix login bug   │  │  └ Foo.tsx  ●    │  +import { auth } from '@/lib/auth'    │
+│    John D. · 2h    │  └ lib/            │  +                                    │
+│                    │     └ auth.ts       │  +export function Foo() {              │
+│  ☑ def5678         │                    │  …                                    │
+│    Add auth guard  │                    │                                       │
+│    John D. · 5h    │                    │  src/lib/auth.ts            +5  −1     │
+│                    │                    │  ───────────────────────────────────  │
+│  ☐ ghi9012         │                    │  @@ -3,7 +3,11 @@                     │
+│    Initial scaffold│                    │  …                                    │
+│    Jane S. · 1d    │                    │                                       │
+└────────────────────┴──────────────────────┴───────────────────────────────────────┘
 ```
 
-**Left panel split:**
-- Top section — **Commit List** (fixed height ~220 px, scrollable if overflow)
-- Resize handle between commit list and file tree
-- Bottom section — **File Tree** (existing component, unchanged)
+**Column 1 — Commits** (~22% default, min 180 px):
+- Section header: `Commits (N)` + `Select all` / `Clear` action links (right-aligned, shown contextually)
+- Scrollable list of commits, newest-first
+- Each item: checkbox + short SHA + message + author + relative time (see anatomy below)
+
+**Column 2 — Files** (~22% default, min 160 px):
+- Section header: `Files (N)` + total `+additions −deletions`
+- Existing `FileTree` component, unchanged
+- File list updates whenever commit selection changes
+
+**Column 3 — Diff Viewer** (~56% default, min 350 px):
+- Existing scrollable diff panel with all `DiffFileBlock` components
+- Unchanged behaviour; content updates when commit selection changes
+
+**Resizable handles:** uses the existing `ResizablePanelGroup` / `ResizablePanel` / `ResizableHandle` primitives already in the codebase. Auto-save layout ID so column widths persist per-user across sessions.
+
+---
 
 **Commit list item anatomy:**
 ```
-[☑] [●] abc1234  Fix login bug                             2h ago
-         John D.
+┌─────────────────────────────────────────────┐
+│ ☑  abc1234  Fix login bug             2h ago │
+│             John Doe                         │
+└─────────────────────────────────────────────┘
 ```
-- Checkbox (multi-select)
-- Colored dot = commit status (green = has diff, grey = empty)
-- Short SHA (7 chars, monospace)
-- Commit message (truncated to one line, full message on hover tooltip)
-- Author initial/avatar (future; initial for now)
-- Relative time
+- **Checkbox** — multi-select; clicking the row (outside checkbox) also toggles
+- **Short SHA** — 7 chars, `font-mono text-xs text-muted-foreground`
+- **Commit message** — truncated to one line; full message shown in tooltip on hover
+- **Author name** — `text-xs text-muted-foreground`
+- **Relative time** — right-aligned, `text-xs text-muted-foreground`
+- **Selected row** — `bg-accent` background; left border accent stripe `border-l-2 border-primary`
 
-**Header badge:** When ≥1 commit is selected, a small badge `N commits selected` appears in the dialog header next to the branch name. A `Clear` button resets to "all changes" mode.
+**Header badge:** When ≥1 commit is selected, a small pill `2 commits selected` appears in the dialog header next to the branch name. A `✕ Clear` button beside it resets to all-changes mode.
 
 ---
 
 ### 2.2 Mobile Layout
 
-The existing mobile layout uses a **Sheet** for the file tree and a top nav for file switching. We extend this with a **two-tab sheet**:
+Three columns collapse to a **single-pane view** with a bottom navigation bar. Users tap through three screens sequentially: Commits → Files → Diff.
 
 ```
-Sheet header:
-  [Commits (2 ☑)]   [Files (4)]
-
-Commits tab:
-  ┌───────────────────────────────┐
-  │ ☑  abc1234  Fix login bug     │
-  │         John D. · 2h ago      │
-  ├───────────────────────────────┤
-  │ ☑  def5678  Add auth guard    │
-  │         John D. · 5h ago      │
-  ├───────────────────────────────┤
-  │ ☐  ghi9012  Initial scaffold  │
-  │         Jane S. · 1d ago      │
-  └───────────────────────────────┘
-  [Done]
-
-Files tab:
-  (existing file list, unchanged)
+┌──────────────────────────┐
+│  Git Diff  [✕]           │
+│  my-feature-branch       │
+│  2 commits selected      │
+├──────────────────────────┤
+│                          │
+│  ☑  abc1234              │
+│     Fix login bug        │
+│     John D. · 2h ago     │
+│                          │
+│  ☑  def5678              │
+│     Add auth guard       │
+│     John D. · 5h ago     │
+│                          │
+│  ☐  ghi9012              │
+│     Initial scaffold     │
+│     Jane S. · 1d ago     │
+│                          │
+├──────────────────────────┤
+│ [Commits ☑2] [Files 4] [Diff] │
+└──────────────────────────┘
 ```
 
-Tab labels show the selection count for Commits and file count for Files.
+- **Bottom tab bar** with three tabs: `Commits`, `Files`, `Diff`
+- Badge on `Commits` tab shows selected count when > 0
+- `Files` and `Diff` tabs animate in from the right (slide transition)
+- Existing sheet-based UX is replaced by this tab bar for the 3-column context
 
 ---
 
@@ -188,11 +209,18 @@ GET /api/v1/issues/:id/diff?commits=sha1,sha2
 
 ```
 GitDiffContent (existing, extended)
-  ├── CommitList (NEW)
-  │     ├── CommitListItem (NEW)
-  │     └── "All changes" empty-selection pill
-  ├── FileTree (existing, unchanged)
-  └── DiffFileBlock (existing, unchanged)
+  ├── ResizablePanelGroup (3-column, desktop)
+  │     ├── ResizablePanel col-1 — CommitList (NEW)
+  │     │     ├── CommitListItem (NEW)
+  │     │     └── "All changes" empty-selection pill
+  │     ├── ResizableHandle
+  │     ├── ResizablePanel col-2 — FileTree (existing, unchanged)
+  │     ├── ResizableHandle
+  │     └── ResizablePanel col-3 — DiffViewer (existing scrollable list of DiffFileBlock)
+  └── MobileTabView (mobile, replaces Sheet)
+        ├── Tab: CommitList
+        ├── Tab: FileTree
+        └── Tab: DiffViewer
 ```
 
 ### New state in `GitDiffContent`
@@ -261,11 +289,14 @@ interface CommitListProps {
 4. Create `CommitList` and `CommitListItem` components under `features/issues/git-diff/`
 5. Update `GitDiffContent` to:
    - Add commit state + fetch
-   - Render `CommitList` in the left panel (above file tree)
+   - Migrate from 2-column to **3-column `ResizablePanelGroup`**
+   - Render `CommitList` in Column 1
+   - Render `FileTree` in Column 2 (unchanged component)
+   - Render `DiffViewer` (existing scroll container) in Column 3
    - Pass `selectedCommits` into diff fetch
-   - Show selection badge in header
+   - Show selection badge + Clear button in dialog header
    - Pause/resume polling based on selection state
-6. Update mobile layout to add Commits tab in the file-picker Sheet
+6. Update mobile layout to replace Sheet-based nav with **3-tab bottom nav**
 
 ### Phase 4 — Polish
 1. Loading skeletons for commit list
