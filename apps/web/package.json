@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/bootstrap-env.mjs",
+    "predev": "node scripts/bootstrap-env.mjs && node scripts/clean-dev-cache.mjs",
     "dev": "tsx watch --import ./scripts/server-only-register.mjs server.ts",
     "build": "next build",
+    "prestart": "node scripts/clean-dev-cache.mjs",
     "start": "tsx --import ./scripts/server-only-register.mjs server.ts",
     "start:prod": "node scripts/start-prod.mjs",
     "lint": "eslint",
