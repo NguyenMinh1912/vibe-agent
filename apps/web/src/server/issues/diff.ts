@@ -269,12 +269,22 @@ async function getIssueDiffForCommits(
   const isSingle = shas.length === 1;
 
   // Sort topologically for the multi-commit case so we always diff oldest^..newest.
+  // `--no-walk` is critical: without it, `git rev-list <shas>` walks every
+  // ancestor of each input, so selecting all branch commits expands to the
+  // entire repo history and `oldest` becomes the root commit (whose parent
+  // doesn't exist, producing an empty diff).
   let oldest = shas[0]!;
   let newest = shas[shas.length - 1]!;
   if (!isSingle) {
     try {
       const ordered = (
-        await git.raw(["rev-list", "--topo-order", "--reverse", ...shas])
+        await git.raw([
+          "rev-list",
+          "--no-walk",
+          "--topo-order",
+          "--reverse",
+          ...shas,
+        ])
       )
         .split("\n")
         .filter(Boolean);

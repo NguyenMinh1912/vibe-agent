@@ -241,11 +241,16 @@ async function getDiffForCommits(
   }
 
   // For multiple commits: sort topologically, then diff oldest^..newest.
+  // `--no-walk` is critical: without it, `git rev-list <shas>` walks every
+  // ancestor of each input, so selecting all branch commits expands to the
+  // entire repo history and `oldest` becomes the root commit (whose parent
+  // doesn't exist, producing an empty diff).
   const git = createGit(worktreePath);
   let orderedShas: string[];
   try {
     const out = await git.raw([
       "rev-list",
+      "--no-walk",
       "--topo-order",
       "--reverse",
       ...shas,
