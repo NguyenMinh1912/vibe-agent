@@ -37,6 +37,15 @@ export type IssueDiff = {
   files: DiffFile[];
 };
 
+export type IssueCommit = {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string;
+  authorEmail: string;
+  timestamp: string;
+};
+
 const STATUS_MAP: Record<string, DiffFileStatus> = {
   A: "added",
   M: "modified",
@@ -181,7 +190,10 @@ function splitPatchByFile(patch: string): Map<string, string> {
   return out;
 }
 
-export async function getIssueDiff(issueId: string): Promise<IssueDiff> {
+export async function getIssueDiff(
+  issueId: string,
+  commits?: string[],
+): Promise<IssueDiff> {
   const issue = await findIssueById(issueId);
   if (!issue) throw ApiError.notFound("Issue not found");
   const project = await findProjectById(issue.projectId);
@@ -196,6 +208,11 @@ export async function getIssueDiff(issueId: string): Promise<IssueDiff> {
     .then((s) => s.isDirectory())
     .catch(() => false);
   if (!exists) return { baseRef: null, files: [] };
+
+  // When specific commits are requested, use a commit-scoped diff.
+  if (commits && commits.length > 0) {
+    return getIssueDiffForCommits(wt, commits);
+  }
 
   const base = await resolveBaseSha(wt);
   const refArgs = base ? [base] : [];
@@ -264,4 +281,159 @@ function extractStderr(err: unknown): string {
     if (s instanceof Buffer) return s.toString("utf8");
   }
   return err instanceof Error ? err.message : String(err);
+}
+
+function buildFileList(
+  nameStatusText: string,
+  numstatText: string,
+  patchText: string,
+): DiffFile[] {
+  const entries = parseNameStatusZ(nameStatusText);
+  const stats = parseNumstatZ(numstatText);
+  const patches = splitPatchByFile(patchText);
+
+  const files: DiffFile[] = entries.map((e) => {
+    const s = stats.get(e.path) ?? {
+      additions: 0,
+      deletions: 0,
+      isBinary: false,
+    };
+    return {
+      path: e.path,
+      oldPath: e.oldPath,
+      status: STATUS_MAP[e.status] ?? "modified",
+      additions: s.additions,
+      deletions: s.deletions,
+      isBinary: s.isBinary,
+      patch: patches.get(e.path) ?? "",
+    };
+  });
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return files;
+}
+
+async function getIssueDiffForCommits(
+  wt: string,
+  shas: string[],
+): Promise<IssueDiff> {
+  if (shas.length === 0) return { baseRef: null, files: [] };
+
+  const oldest = shas.length === 1 ? shas[0]! : await (async () => {
+    try {
+      const { stdout } = await execFileP(
+        "git",
+        ["-C", wt, "rev-list", "--topo-order", "--reverse", ...shas],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      );
+      return stdout.trim().split("\n")[0] ?? shas[0]!;
+    } catch {
+      return shas[0]!;
+    }
+  })();
+
+  const newest = shas.length === 1 ? shas[0]! : await (async () => {
+    try {
+      const { stdout } = await execFileP(
+        "git",
+        ["-C", wt, "rev-list", "--topo-order", ...shas],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      );
+      return stdout.trim().split("\n")[0] ?? shas[shas.length - 1]!;
+    } catch {
+      return shas[shas.length - 1]!;
+    }
+  })();
+
+  const diffRange = shas.length === 1 ? [newest] : [`${oldest}^`, newest];
+  const gitShowOrDiff = shas.length === 1 ? "show" : "diff";
+
+  let nameStatus = "";
+  let numstat = "";
+  let patch = "";
+
+  try {
+    [nameStatus, numstat, patch] = await Promise.all([
+      execFileP(
+        "git",
+        ["-C", wt, gitShowOrDiff, "--name-status", "-z", "-M", "-C", ...diffRange],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      ).then((r) => {
+        if (shas.length === 1) {
+          const nul = r.stdout.indexOf("\0");
+          return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+        }
+        return r.stdout;
+      }),
+      execFileP(
+        "git",
+        ["-C", wt, gitShowOrDiff, "--numstat", "-z", "-M", "-C", ...diffRange],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      ).then((r) => {
+        if (shas.length === 1) {
+          const nul = r.stdout.indexOf("\0");
+          return nul >= 0 ? r.stdout.slice(nul) : r.stdout;
+        }
+        return r.stdout;
+      }),
+      execFileP(
+        "git",
+        ["-C", wt, gitShowOrDiff, "-M", "-C", ...diffRange],
+        { encoding: "utf8", maxBuffer: MAX_BUFFER },
+      ).then((r) => r.stdout),
+    ]);
+  } catch (err) {
+    throw ApiError.unprocessable(`git diff failed: ${extractStderr(err)}`);
+  }
+
+  const files = buildFileList(nameStatus, numstat, patch);
+  return { baseRef: oldest, files };
+}
+
+// ---------------------------------------------------------------------------
+// Commit list
+// ---------------------------------------------------------------------------
+
+export async function getIssueCommits(
+  issueId: string,
+): Promise<IssueCommit[]> {
+  const issue = await findIssueById(issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+  const project = await findProjectById(issue.projectId);
+  if (!project) throw ApiError.notFound("Project not found");
+
+  const wt = issueWorktreePath(project.repoPath, issue.key);
+  const exists = await stat(wt)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
+  if (!exists) return [];
+
+  const base = await resolveBaseSha(wt);
+  const rangeArg = base ? `${base}..HEAD` : "HEAD";
+
+  let raw = "";
+  try {
+    ({ stdout: raw } = await execFileP(
+      "git",
+      ["-C", wt, "log", "--pretty=format:%H|%s|%an|%ae|%aI", rangeArg, "--"],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER },
+    ));
+  } catch {
+    return [];
+  }
+
+  return raw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", message = "", author = "", authorEmail = "", timestamp = ""] =
+        line.split("|");
+      return {
+        sha,
+        shortSha: sha.slice(0, 7),
+        message,
+        author,
+        authorEmail,
+        timestamp,
+      };
+    });
 }

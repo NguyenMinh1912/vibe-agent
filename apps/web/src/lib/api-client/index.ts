@@ -28,6 +28,7 @@ export {
   createPullRequestRequest,
   deleteIssueRequest,
   getActivePreviewRequest,
+  getIssueCommitsRequest,
   getIssueDiffRequest,
   getIssuePullRequestRequest,
   getIssueRequest,

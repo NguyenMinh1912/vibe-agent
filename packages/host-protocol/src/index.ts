@@ -52,12 +52,18 @@ export {
   type RemoveIssueWorktreeResponse,
 } from "./schemas/worktree";
 export {
+  CommitSchema,
   DiffFileSchema,
   DiffFileStatusSchema,
+  GetCommitsRequestSchema,
+  GetCommitsResponseSchema,
   GetDiffRequestSchema,
   GetDiffResponseSchema,
+  type Commit,
   type DiffFile,
   type DiffFileStatus,
+  type GetCommitsRequest,
+  type GetCommitsResponse,
   type GetDiffRequest,
   type GetDiffResponse,
 } from "./schemas/diff";
