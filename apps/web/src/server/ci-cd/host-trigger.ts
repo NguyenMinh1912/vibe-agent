@@ -100,6 +100,15 @@ export async function triggerRunOnHost(input: {
           requestTimeoutSeconds: step.requestTimeoutSeconds,
         } satisfies CicdStepInput;
       }
+      if (step.type === "condition") {
+        return {
+          kind: "condition",
+          ...common,
+          if: step.if,
+          then: step.then,
+          else: step.else,
+        } satisfies CicdStepInput;
+      }
       const credential = await resolveCredential({
         projectId: input.projectId,
         name: step.credential,

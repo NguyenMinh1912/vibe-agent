@@ -142,11 +142,36 @@ export const HttpStepSchema = BaseStepSchema.extend({
 });
 export type HttpStep = z.infer<typeof HttpStepSchema>;
 
+/**
+ * `condition` step — evaluates `if` and skips the un-taken branch's
+ * steps. The DAG resolver auto-adds this step's id as a `dependsOn`
+ * edge to every step listed in `then` / `else` so they wait for the
+ * condition decision before running.
+ *
+ * Phase 2 eval context: `env.<VAR>`, `steps.<id>.exitCode`,
+ * `steps.<id>.status`. Step `output.*` access is a follow-up that
+ * requires persisting output_json on the host's `cicd_step_state`.
+ *
+ * Expression grammar — see `apps/host/src/ci-cd/steps/condition-eval.ts`.
+ */
+const ConditionStepIdListSchema = z
+  .array(z.string().trim().min(1).max(64))
+  .max(50);
+
+export const ConditionStepSchema = BaseStepSchema.extend({
+  type: z.literal("condition"),
+  if: z.string().min(1).max(2000),
+  then: ConditionStepIdListSchema.optional().default([]),
+  else: ConditionStepIdListSchema.optional().default([]),
+});
+export type ConditionStep = z.infer<typeof ConditionStepSchema>;
+
 export const StepSchema = z.discriminatedUnion("type", [
   ScriptStepSchema,
   SshStepSchema,
   AgentStepSchema,
   HttpStepSchema,
+  ConditionStepSchema,
 ]);
 export type Step = z.infer<typeof StepSchema>;
 

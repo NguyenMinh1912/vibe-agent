@@ -63,6 +63,27 @@ export function resolveWorkflowDag(spec: WorkflowSpec): DagResult {
     resolved[i]!.dependsOn = [resolved[i - 1]!.id];
   }
 
+  // 2b. For each `condition` step, auto-add this condition step's id
+  //     to the `dependsOn` of every step listed in its `then`/`else`.
+  //     Users wire which steps are gated by the condition; this saves
+  //     them from also having to manually wire the dependency edge.
+  //     Idempotent: skip if already declared.
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < resolved.length; i++) indexById.set(resolved[i]!.id, i);
+  for (let i = 0; i < resolved.length; i++) {
+    const cond = resolved[i]!;
+    if (cond.type !== "condition") continue;
+    const targets = [...cond.then, ...cond.else];
+    for (const tid of targets) {
+      const targetIx = indexById.get(tid);
+      if (targetIx == null) continue;
+      const target = resolved[targetIx]!;
+      if (!target.dependsOn.includes(cond.id)) {
+        target.dependsOn = [...target.dependsOn, cond.id];
+      }
+    }
+  }
+
   // 3. Validate dependsOn references. Each must point to a previously
   //    declared id (or any declared id; we don't strictly require
   //    forward-only, but cycle detection in step 4 catches violations).
@@ -80,6 +101,34 @@ export function resolveWorkflowDag(spec: WorkflowSpec): DagResult {
           path: ["steps", i, "dependsOn", j],
           message: `step '${node.id}' cannot depend on itself`,
         });
+      }
+    }
+  }
+
+  // 3b. Validate condition steps' then/else references. Unknown ids
+  //     here are silent footguns — they look like the condition is
+  //     working when really nothing is being gated.
+  for (let i = 0; i < resolved.length; i++) {
+    const node = resolved[i]!;
+    if (node.type !== "condition") continue;
+    const branches: Array<["then" | "else", string[]]> = [
+      ["then", node.then],
+      ["else", node.else],
+    ];
+    for (const [name, ids] of branches) {
+      for (let j = 0; j < ids.length; j++) {
+        const id = ids[j]!;
+        if (!seen.has(id)) {
+          errors.push({
+            path: ["steps", i, name, j],
+            message: `condition '${node.id}' references unknown step id '${id}' in '${name}'`,
+          });
+        } else if (id === node.id) {
+          errors.push({
+            path: ["steps", i, name, j],
+            message: `condition '${node.id}' cannot reference itself in '${name}'`,
+          });
+        }
       }
     }
   }

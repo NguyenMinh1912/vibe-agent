@@ -168,11 +168,29 @@ export const CicdHttpStepInputSchema = CommonStepInputSchema.extend({
 });
 export type CicdHttpStepInput = z.infer<typeof CicdHttpStepInputSchema>;
 
+/**
+ * `condition` step — evaluates the `if` expression and skips the
+ * un-taken branch's step ids. The condition step itself always exits
+ * 0; it's the branch-skipping side effect that does the work.
+ */
+export const CicdConditionStepInputSchema = CommonStepInputSchema.extend({
+  kind: z.literal("condition"),
+  if: z.string().min(1).max(2000),
+  /** Step ids kept when `if` evaluates truthy. */
+  then: z.array(StepIdSchema).max(50),
+  /** Step ids kept when `if` evaluates falsy. */
+  else: z.array(StepIdSchema).max(50),
+});
+export type CicdConditionStepInput = z.infer<
+  typeof CicdConditionStepInputSchema
+>;
+
 export const CicdStepInputSchema = z.discriminatedUnion("kind", [
   CicdScriptStepInputSchema,
   CicdSshStepInputSchema,
   CicdAgentStepInputSchema,
   CicdHttpStepInputSchema,
+  CicdConditionStepInputSchema,
 ]);
 export type CicdStepInput = z.infer<typeof CicdStepInputSchema>;
 
