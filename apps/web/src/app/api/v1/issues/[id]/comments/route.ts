@@ -25,7 +25,10 @@ import {
   withHostClient,
   withHostContext,
 } from "@/server/host";
+import { createLogger } from "@/server/log";
 import { findSessionById } from "@/server/sessions/session.repository";
+
+const log = createLogger("issue-comments");
 
 const SESSION_GONE_NOTICE =
   "The agent session for this comment is no longer available, so the reply above wasn't forwarded.";
@@ -103,7 +106,13 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
     } catch (err) {
       // Comment is already committed; surface the failure but don't roll
       // back. The user can retry by replying again.
-      console.error("Failed to forward reply to agent session", err);
+      log.error("failed to forward reply to agent session", err, {
+        issueId: id,
+        commentId: comment.id,
+        sessionId: forwardSessionId,
+        agentId: forwardAgentId,
+        userId: session.user.id,
+      });
     }
   } else if (sessionGoneParentId) {
     try {
@@ -115,7 +124,10 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
         sessionGoneParentId,
       );
     } catch (err) {
-      console.error("Failed to post session-gone notice", err);
+      log.error("failed to post session-gone notice", err, {
+        issueId: id,
+        parentCommentId: sessionGoneParentId,
+      });
     }
   }
 

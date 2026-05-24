@@ -1,8 +1,22 @@
 import "server-only";
 
 import type { EventBus } from "@/server/events/event-bus";
+import { createLogger } from "@/server/log";
 
 import { createNotification, type CreateNotificationInput } from "./notification.service";
+
+const log = createLogger("notifications");
+
+// Best-effort extraction of an event's discriminator so the dispatch
+// log can say *which* event class blew up. Most app events carry a
+// `type` field; anything else falls back to the runtime type.
+function eventTypeOf(event: unknown): string {
+  if (event && typeof event === "object" && "type" in event) {
+    const t = (event as { type: unknown }).type;
+    if (typeof t === "string") return t;
+  }
+  return typeof event;
+}
 
 // A rule inspects a single event and decides whether (and how) it should
 // produce a notification. Returning `null` means "this event isn't worth
@@ -21,9 +35,14 @@ export type NotificationRule<TEvent> = (
 export class EventNotificationListener {
   private readonly unsubscribers: Array<() => void> = [];
 
-  bind<TEvent>(bus: EventBus<TEvent>, rule: NotificationRule<TEvent>): this {
+  bind<TEvent>(
+    bus: EventBus<TEvent>,
+    rule: NotificationRule<TEvent>,
+    opts: { ruleName?: string } = {},
+  ): this {
+    const ruleName = opts.ruleName ?? (rule.name || "anonymous");
     const unsub = bus.subscribeAll((_key, event) => {
-      void this.dispatch(rule, event);
+      void this.dispatch(ruleName, rule, event);
     });
     this.unsubscribers.push(unsub);
     return this;
@@ -42,6 +61,7 @@ export class EventNotificationListener {
   }
 
   private async dispatch<TEvent>(
+    ruleName: string,
     rule: NotificationRule<TEvent>,
     event: TEvent,
   ): Promise<void> {
@@ -50,7 +70,10 @@ export class EventNotificationListener {
       if (!input) return;
       await createNotification(input);
     } catch (err) {
-      console.error("Notification rule failed", err);
+      log.error("notification rule failed", err, {
+        ruleName,
+        eventType: eventTypeOf(event),
+      });
     }
   }
 }

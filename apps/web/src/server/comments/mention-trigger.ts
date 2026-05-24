@@ -6,6 +6,7 @@ import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
 import { findTemplateByAgentAndName } from "@/server/agents/agent-template.repository";
 import { findIssueById } from "@/server/issues/issue.repository";
+import { createLogger } from "@/server/log";
 import { findProjectById } from "@/server/projects/project.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
@@ -14,6 +15,8 @@ import {
   createAgentIssueComment,
   postAgentProcessingAck,
 } from "./comment.service";
+
+const log = createLogger("mention-trigger");
 
 const RUNNING_NOTICE = (name: string) =>
   `@${name} is currently running — wait for it to finish before mentioning it again.`;
@@ -70,10 +73,11 @@ export async function dispatchAgentMentions(
       });
     } catch (err) {
       // Don't fail the upstream call if a single mention dispatch fails.
-      console.error(
-        `Failed to dispatch @${agent.name} mention on issue ${issueId}`,
-        err,
-      );
+      log.error("mention dispatch failed", err, {
+        issueId,
+        agentId: agent.id,
+        agentName: agent.name,
+      });
     }
   }
 }
@@ -99,7 +103,12 @@ export async function triggerCommentMentions(
           parentCommentId,
         );
       } catch (err) {
-        console.error("Failed to post mention-trigger notice", err);
+        log.error("failed to post mention-trigger notice", err, {
+          issueId,
+          parentCommentId,
+          agentId: link?.agentId ?? null,
+          sessionId: link?.sessionId ?? null,
+        });
       }
     },
     postAck: async (agentId, sessionId) => {
