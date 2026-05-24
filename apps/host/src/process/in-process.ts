@@ -33,7 +33,9 @@ export function startInProcessTask(opts: StartOptions): {
   }
   const runner: InProcessRunner = opts.runner;
 
-  const sink: LogSink = createLogSink(opts.logPath);
+  const sink: LogSink = createLogSink(opts.logPath, {
+    truncate: opts.truncateLog !== false,
+  });
   const abortController = new AbortController();
   const pid = nextSyntheticPid++;
 

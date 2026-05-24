@@ -4,6 +4,7 @@ import { createCicdLogger } from "../log";
 import { ciCdLogPath, ciCdProcessName } from "../paths";
 
 import { createAgentRunner } from "./agent-runner";
+import { shouldTruncateLog } from "./attempt";
 import type { StepStrategy } from "./types";
 
 const log = createCicdLogger("ci-cd-step-agent");
@@ -21,13 +22,14 @@ const log = createCicdLogger("ci-cd-step-agent");
  */
 export const agentStepStrategy: StepStrategy<"agent"> = {
   kind: "agent",
-  async start({ runId, stepRunId, worktreePath, step }) {
-    const name = ciCdProcessName(runId, stepRunId);
+  async start({ runId, stepRunId, worktreePath, step, attempt }) {
+    const name = ciCdProcessName(runId, stepRunId, attempt);
     const logPath = ciCdLogPath(stepRunId);
     log.info("start", {
       runId,
       stepRunId,
       stepName: step.name,
+      attempt: attempt ?? 1,
       maxTurns: step.maxTurns,
       model: step.model ?? "default",
       cwd: worktreePath,
@@ -40,6 +42,7 @@ export const agentStepStrategy: StepStrategy<"agent"> = {
       logPath,
       mode: "in-process",
       runner: createAgentRunner({ runId, stepRunId, worktreePath, step }),
+      truncateLog: shouldTruncateLog(attempt),
     });
     return { processName: name, logPath };
   },

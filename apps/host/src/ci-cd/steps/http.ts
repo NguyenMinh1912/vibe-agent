@@ -7,6 +7,7 @@ import {
 import { createCicdLogger } from "../log";
 import { ciCdLogPath, ciCdProcessName } from "../paths";
 
+import { shouldTruncateLog } from "./attempt";
 import { createHttpRunner } from "./http-runner";
 import type { StepStrategy } from "./types";
 
@@ -28,16 +29,17 @@ export function __setHttpClientForTests(client: HttpClientAdapter | null): void 
 
 export const httpStepStrategy: StepStrategy<"http"> = {
   kind: "http",
-  async start({ runId, stepRunId, worktreePath, step }) {
-    const name = ciCdProcessName(runId, stepRunId);
+  async start({ runId, stepRunId, worktreePath, step, attempt }) {
+    const name = ciCdProcessName(runId, stepRunId, attempt);
     const logPath = ciCdLogPath(stepRunId);
     log.info("start", {
       runId,
       stepRunId,
       stepName: step.name,
+      attempt: attempt ?? 1,
       method: step.method,
       url: step.url,
-      timeoutSeconds: step.timeoutSeconds,
+      requestTimeoutSeconds: step.requestTimeoutSeconds,
       name,
       log: logPath,
     });
@@ -48,6 +50,7 @@ export const httpStepStrategy: StepStrategy<"http"> = {
       logPath,
       mode: "in-process",
       runner: createHttpRunner({ step, client }),
+      truncateLog: shouldTruncateLog(attempt),
     });
     return { processName: name, logPath };
   },

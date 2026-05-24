@@ -17,7 +17,7 @@ export function createHttpRunner(input: {
   client: HttpClientAdapter;
 }): InProcessRunner {
   const { step, client } = input;
-  const timeoutMs = (step.timeoutSeconds ?? 30) * 1_000;
+  const timeoutMs = (step.requestTimeoutSeconds ?? 30) * 1_000;
   const expect = normaliseExpectStatus(step.expectStatus);
 
   return async ({ signal, log }) => {

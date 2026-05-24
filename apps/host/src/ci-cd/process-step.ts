@@ -29,6 +29,8 @@ export async function spawnStep(input: {
   stepRunId: string;
   worktreePath: string;
   step: CicdStepInput;
+  /** 1-based attempt index; the retry wrapper passes ≥ 2 for retries. */
+  attempt?: number;
 }): Promise<SpawnStepResult> {
   const strategy = getStep(input.step.kind);
   // The discriminant on `input.step.kind` matches the strategy's `kind`,

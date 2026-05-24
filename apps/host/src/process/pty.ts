@@ -24,7 +24,9 @@ export function startPtyProcess(opts: StartOptions): {
     );
   }
   const command = opts.command;
-  const sink: LogSink = createLogSink(opts.logPath);
+  const sink: LogSink = createLogSink(opts.logPath, {
+    truncate: opts.truncateLog !== false,
+  });
 
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),

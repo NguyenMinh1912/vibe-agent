@@ -61,6 +61,8 @@ export async function triggerRunOnHost(input: {
         workingDir: step.workingDir,
         env: step.env,
         continueOnError: step.continueOnError,
+        retry: step.retry,
+        timeoutSeconds: step.timeoutSeconds,
       };
       if (step.type === "script") {
         return {
@@ -91,7 +93,7 @@ export async function triggerRunOnHost(input: {
           headers: step.headers,
           body: step.body,
           expectStatus: step.expectStatus,
-          timeoutSeconds: step.timeoutSeconds,
+          requestTimeoutSeconds: step.requestTimeoutSeconds,
         } satisfies CicdStepInput;
       }
       const credential = await resolveCredential({

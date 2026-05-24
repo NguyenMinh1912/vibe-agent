@@ -22,7 +22,9 @@ export function startBatchProcess(opts: StartOptions): {
     );
   }
   const command = opts.command;
-  const sink: LogSink = createLogSink(opts.logPath);
+  const sink: LogSink = createLogSink(opts.logPath, {
+    truncate: opts.truncateLog !== false,
+  });
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,

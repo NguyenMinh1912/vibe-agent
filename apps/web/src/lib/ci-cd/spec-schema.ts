@@ -6,11 +6,29 @@ const WorkingDirSchema = z.string().trim().min(1).max(1024);
 const BranchSchema = z.string().trim().min(1).max(255);
 const EnvSchema = z.record(z.string().min(1).max(255), z.string().max(8192));
 
+const RetryPolicySchema = z.object({
+  attempts: z.number().int().min(1).max(10).default(1),
+  backoffSeconds: z.number().int().min(0).max(3600).default(0),
+});
+
 const BaseStepSchema = z.object({
   name: StepNameSchema,
   workingDir: WorkingDirSchema.optional(),
   env: EnvSchema.optional(),
   continueOnError: z.boolean().optional().default(false),
+  /**
+   * Retry policy for transient failures. `attempts` is the total number
+   * of tries (1 = no retry). `backoffSeconds` is a fixed delay between
+   * attempts; we keep it simple here and avoid exponential backoff to
+   * leave that decision to the script.
+   */
+  retry: RetryPolicySchema.optional(),
+  /**
+   * Hard time limit for the whole step including retries. If exceeded,
+   * the step is aborted and treated as a failure. Default unlimited.
+   * Cap mirrors the spec-level cap on long-running runs (24h).
+   */
+  timeoutSeconds: z.number().int().min(1).max(86_400).optional(),
 });
 
 export const ScriptStepSchema = BaseStepSchema.extend({
@@ -87,7 +105,18 @@ export const HttpStepSchema = BaseStepSchema.extend({
   headers: HttpHeadersSchema.optional(),
   body: z.string().max(1_048_576).optional(),
   expectStatus: HttpExpectStatusSchema.optional(),
-  timeoutSeconds: z.number().int().min(1).max(300).optional().default(30),
+  /**
+   * Per-request timeout for the HTTP fetch (default 30s, cap 5 min).
+   * Distinct from the base `timeoutSeconds`, which bounds the whole
+   * step including retries.
+   */
+  requestTimeoutSeconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(300)
+    .optional()
+    .default(30),
 });
 export type HttpStep = z.infer<typeof HttpStepSchema>;
 

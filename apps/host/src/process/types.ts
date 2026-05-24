@@ -58,6 +58,13 @@ export interface StartOptions {
   rows?: number;
   /** Required when `mode === "in-process"`; rejected otherwise. */
   runner?: InProcessRunner;
+  /**
+   * Truncate the logfile on open. Default `true` — every fresh
+   * `processHost.start()` wants this. The retry wrapper passes
+   * `false` for attempts ≥ 2 so retry banners and prior-attempt
+   * output stay readable in the same file.
+   */
+  truncateLog?: boolean;
 }
 
 export type ExitInfo = {

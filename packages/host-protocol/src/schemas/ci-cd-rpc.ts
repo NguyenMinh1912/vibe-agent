@@ -18,6 +18,18 @@ import { z } from "zod";
 const EnvSchema = z.record(z.string().min(1).max(255), z.string().max(8192));
 
 /**
+ * Resolved retry policy for a step. `attempts` is the total number of
+ * tries (1 = no retry); `backoffSeconds` is a fixed delay between
+ * attempts. Web resolves defaults before sending the RPC so the host
+ * sees fully-populated values.
+ */
+export const CicdRetryPolicySchema = z.object({
+  attempts: z.number().int().min(1).max(10),
+  backoffSeconds: z.number().int().min(0).max(3600),
+});
+export type CicdRetryPolicy = z.infer<typeof CicdRetryPolicySchema>;
+
+/**
  * Fields every CI/CD step input carries. Kind-specific schemas extend
  * this and add their discriminator + payload.
  */
@@ -28,6 +40,14 @@ const CommonStepInputSchema = z.object({
   workingDir: z.string().min(1).max(1024).optional(),
   env: EnvSchema.optional(),
   continueOnError: z.boolean(),
+  /** Optional retry policy. Omitted = single attempt. */
+  retry: CicdRetryPolicySchema.optional(),
+  /**
+   * Hard time limit for the whole step including retries. The host's
+   * step-lifecycle wrapper aborts the in-flight attempt when exceeded
+   * and reports `exitCode=137`.
+   */
+  timeoutSeconds: z.number().int().min(1).max(86_400).optional(),
 });
 
 const ScriptBodySchema = z.string().min(1).max(64_000);
@@ -124,8 +144,12 @@ export const CicdHttpStepInputSchema = CommonStepInputSchema.extend({
   body: z.string().max(1_048_576).optional(),
   /** Default = 200..299 if omitted. */
   expectStatus: HttpExpectStatusSchema.optional(),
-  /** Default 30s. Hard cap at 5 min to keep CI pipelines bounded. */
-  timeoutSeconds: z.number().int().min(1).max(300).optional(),
+  /**
+   * Per-request fetch timeout in seconds. Default 30, hard cap 5 min.
+   * Distinct from the base `timeoutSeconds`, which bounds the whole
+   * step including retries.
+   */
+  requestTimeoutSeconds: z.number().int().min(1).max(300).optional(),
 });
 export type CicdHttpStepInput = z.infer<typeof CicdHttpStepInputSchema>;
 

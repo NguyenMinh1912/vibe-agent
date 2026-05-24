@@ -7,6 +7,7 @@ import {
   writeSshKeyfileIfNeeded,
 } from "../ssh-credentials";
 
+import { shouldTruncateLog } from "./attempt";
 import type { StepStrategy } from "./types";
 
 const log = createCicdLogger("ci-cd-step-ssh");
@@ -19,8 +20,8 @@ const log = createCicdLogger("ci-cd-step-ssh");
  */
 export const sshStepStrategy: StepStrategy<"ssh"> = {
   kind: "ssh",
-  async start({ runId, stepRunId, worktreePath, step }) {
-    const name = ciCdProcessName(runId, stepRunId);
+  async start({ runId, stepRunId, worktreePath, step, attempt }) {
+    const name = ciCdProcessName(runId, stepRunId, attempt);
     const logPath = ciCdLogPath(stepRunId);
     await writeSshKeyfileIfNeeded(runId, stepRunId, step.credential);
     const command = buildSshCommand({
@@ -33,6 +34,7 @@ export const sshStepStrategy: StepStrategy<"ssh"> = {
       runId,
       stepRunId,
       stepName: step.name,
+      attempt: attempt ?? 1,
       target: `${step.credential.user}@${step.credential.host}:${step.credential.port}`,
       authType: step.credential.authType,
       name,
@@ -44,6 +46,7 @@ export const sshStepStrategy: StepStrategy<"ssh"> = {
       command,
       logPath,
       mode: "batch",
+      truncateLog: shouldTruncateLog(attempt),
     });
     return { processName: name, logPath };
   },

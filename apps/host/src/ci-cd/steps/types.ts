@@ -22,6 +22,14 @@ export type StepStartInput<K extends StepKind = StepKind> = {
   stepRunId: string;
   worktreePath: string;
   step: Extract<CicdStepInput, { kind: K }>;
+  /**
+   * 1-based attempt number for the retry wrapper. Default 1. Strategies
+   * use this to (a) suffix the `processName` so the registry doesn't
+   * collide and (b) append to the logfile instead of truncating on
+   * retries. Most strategies just forward it to `ciCdProcessName()` and
+   * pass `truncateLog: attempt === 1` to `processHost.start`.
+   */
+  attempt?: number;
 };
 
 export type StepStartOutput = {
