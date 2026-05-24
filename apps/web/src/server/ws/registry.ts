@@ -10,9 +10,12 @@ import {
   type StreamKind,
   type SubscribeMessage,
 } from "@/lib/ws/protocol";
+import { createLogger } from "@/server/log";
 
 import { getActionHandler, type ActionHandler } from "./actions";
 import { getStreamHandler, type StreamHandler } from "./handlers";
+
+const log = createLogger("ws-registry");
 
 /**
  * Per-subscription emitter passed to a stream handler. Mirrors
@@ -119,8 +122,25 @@ export class ConnectionRegistry {
     Promise.resolve(
       (handler as StreamHandler<unknown>)(parsed.data, emitter),
     ).catch((err) => {
+      log.error("stream handler threw", err, {
+        streamKind: msg.kind,
+        subscriptionId: msg.id,
+      });
       const message = err instanceof Error ? err.message : String(err);
-      emitter.error("handler_threw", message);
+      // `emitter.error` ends up calling `this.send`, which can itself
+      // throw when the underlying socket is already closed (the most
+      // common shape we see in prod: handler rejection arrives just
+      // after the client disconnects). Without this guard the secondary
+      // failure becomes an unhandled rejection.
+      try {
+        emitter.error("handler_threw", message);
+      } catch (sendErr) {
+        log.warn("failed to deliver handler-threw to client", {
+          streamKind: msg.kind,
+          subscriptionId: msg.id,
+          reason: sendErr instanceof Error ? sendErr.message : String(sendErr),
+        });
+      }
     });
   }
 
