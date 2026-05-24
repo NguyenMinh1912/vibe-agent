@@ -158,6 +158,22 @@ export async function startCiCdStep(input: {
     return { processName: name, logPath: log };
   }
 
+  if (
+    step.type === "agent" ||
+    step.type === "http" ||
+    step.type === "condition" ||
+    step.type === "parallel"
+  ) {
+    // The in-process legacy orchestrator (`run-orchestrator.ts`) is
+    // being phased out in favour of the host-RPC path (see
+    // `docs/HOST_SERVICE_MIGRATION_PLAN.md`). Mirroring these
+    // step-strategy registries into the web's process module is a
+    // follow-up — until then, opt these step kinds into the new path.
+    throw ApiError.unprocessable(
+      `${step.type} step "${step.name}" requires CICD_RUN_ON_HOST=true so the paired host can run it.`,
+    );
+  }
+
   // step.type === "ssh"
   if (!resolvedCredential) {
     throw ApiError.unprocessable(

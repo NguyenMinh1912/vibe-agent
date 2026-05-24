@@ -414,6 +414,20 @@
       "when": 1779423324751,
       "tag": "0058_regular_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1779602443743,
+      "tag": "0059_living_forgotten_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1779607259199,
+      "tag": "0060_unusual_hobgoblin",
+      "breakpoints": true
     }
   ]
 }

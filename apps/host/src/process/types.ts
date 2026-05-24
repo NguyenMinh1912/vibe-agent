@@ -4,15 +4,42 @@
  * is the host process's lifetime — no recovery on restart.
  */
 
-export type ProcessMode = "pty" | "batch";
+export type ProcessMode = "pty" | "batch" | "in-process";
+
+/**
+ * Async task body for `mode: "in-process"`. The runner writes whatever
+ * progress / output it wants to the supplied `log` callback (which
+ * appends to the same logfile a batch child would write to) and
+ * resolves with the synthetic exit code. The runner MUST honour
+ * `signal` — when it fires, the runner should stop work and resolve
+ * with `137` (kill convention) or reject; the in-process backend then
+ * reports the abort to `handle.exited`.
+ *
+ * `void`/`undefined` is treated as exit code 0, a bare number is
+ * treated as `{ code: N }`. Throwing from the runner is reported as
+ * `{ code: 1 }` and the thrown message is appended to the log.
+ */
+export type InProcessRunner = (ctx: InProcessRunnerContext) => Promise<
+  ExitInfo | number | void
+>;
+
+export interface InProcessRunnerContext {
+  /** Aborts when `handle.kill()` is called. */
+  signal: AbortSignal;
+  /** Append a chunk to the step's logfile. Same sink as batch's stdout. */
+  log: (chunk: string | Buffer) => void;
+}
 
 export interface StartOptions {
   /** Unique identifier in the registry. Caller picks; collisions throw. */
   name: string;
-  /** Absolute working directory for the child. */
+  /** Absolute working directory for the child. Informational for `"in-process"`. */
   cwd: string;
-  /** Shell command passed to `/bin/sh -c`. */
-  command: string;
+  /**
+   * Shell command passed to `/bin/sh -c`. Required for `pty`/`batch`;
+   * ignored for `"in-process"` (the `runner` is the work unit).
+   */
+  command?: string;
   /** Extra env vars merged onto the host's env. */
   env?: Record<string, string>;
   /** Absolute path the child's combined stdout+stderr is appended to. */
@@ -20,12 +47,24 @@ export interface StartOptions {
   /**
    * `"pty"`: spawn under a pseudo-terminal (line editing, ANSI, TUI).
    * `"batch"`: spawn under `child_process.spawn` (no stdin, no TTY).
+   * `"in-process"`: invoke `runner` inline — used by step strategies
+   *   that don't shell out (agent, http, condition, …) so the unified
+   *   `processHost.{get,has,kill}` plumbing still applies.
    */
   mode: ProcessMode;
-  /** PTY column count. Ignored for `batch`. Default 80. */
+  /** PTY column count. Ignored for `batch`/`in-process`. Default 80. */
   cols?: number;
-  /** PTY row count. Ignored for `batch`. Default 24. */
+  /** PTY row count. Ignored for `batch`/`in-process`. Default 24. */
   rows?: number;
+  /** Required when `mode === "in-process"`; rejected otherwise. */
+  runner?: InProcessRunner;
+  /**
+   * Truncate the logfile on open. Default `true` — every fresh
+   * `processHost.start()` wants this. The retry wrapper passes
+   * `false` for attempts ≥ 2 so retry banners and prior-attempt
+   * output stay readable in the same file.
+   */
+  truncateLog?: boolean;
 }
 
 export type ExitInfo = {
@@ -33,6 +72,14 @@ export type ExitInfo = {
   code: number | null;
   /** Signal name (e.g. `"SIGKILL"`) if the process was killed. */
   signal: NodeJS.Signals | null;
+  /**
+   * Structured payload an in-process runner produced. Always
+   * `undefined` for `batch`/`pty` (real processes can't produce
+   * structured output through this channel). Surfaced via
+   * `WaitForExitResult.output` to the CI/CD step lifecycle so it can
+   * be persisted on the step_finished event.
+   */
+  output?: Record<string, unknown>;
 };
 
 export interface ProcessHandle {

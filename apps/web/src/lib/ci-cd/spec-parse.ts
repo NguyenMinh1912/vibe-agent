@@ -1,5 +1,6 @@
 import { LineCounter, parseDocument, type Node } from "yaml";
 
+import { resolveWorkflowDag, type ResolvedWorkflow } from "./dag";
 import { WorkflowSpecSchema, type WorkflowSpec } from "./spec-schema";
 
 export type SpecError = {
@@ -13,7 +14,7 @@ export type SpecError = {
 };
 
 export type ParseResult =
-  | { ok: true; spec: WorkflowSpec }
+  | { ok: true; spec: WorkflowSpec; resolved: ResolvedWorkflow }
   | { ok: false; errors: SpecError[] };
 
 const FALLBACK_POS = { line: 1, col: 1 };
@@ -22,9 +23,11 @@ const FALLBACK_POS = { line: 1, col: 1 };
  * Parse + validate a YAML workflow spec. On failure returns each error with
  * a line/column so the YAML editor can show inline markers.
  *
- * The yaml library's CST tracks character offsets per node, which the
- * LineCounter converts to (line, col). We walk the path Zod gives us
- * through the parsed Document to find the offending node, then convert.
+ * Validation runs in three phases:
+ *  1. YAML lexer (catches malformed indentation, illegal anchors).
+ *  2. Zod schema (catches shape, type, length violations).
+ *  3. DAG resolver (assigns step ids, fills implicit dependsOn, catches
+ *     duplicate ids, unknown references, dependency cycles).
  */
 export function parseWorkflowSpec(input: string): ParseResult {
   const lineCounter = new LineCounter();
@@ -54,23 +57,47 @@ export function parseWorkflowSpec(input: string): ParseResult {
 
   const raw = doc.toJS({ maxAliasCount: 0 });
   const parsed = WorkflowSpecSchema.safeParse(raw);
-  if (parsed.success) return { ok: true, spec: parsed.data };
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) =>
+        toSpecError(issue.path, issue.message, doc, lineCounter),
+      ),
+    };
+  }
 
+  const dag = resolveWorkflowDag(parsed.data);
+  if (!dag.ok) {
+    return {
+      ok: false,
+      errors: dag.errors.map((e) =>
+        toSpecError(e.path, e.message, doc, lineCounter),
+      ),
+    };
+  }
+
+  return { ok: true, spec: parsed.data, resolved: dag.workflow };
+}
+
+// ---- Internals ------------------------------------------------------
+
+function toSpecError(
+  path: readonly (string | number | symbol)[],
+  message: string,
+  doc: ReturnType<typeof parseDocument>,
+  lineCounter: LineCounter,
+): SpecError {
+  const concrete = path.filter(
+    (segment): segment is string | number =>
+      typeof segment === "string" || typeof segment === "number",
+  );
+  const node = doc.getIn(concrete, true) as Node | undefined;
+  const range = node?.range?.[0];
+  const lc = range != null ? lineCounter.linePos(range) : FALLBACK_POS;
   return {
-    ok: false,
-    errors: parsed.error.issues.map((issue) => {
-      const node = doc.getIn(issue.path, true) as Node | undefined;
-      const range = node?.range?.[0];
-      const lc = range != null ? lineCounter.linePos(range) : FALLBACK_POS;
-      return {
-        path: issue.path.filter(
-          (segment): segment is string | number =>
-            typeof segment === "string" || typeof segment === "number",
-        ),
-        message: issue.message,
-        line: lc.line,
-        col: lc.col,
-      };
-    }),
+    path: concrete,
+    message,
+    line: lc.line,
+    col: lc.col,
   };
 }

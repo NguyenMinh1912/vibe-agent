@@ -19,8 +19,15 @@ export function ciCdRunBranchName(runId: string): string {
   return `vibe/ci-cd-${runId}`;
 }
 
-export function ciCdProcessName(runId: string, stepRunId: string): string {
-  return `vibe-ci-${SHORT(runId)}-${SHORT(stepRunId)}`;
+export function ciCdProcessName(
+  runId: string,
+  stepRunId: string,
+  attempt = 1,
+): string {
+  const base = `vibe-ci-${SHORT(runId)}-${SHORT(stepRunId)}`;
+  // Suffix only attempts ≥ 2 so attempt 1 retains the historical
+  // process-name shape (existing reconciler / debug tooling matches it).
+  return attempt > 1 ? `${base}-a${attempt}` : base;
 }
 
 export function ciCdLogPath(stepRunId: string): string {

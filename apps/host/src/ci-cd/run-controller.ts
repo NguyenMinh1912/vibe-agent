@@ -1,6 +1,10 @@
+import type { CicdPostStepInput } from "@vibe/host-protocol";
+
 import { createCicdLogger } from "./log";
 import { deriveFailureState, type FailureState } from "./failure-state";
+import { runPostPhase } from "./post-phase";
 import * as repo from "./repository";
+import { scheduleDag, type DagNode, type DagNodeOutcome } from "./scheduler/dag";
 import * as exec from "./step-executor";
 import {
   markRemainingCancelled,
@@ -15,24 +19,40 @@ const log = createCicdLogger("ci-cd-run");
 /**
  * Owns one CI/CD run end-to-end on the host side.
  *
- * Per-step state machine:
- *  1. ensureWorktree → emit `run_started`.
- *  2. For each step in order:
- *     - If cancel was requested → emit a synthetic step_finished for
- *       remaining steps as `cancelled` and stop.
- *     - If a previous step failed without `continueOnError` → emit
- *       `step_finished` with status `skipped`.
- *     - Otherwise: emit `step_started`, spawn tmux, wait for exit,
- *       emit `step_finished` (via `step-lifecycle.runStep`).
+ * Orchestration model: a DAG scheduler walks the topology declared by
+ * each step's `dependsOn`, dispatching up to `MAX_PARALLEL` ready
+ * nodes concurrently. Single-list workflows are a degenerate DAG with
+ * implicit `dependsOn: [previousStep]` filled in by the web's spec
+ * resolver, so they keep executing sequentially.
+ *
+ * Lifecycle:
+ *  1. ensureWorktree → emit `run_started` (skipped on reattach).
+ *  2. scheduleDag(steps) — see `./scheduler/dag.ts`. Per node:
+ *     - Pre-finished step (reattach): the runNode callback returns its
+ *       recorded outcome immediately; no spawn, no extra events.
+ *     - Active step whose process is alive (reattach): wait for exit
+ *       on the saved processName; record the result.
+ *     - Active step whose process is gone (reattach): synthesise a
+ *       failed step_finished and march on.
+ *     - Fresh step: `step-lifecycle.runStep` handles spawn + wait +
+ *       retry + emit.
  *  3. finalizeRun → emit `run_finished`.
  *  4. dispose() → wipe credential tempfiles.
  *
- * Errors thrown by git/tmux are caught and converted to a synthetic
- * `step_finished{failed, exitCode: 1}` so the run row always reaches
- * a terminal status.
+ * Errors thrown inside `runNode` are caught by the scheduler and
+ * treated as a `failed` outcome, so the run always reaches a terminal
+ * state.
  */
 
 export type { ParsedStep };
+
+/**
+ * Default per-run concurrency cap. Sequential workflows are unaffected
+ * (their DAG is a chain). Parallel workflows can have at most this
+ * many nodes in-flight at once. Bump per-workflow via a future spec
+ * field if needed.
+ */
+const MAX_PARALLEL = 4;
 
 export type CicdRunControllerInit = {
   runId: string;
@@ -40,14 +60,17 @@ export type CicdRunControllerInit = {
   baseBranch: string;
   workflowName: string;
   steps: ParsedStep[];
+  /** Sequential always-run hooks scheduled after the main DAG. */
+  postSteps?: ReadonlyArray<CicdPostStepInput>;
   onFinished: (runId: string) => void;
 };
 
 /**
  * Snapshot used by the reconciler to reattach to an in-flight run.
  * `activeStep` is the step that was running when the host went down.
- * The controller resumes the wait loop on its existing tmux session
- * (if alive) or emits a synthetic step_finished and proceeds.
+ * The DAG scheduler resumes by treating already-terminal steps as
+ * pre-finished and re-attaches to or synthesises the active step's
+ * exit before draining the rest of the DAG.
  */
 export type CicdRunControllerReattachSnapshot = {
   startedSteps: Map<string, repo.CicdStepStateRow>;
@@ -61,6 +84,7 @@ export class CicdRunController {
   readonly baseBranch: string;
   readonly workflowName: string;
   readonly steps: ReadonlyArray<ParsedStep>;
+  readonly postSteps: ReadonlyArray<CicdPostStepInput>;
   readonly startedAt = Date.now();
 
   private worktreePath: string | null = null;
@@ -78,6 +102,7 @@ export class CicdRunController {
     this.baseBranch = init.baseBranch;
     this.workflowName = init.workflowName;
     this.steps = init.steps;
+    this.postSteps = init.postSteps ?? [];
     this.onFinished = init.onFinished;
   }
 
@@ -91,14 +116,13 @@ export class CicdRunController {
       workflow: this.workflowName,
       steps: this.steps.length,
     });
-    void this.run({ resumeFromIndex: 0, snapshot: undefined });
+    void this.runDag({ snapshot: undefined });
   }
 
   /**
-   * Resume an in-flight run after a host restart. Picks up at the
-   * earliest step that isn't terminal; if its tmux is alive we
-   * re-wait, otherwise we emit a synthetic step_finished and march
-   * on.
+   * Resume an in-flight run after a host restart. The DAG scheduler
+   * sees pre-finished steps as already-terminal (via the snapshot) and
+   * picks up where we left off.
    */
   reattach(snapshot: CicdRunControllerReattachSnapshot): void {
     log.info("reattach", {
@@ -108,21 +132,20 @@ export class CicdRunController {
       activeStepRunId: snapshot.activeStep?.stepRunId,
     });
     this.worktreePath = snapshot.worktreePath;
-    void this.resume(snapshot);
+    void this.runDag({ snapshot });
   }
 
   /**
-   * Request cancel. The run loop observes the flag between steps;
-   * the active step's process is killed so the inner waitForExit
-   * returns quickly with `exitCode=137`.
+   * Request cancel. The DAG scheduler observes the flag, sweeps every
+   * pending node to `cancelled`, and signals the active steps' process
+   * via the shared AbortController so their `waitForExit` returns
+   * quickly with `exitCode=137`.
    */
   cancel(): void {
     log.info("cancel requested", { runId: this.runId });
     repo.requestCancel(this.runId);
     this.abort.abort();
-    // Killing the process here lets waitForExit return in ~250ms
-    // instead of waiting on the abort signal alone.
-    void this.killActiveStep();
+    void this.killActiveSteps();
   }
 
   /**
@@ -145,8 +168,7 @@ export class CicdRunController {
     };
   }
 
-  private async run(opts: {
-    resumeFromIndex: number;
+  private async runDag(opts: {
     snapshot: CicdRunControllerReattachSnapshot | undefined;
   }): Promise<void> {
     try {
@@ -158,58 +180,69 @@ export class CicdRunController {
         return;
       }
 
-      const ctx = this.lifecycleContext();
-
-      for (let i = opts.resumeFromIndex; i < this.steps.length; i++) {
-        const step = this.steps[i];
-        if (!step) continue;
-        const stepState = await this.findStepStateByIndex(i);
-        if (!stepState) {
-          throw new Error(`step state for index ${i} not found`);
-        }
-
-        if (repo.isCancelRequested(this.runId)) {
-          log.info("cancel observed mid-run, marking remaining cancelled", {
-            runId: this.runId,
-            fromIndex: i,
-          });
-          await markRemainingCancelled(ctx, i);
-          break;
-        }
-
-        if (this.failureState.firstFailureExitCode != null) {
-          log.info("skipping step after prior failure", {
-            runId: this.runId,
-            stepIndex: i,
-            stepName: step.name,
-            firstFailureExitCode: this.failureState.firstFailureExitCode,
-          });
-          repo.emitStepFinished({
-            runId: this.runId,
-            stepRunId: stepState.stepRunId,
-            status: "skipped",
-            exitCode: null,
-            logOffset: stepState.logOffset,
-            finishedAt: Date.now(),
-          });
-          continue;
-        }
-
-        await runStep(ctx, step, stepState);
+      if (opts.snapshot) {
+        // Restore failure state from the pre-finished steps so
+        // continueOnError + firstFailure remain correct mid-run.
+        const derived = deriveFailureState(
+          opts.snapshot.startedSteps.values(),
+          this.steps,
+        );
+        this.failureState.firstFailureExitCode = derived.firstFailureExitCode;
+        this.failureState.allSucceeded = derived.allSucceeded;
       }
 
-      if (repo.isCancelRequested(this.runId)) {
-        // markRemainingCancelled already ran inside the loop.
-        await this.finalize("cancelled", this.failureState.firstFailureExitCode);
+      const ctx = this.lifecycleContext();
+      const dagNodes: DagNode[] = this.steps.map((step, ix) => ({
+        id: step.id,
+        index: ix,
+        step,
+      }));
+
+      await scheduleDag({
+        nodes: dagNodes,
+        maxParallel: MAX_PARALLEL,
+        parentAbort: this.abort.signal,
+        runNode: async (node) => this.runOrReattachNode(node, opts.snapshot),
+        markSkipped: (node, outcome, reason) => {
+          this.emitSyntheticSkip(node, outcome, reason);
+        },
+      });
+
+      const mainStatus: "success" | "failed" | "cancelled" = repo
+        .isCancelRequested(this.runId)
+        ? "cancelled"
+        : this.failureState.allSucceeded
+          ? "success"
+          : "failed";
+
+      // Post phase runs regardless of the main outcome (subject to
+      // per-step `when` filtering). Failures don't change the run's
+      // terminal status — that's already pinned to `mainStatus`.
+      if (this.worktreePath && this.postSteps.length > 0) {
+        await runPostPhase({
+          runId: this.runId,
+          worktreePath: this.worktreePath,
+          postSteps: this.postSteps,
+          mainOutcome: mainStatus,
+          parentAbort: this.abort.signal,
+        }).catch((err) => {
+          log.error("post phase threw", err, { runId: this.runId });
+        });
+      }
+
+      if (mainStatus === "cancelled") {
+        await this.finalize(
+          "cancelled",
+          this.failureState.firstFailureExitCode,
+        );
         return;
       }
-
-      const status = this.failureState.allSucceeded ? "success" : "failed";
-      await this.finalize(status, this.failureState.firstFailureExitCode ?? 0);
+      await this.finalize(
+        mainStatus,
+        this.failureState.firstFailureExitCode ?? 0,
+      );
     } catch (err) {
       log.error("orchestrator threw", err, { runId: this.runId });
-      // Defensive: ensure the run reaches a terminal status even when
-      // an unexpected throw escapes the per-step try/catch.
       await this.finalize(
         "failed",
         this.failureState.firstFailureExitCode ?? 1,
@@ -217,77 +250,125 @@ export class CicdRunController {
     }
   }
 
-  private async resume(
-    snapshot: CicdRunControllerReattachSnapshot,
-  ): Promise<void> {
-    // Recompute the "previous failure" + "all succeeded" state from
-    // the already-finished steps so the resumed loop honours
-    // continueOnError correctly.
-    const derived = deriveFailureState(
-      snapshot.startedSteps.values(),
-      this.steps,
-    );
-    this.failureState.firstFailureExitCode = derived.firstFailureExitCode;
-    this.failureState.allSucceeded = derived.allSucceeded;
+  private async runOrReattachNode(
+    node: DagNode,
+    snapshot: CicdRunControllerReattachSnapshot | undefined,
+  ): Promise<DagNodeOutcome> {
+    const stepState = await this.findStepStateByIndex(node.index);
+    if (!stepState) {
+      log.error("step state not found", undefined, {
+        runId: this.runId,
+        stepIndex: node.index,
+      });
+      return "failed";
+    }
 
-    // If the active step's process is still alive, re-wait on it before
-    // continuing. Otherwise treat it as a crash and march on.
-    const active = snapshot.activeStep;
-    if (active && active.processName && active.logPath) {
-      const stillRunning = await exec.stepProcessExists(active.processName);
+    // Pre-finished (reattach): the row is already terminal. Return its
+    // outcome without doing more work — the scheduler propagates as
+    // usual.
+    if (snapshot && isTerminal(stepState.status)) {
+      return mapStatusToOutcome(stepState.status);
+    }
+
+    // Active step on reattach: try to wait on its existing process.
+    if (
+      snapshot &&
+      stepState.status === "running" &&
+      stepState.processName &&
+      stepState.logPath
+    ) {
+      const stillRunning = await exec.stepProcessExists(stepState.processName);
       if (stillRunning) {
         try {
-          const { exitCode, logOffset } = await exec.waitForExit(
+          const { exitCode, logOffset, output } = await exec.waitForExit(
             {
-              stepRunId: active.stepRunId,
-              processName: active.processName,
-              logPath: active.logPath,
+              stepRunId: stepState.stepRunId,
+              processName: stepState.processName,
+              logPath: stepState.logPath,
             },
             this.abort.signal,
           );
           const cancelled = repo.isCancelRequested(this.runId);
           recordStepResult(this.lifecycleContext(), {
-            stepRunId: active.stepRunId,
-            stepIndex: active.stepIndex,
+            stepRunId: stepState.stepRunId,
+            stepIndex: stepState.stepIndex,
             exitCode,
             logOffset,
             cancelled,
+            output,
           });
+          if (cancelled) return "cancelled";
+          return exitCode === 0 ? "success" : "failed";
         } catch (err) {
           log.error("reattach wait failed", err, {
             runId: this.runId,
-            stepRunId: active.stepRunId,
-            stepIndex: active.stepIndex,
+            stepRunId: stepState.stepRunId,
+            stepIndex: stepState.stepIndex,
           });
           repo.emitStepFinished({
             runId: this.runId,
-            stepRunId: active.stepRunId,
+            stepRunId: stepState.stepRunId,
             status: "failed",
             exitCode: 137,
-            logOffset: active.logOffset,
+            logOffset: stepState.logOffset,
             finishedAt: Date.now(),
+            output: null,
           });
           this.failureState.allSucceeded = false;
           this.failureState.firstFailureExitCode ??= 137;
+          return "failed";
         }
-      } else {
-        // Process is gone but step was marked running — synthesise the
-        // exit we never observed.
-        repo.emitStepFinished({
-          runId: this.runId,
-          stepRunId: active.stepRunId,
-          status: "failed",
-          exitCode: 137,
-          logOffset: active.logOffset,
-          finishedAt: Date.now(),
-        });
-        this.failureState.allSucceeded = false;
-        this.failureState.firstFailureExitCode ??= 137;
       }
+      // Process is gone — synthesise the exit we never observed.
+      repo.emitStepFinished({
+        runId: this.runId,
+        stepRunId: stepState.stepRunId,
+        status: "failed",
+        exitCode: 137,
+        logOffset: stepState.logOffset,
+        finishedAt: Date.now(),
+        output: null,
+      });
+      this.failureState.allSucceeded = false;
+      this.failureState.firstFailureExitCode ??= 137;
+      return "failed";
     }
 
-    const nextIndex = active ? active.stepIndex + 1 : 0;
-    await this.run({ resumeFromIndex: nextIndex, snapshot });
+    // Fresh step (or pending on reattach): run via the normal lifecycle.
+    await runStep(this.lifecycleContext(), node.step, stepState);
+    const refreshed = await this.findStepStateByIndex(node.index);
+    return mapStatusToOutcome(refreshed?.status ?? "failed");
+  }
+
+  private emitSyntheticSkip(
+    node: DagNode,
+    outcome: "skipped" | "cancelled",
+    reason: string,
+  ): void {
+    log.info("synthetic skip", {
+      runId: this.runId,
+      stepIndex: node.index,
+      stepId: node.id,
+      outcome,
+      reason,
+    });
+    void this.findStepStateByIndex(node.index).then((stepState) => {
+      if (!stepState) return;
+      if (isTerminal(stepState.status)) return;
+      repo.emitStepFinished({
+        runId: this.runId,
+        stepRunId: stepState.stepRunId,
+        status: outcome,
+        exitCode: null,
+        logOffset: stepState.logOffset,
+        finishedAt: Date.now(),
+        output: null,
+      });
+    });
+    // Both skipped and cancelled count as non-success — they prevent
+    // the run from reaching the "success" terminal status. Mirrors
+    // `recordStepResult` in step-lifecycle for the in-loop cancel path.
+    this.failureState.allSucceeded = false;
   }
 
   private async startWorktreeAndEmit(): Promise<void> {
@@ -318,10 +399,6 @@ export class CicdRunController {
         repoPath: this.repoPath,
         baseBranch: this.baseBranch,
       });
-      // Sweep step rows so the UI doesn't show "Waiting for step to
-      // start…" forever for steps the controller never reached.
-      // worktreePath stayed null, but markRemainingCancelled doesn't
-      // need it.
       await markRemainingCancelled(
         {
           runId: this.runId,
@@ -332,18 +409,16 @@ export class CicdRunController {
         },
         0,
       );
-      // Emit a synthetic run_finished{failed} so web's row reaches a
-      // terminal status. We never emitted run_started so worktreePath
-      // stays null on cicd_runs.
       await this.finalize("failed", 1).catch(() => undefined);
     }
   }
 
-  private async killActiveStep(): Promise<void> {
+  private async killActiveSteps(): Promise<void> {
     const steps = repo.getStepStates(this.runId);
-    const active = steps.find((s) => s.status === "running");
-    if (active?.processName) {
-      await exec.killStep(active.processName).catch(() => undefined);
+    for (const s of steps) {
+      if (s.status === "running" && s.processName) {
+        await exec.killStep(s.processName).catch(() => undefined);
+      }
     }
   }
 
@@ -418,5 +493,29 @@ export class CicdRunController {
 
     await this.dispose();
     this.onFinished(this.runId);
+  }
+}
+
+// ---- Helpers --------------------------------------------------------
+
+function isTerminal(status: string): boolean {
+  return (
+    status === "success" ||
+    status === "failed" ||
+    status === "skipped" ||
+    status === "cancelled"
+  );
+}
+
+function mapStatusToOutcome(status: string): DagNodeOutcome {
+  switch (status) {
+    case "success":
+      return "success";
+    case "skipped":
+      return "skipped";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return "failed";
   }
 }

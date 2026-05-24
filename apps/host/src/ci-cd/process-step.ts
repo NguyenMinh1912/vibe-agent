@@ -1,103 +1,55 @@
 import { stat } from "node:fs/promises";
 
-import type {
-  CicdScriptStepInput,
-  CicdSshStepInput,
-} from "@vibe/host-protocol";
+import type { CicdStepInput } from "@vibe/host-protocol";
 
 import { processHost } from "../process";
 
 import { createCicdLogger } from "./log";
-import { ciCdLogPath, ciCdProcessName } from "./paths";
-import {
-  buildSshCommand,
-  writeSshKeyfileIfNeeded,
-} from "./ssh-credentials";
+import { getStep } from "./steps/registry";
+import type { StepStartInput, StepStartOutput } from "./steps/types";
 
 const log = createCicdLogger("ci-cd-exec");
 
 /**
- * ProcessHost-backed step execution for CI/CD runs. Each step spawns
- * under the batch backend; exit codes come from `handle.exited`.
+ * ProcessHost-backed step lifecycle for CI/CD runs.
+ *
+ * `spawnStep` is the dispatch boundary — it delegates the kind-specific
+ * spawn logic to the registered `StepStrategy` in `./steps/`. `waitForExit`
+ * and `killStep` operate purely on `processName` (the ProcessHost handle
+ * id) and are therefore strategy-agnostic — non-process strategies that
+ * land later (http, agent, condition) will register a synthetic handle
+ * with ProcessHost from inside `start()` so the same wait/kill plumbing
+ * keeps working without leaking strategy details into the controller.
  */
 
-export type SpawnStepResult = {
-  /**
-   * Stable identifier the run-controller stores on the step row and
-   * later passes to `waitForExit` / `killStep`. Shape:
-   * `vibe-ci-<short>-<short>` per `ciCdProcessName()`.
-   */
-  processName: string;
-  logPath: string;
-};
+export type SpawnStepResult = StepStartOutput;
 
 export async function spawnStep(input: {
   runId: string;
   stepRunId: string;
   worktreePath: string;
-  step: CicdScriptStepInput | CicdSshStepInput;
+  step: CicdStepInput;
+  /** 1-based attempt index; the retry wrapper passes ≥ 2 for retries. */
+  attempt?: number;
 }): Promise<SpawnStepResult> {
-  const { runId, stepRunId, worktreePath, step } = input;
-  const name = ciCdProcessName(runId, stepRunId);
-  const logPath = ciCdLogPath(stepRunId);
-
-  if (step.kind === "script") {
-    const cwd = stepWorkingDir(worktreePath, step.workingDir);
-    log.info("spawnStep: script", {
-      runId,
-      stepRunId,
-      stepName: step.name,
-      cwd,
-      name,
-      log: logPath,
-    });
-    await processHost.start({
-      name,
-      cwd,
-      // Pass the user's script straight through to `/bin/sh -c`. No
-      // sentinel wrapping needed — the child's natural exit code is
-      // surfaced via `handle.exited`. `set -e` is *not* implied; users
-      // who want fail-fast write it themselves, matching the prior
-      // `set +e` default.
-      command: step.script,
-      env: step.env,
-      logPath,
-      mode: "batch",
-    });
-    return { processName: name, logPath };
-  }
-
-  // SSH step — write the credential's keyfile (if any) before spawning
-  // so the shell can read it.
-  await writeSshKeyfileIfNeeded(runId, stepRunId, step.credential);
-  const remote = buildSshCommand({
-    runId,
-    stepRunId,
-    step,
-    credential: step.credential,
-  });
-  log.info("spawnStep: ssh", {
-    runId,
-    stepRunId,
-    stepName: step.name,
-    target: `${step.credential.user}@${step.credential.host}:${step.credential.port}`,
-    authType: step.credential.authType,
-    name,
-    log: logPath,
-  });
-  await processHost.start({
-    name,
-    cwd: worktreePath,
-    command: remote,
-    logPath,
-    mode: "batch",
-  });
-  return { processName: name, logPath };
+  const strategy = getStep(input.step.kind);
+  // The discriminant on `input.step.kind` matches the strategy's `kind`,
+  // so `step` is the right narrowed type for this strategy. The cast is
+  // safe because the registry only ever returns the strategy whose
+  // declared kind equals the input's kind.
+  return strategy.start(input as StepStartInput);
 }
 
 export type WaitForExitResult = {
   exitCode: number;
   logOffset: number;
+  /**
+   * Structured payload an in-process strategy returned (agent, http,
+   * future condition). Forwarded to the `step_finished` event so
+   * downstream condition steps and the UI can read it. Always
+   * undefined for batch/pty strategies.
+   */
+  output?: Record<string, unknown>;
 };
 
 /**
@@ -168,8 +120,9 @@ export async function waitForExit(
     stepRunId: input.stepRunId,
     exitCode,
     logBytes: logOffset,
+    hasOutput: result.output != null,
   });
-  return { exitCode, logOffset };
+  return { exitCode, logOffset, output: result.output };
 }
 
 /**
@@ -196,15 +149,6 @@ export function stepProcessExists(name: string): Promise<boolean> {
 }
 
 // ---- Internals ------------------------------------------------------
-
-function stepWorkingDir(
-  worktreePath: string,
-  workingDir: string | undefined,
-): string {
-  return workingDir
-    ? `${worktreePath}/${workingDir.replace(/^\/+/, "")}`
-    : worktreePath;
-}
 
 async function fileSize(p: string): Promise<number> {
   try {

@@ -116,6 +116,20 @@ export const cicdStepRuns = pgTable(
     // Bytes already streamed to subscribed clients. Used for SSE replay on
     // reconnect, mirroring `session_agent_events`'s offset pattern.
     logOffset: bigint("log_offset", { mode: "number" }).notNull().default(0),
+    // Structured payload a step strategy may return — surfaced by the
+    // run-detail UI and consumed by downstream `condition` / promotion
+    // steps. Null when the step kind doesn't produce a payload.
+    // Examples: agent → { turns, stopReason, resultText, isError };
+    // http → { status, ok, elapsedMs }.
+    output: jsonb("output"),
+    /**
+     * Phase the step belongs to:
+     *   - 'main': normal step, part of the DAG.
+     *   - 'post': always-runs-after step (cleanup / notifications).
+     * Post-phase failures don't change the run's terminal status —
+     * the UI groups them under a separate "Post" header.
+     */
+    phase: text("phase").notNull().default("main"),
     startedAt: timestamp("started_at"),
     finishedAt: timestamp("finished_at"),
   },

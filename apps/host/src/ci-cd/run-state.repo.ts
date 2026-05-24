@@ -1,5 +1,6 @@
 import type {
   CicdRunStatus,
+  CicdStepInput,
   CicdStepStatus,
 } from "@vibe/host-protocol";
 
@@ -28,6 +29,8 @@ export type CicdRunStateRow = {
   nextSeq: number;
 };
 
+export type CicdStepPhase = "main" | "post";
+
 export type CicdStepStateRow = {
   stepRunId: string;
   runId: string;
@@ -42,6 +45,7 @@ export type CicdStepStateRow = {
   startedAt: number | null;
   finishedAt: number | null;
   stepJson: string;
+  phase: CicdStepPhase;
 };
 
 export type InsertRunStateInput = {
@@ -55,9 +59,12 @@ export type InsertStepStateInput = {
   stepRunId: string;
   runId: string;
   stepIndex: number;
-  type: "script" | "ssh";
+  /** Step kind discriminator. Tracks `CicdStepInput["kind"]` automatically. */
+  type: CicdStepInput["kind"];
   name: string;
   stepJson: string;
+  /** 'main' (DAG step) or 'post' (always-runs cleanup hook). Default 'main'. */
+  phase?: CicdStepPhase;
 };
 
 // ---- Inserts (at startRun) ------------------------------------------
@@ -84,8 +91,8 @@ export function insertStepState(input: InsertStepStateInput): void {
   const db = getHostDb();
   db.prepare(
     `INSERT INTO cicd_step_state
-       (step_run_id, run_id, step_index, type, name, status, step_json)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?)
+       (step_run_id, run_id, step_index, type, name, status, step_json, phase)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
      ON CONFLICT(step_run_id) DO NOTHING`,
   ).run(
     input.stepRunId,
@@ -94,6 +101,7 @@ export function insertStepState(input: InsertStepStateInput): void {
     input.type,
     input.name,
     input.stepJson,
+    input.phase ?? "main",
   );
 }
 
@@ -230,6 +238,7 @@ type CicdStepStateDbRow = {
   started_at: number | null;
   finished_at: number | null;
   step_json: string;
+  phase: string;
 };
 
 function mapRunRow(row: CicdRunStateDbRow): CicdRunStateRow {
@@ -265,5 +274,6 @@ function mapStepRow(row: CicdStepStateDbRow): CicdStepStateRow {
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     stepJson: row.step_json,
+    phase: (row.phase === "post" ? "post" : "main") as CicdStepPhase,
   };
 }

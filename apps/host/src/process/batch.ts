@@ -16,14 +16,22 @@ export function startBatchProcess(opts: StartOptions): {
   handle: ProcessHandle;
   onExit: (cb: (info: ExitInfo) => void) => void;
 } {
-  const sink: LogSink = createLogSink(opts.logPath);
+  if (opts.command == null) {
+    throw HostError.badRequest(
+      `mode "batch" requires a 'command' on process ${JSON.stringify(opts.name)}`,
+    );
+  }
+  const command = opts.command;
+  const sink: LogSink = createLogSink(opts.logPath, {
+    truncate: opts.truncateLog !== false,
+  });
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...opts.env,
   };
 
-  const child: ChildProcess = spawn("/bin/sh", ["-c", opts.command], {
+  const child: ChildProcess = spawn("/bin/sh", ["-c", command], {
     cwd: opts.cwd,
     env,
     detached: true,

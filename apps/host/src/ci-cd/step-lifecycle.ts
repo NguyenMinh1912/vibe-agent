@@ -1,7 +1,7 @@
 import { createCicdLogger } from "./log";
 import type { FailureState } from "./failure-state";
 import * as repo from "./repository";
-import * as exec from "./step-executor";
+import { runStepWithRetry } from "./steps/retry";
 import type { ParsedStep } from "./types";
 
 const log = createCicdLogger("ci-cd-run");
@@ -11,8 +11,12 @@ const log = createCicdLogger("ci-cd-run");
  * functions so the orchestration loop and the test surface stay small.
  * Each function takes an explicit `StepLifecycleContext` rather than a
  * controller reference; the context bundles the controller's mutable
- * failure state plus the run identity. The body of each function is
- * otherwise identical to the original private method.
+ * failure state plus the run identity.
+ *
+ * The spawn/wait dance lives in `./steps/retry.ts:runStepWithRetry` —
+ * this module owns the *event* surface (emit step_started /
+ * step_finished, update FailureState) so the wrapper can stay focused
+ * on the retry/timeout mechanic.
  */
 
 export type StepLifecycleContext = {
@@ -41,17 +45,40 @@ export async function runStep(
     stepName: step.name,
     kind: step.kind,
     continueOnError: step.continueOnError,
+    retry: step.retry,
+    timeoutSeconds: step.timeoutSeconds,
   });
-  let spawned: exec.SpawnStepResult;
+
+  let result: Awaited<ReturnType<typeof runStepWithRetry>>;
   try {
-    spawned = await exec.spawnStep({
+    result = await runStepWithRetry({
       runId: ctx.runId,
       stepRunId: stepState.stepRunId,
       worktreePath: ctx.worktreePath,
       step,
+      parentAbort: ctx.abortSignal,
+      onAttemptStarted: ({ processName, logPath, attempt }) => {
+        log.info("step attempt spawned", {
+          runId: ctx.runId,
+          stepIndex: stepState.stepIndex,
+          attempt,
+          process: processName,
+          log: logPath,
+        });
+        // Re-emit step_started for every attempt so the cicd_step_state
+        // row's processName + logPath always reflect the live attempt.
+        // The reconciler keys reattach off the latest processName.
+        repo.emitStepStarted({
+          runId: ctx.runId,
+          stepRunId: stepState.stepRunId,
+          processName,
+          logPath,
+          startedAt: Date.now(),
+        });
+      },
     });
   } catch (err) {
-    log.error("step spawn failed", err, {
+    log.error("step retry wrapper threw", err, {
       runId: ctx.runId,
       stepIndex: stepState.stepIndex,
       stepName: step.name,
@@ -63,48 +90,7 @@ export async function runStep(
       exitCode: 1,
       logOffset: 0,
       finishedAt: Date.now(),
-    });
-    ctx.failureState.allSucceeded = false;
-    if (!step.continueOnError) ctx.failureState.firstFailureExitCode = 1;
-    return;
-  }
-
-  log.info("step spawned", {
-    runId: ctx.runId,
-    stepIndex: stepState.stepIndex,
-    process: spawned.processName,
-    log: spawned.logPath,
-  });
-  repo.emitStepStarted({
-    runId: ctx.runId,
-    stepRunId: stepState.stepRunId,
-    processName: spawned.processName,
-    logPath: spawned.logPath,
-    startedAt: Date.now(),
-  });
-
-  let waitResult: exec.WaitForExitResult;
-  try {
-    waitResult = await exec.waitForExit(
-      {
-        stepRunId: stepState.stepRunId,
-        processName: spawned.processName,
-        logPath: spawned.logPath,
-      },
-      ctx.abortSignal,
-    );
-  } catch (err) {
-    log.error("step wait failed", err, {
-      runId: ctx.runId,
-      stepIndex: stepState.stepIndex,
-    });
-    repo.emitStepFinished({
-      runId: ctx.runId,
-      stepRunId: stepState.stepRunId,
-      status: "failed",
-      exitCode: 1,
-      logOffset: 0,
-      finishedAt: Date.now(),
+      output: null,
     });
     ctx.failureState.allSucceeded = false;
     if (!step.continueOnError) ctx.failureState.firstFailureExitCode = 1;
@@ -116,16 +102,21 @@ export async function runStep(
     runId: ctx.runId,
     stepIndex: stepState.stepIndex,
     stepName: step.name,
-    exitCode: waitResult.exitCode,
-    logBytes: waitResult.logOffset,
+    exitCode: result.exitCode,
+    logBytes: result.logOffset,
     cancelled,
+    finalAttempt: result.finalAttempt,
+    totalAttempts: result.totalAttempts,
+    timedOut: result.timedOut,
+    hasOutput: result.output != null,
   });
   recordStepResult(ctx, {
     stepRunId: stepState.stepRunId,
     stepIndex: stepState.stepIndex,
-    exitCode: waitResult.exitCode,
-    logOffset: waitResult.logOffset,
+    exitCode: result.exitCode,
+    logOffset: result.logOffset,
     cancelled,
+    output: result.output,
   });
 }
 
@@ -137,6 +128,8 @@ export function recordStepResult(
     exitCode: number;
     logOffset: number;
     cancelled: boolean;
+    /** Structured payload from the strategy, forwarded to step_finished. */
+    output?: Record<string, unknown>;
   },
 ): void {
   if (input.cancelled) {
@@ -147,6 +140,7 @@ export function recordStepResult(
       exitCode: input.exitCode,
       logOffset: input.logOffset,
       finishedAt: Date.now(),
+      output: input.output ?? null,
     });
     ctx.failureState.allSucceeded = false;
     return;
@@ -159,6 +153,7 @@ export function recordStepResult(
     exitCode: input.exitCode,
     logOffset: input.logOffset,
     finishedAt: Date.now(),
+    output: input.output ?? null,
   });
   if (!ok) {
     ctx.failureState.allSucceeded = false;
@@ -185,6 +180,7 @@ export async function markRemainingCancelled(
         exitCode: null,
         logOffset: stepState.logOffset,
         finishedAt: Date.now(),
+        output: null,
       });
     }
   }
