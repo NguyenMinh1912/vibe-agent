@@ -8,6 +8,10 @@ import { createCicdLogger } from "./log";
 import * as repo from "./repository";
 import { CicdRunController, type ParsedStep } from "./run-controller";
 import * as exec from "./step-executor";
+// Side-effect import: populates the step-strategy registry at module
+// load so the dispatch in `process-step.ts:spawnStep` resolves every
+// known kind before the first RPC arrives.
+import "./steps";
 
 const log = createCicdLogger("ci-cd-runtime");
 
