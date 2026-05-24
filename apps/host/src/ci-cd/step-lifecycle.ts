@@ -119,6 +119,7 @@ export async function runStep(
     exitCode: waitResult.exitCode,
     logBytes: waitResult.logOffset,
     cancelled,
+    hasOutput: waitResult.output != null,
   });
   recordStepResult(ctx, {
     stepRunId: stepState.stepRunId,
@@ -126,6 +127,7 @@ export async function runStep(
     exitCode: waitResult.exitCode,
     logOffset: waitResult.logOffset,
     cancelled,
+    output: waitResult.output,
   });
 }
 
@@ -137,6 +139,8 @@ export function recordStepResult(
     exitCode: number;
     logOffset: number;
     cancelled: boolean;
+    /** Structured payload from the strategy, forwarded to step_finished. */
+    output?: Record<string, unknown>;
   },
 ): void {
   if (input.cancelled) {
@@ -147,6 +151,7 @@ export function recordStepResult(
       exitCode: input.exitCode,
       logOffset: input.logOffset,
       finishedAt: Date.now(),
+      output: input.output ?? null,
     });
     ctx.failureState.allSucceeded = false;
     return;
@@ -159,6 +164,7 @@ export function recordStepResult(
     exitCode: input.exitCode,
     logOffset: input.logOffset,
     finishedAt: Date.now(),
+    output: input.output ?? null,
   });
   if (!ok) {
     ctx.failureState.allSucceeded = false;

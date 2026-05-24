@@ -65,6 +65,14 @@ export type ExitInfo = {
   code: number | null;
   /** Signal name (e.g. `"SIGKILL"`) if the process was killed. */
   signal: NodeJS.Signals | null;
+  /**
+   * Structured payload an in-process runner produced. Always
+   * `undefined` for `batch`/`pty` (real processes can't produce
+   * structured output through this channel). Surfaced via
+   * `WaitForExitResult.output` to the CI/CD step lifecycle so it can
+   * be persisted on the step_finished event.
+   */
+  output?: Record<string, unknown>;
 };
 
 export interface ProcessHandle {

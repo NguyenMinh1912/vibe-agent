@@ -178,14 +178,27 @@ async function applyStepFinished(
   tx: Tx,
   payload: Extract<CicdEventPayload, { kind: "step_finished" }>,
 ): Promise<void> {
+  // Forward `output` only when the strategy produced one — leave the
+  // column null for script/ssh so existing rows don't get rewritten by
+  // a re-emit (idempotency).
+  const updates: {
+    status: typeof payload.status;
+    exitCode: number | null;
+    logOffset: number;
+    finishedAt: Date;
+    output?: Record<string, unknown>;
+  } = {
+    status: payload.status,
+    exitCode: payload.exitCode,
+    logOffset: payload.logOffset,
+    finishedAt: new Date(payload.finishedAt),
+  };
+  if (payload.output != null) {
+    updates.output = payload.output;
+  }
   await tx
     .update(cicdStepRuns)
-    .set({
-      status: payload.status,
-      exitCode: payload.exitCode,
-      logOffset: payload.logOffset,
-      finishedAt: new Date(payload.finishedAt),
-    })
+    .set(updates)
     .where(eq(cicdStepRuns.id, payload.stepRunId));
 }
 

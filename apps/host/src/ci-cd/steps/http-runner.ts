@@ -66,12 +66,24 @@ export function createHttpRunner(input: {
 
     if (signal.aborted) {
       log(`\n[http] cancelled after ${elapsedMs}ms\n`);
-      return { code: 137, signal: "SIGKILL" };
+      return {
+        code: 137,
+        signal: "SIGKILL",
+        output: { ok: false, elapsedMs, error: "cancelled" },
+      };
     }
 
     if (errorMessage || !response) {
       log(`\n[http] failed after ${elapsedMs}ms: ${errorMessage ?? "no response"}\n`);
-      return { code: 1, signal: null };
+      return {
+        code: 1,
+        signal: null,
+        output: {
+          ok: false,
+          elapsedMs,
+          error: errorMessage ?? "no response",
+        },
+      };
     }
 
     log(
@@ -90,14 +102,19 @@ export function createHttpRunner(input: {
     }
 
     const ok = matchesExpect(response.status, expect);
+    const output: Record<string, unknown> = {
+      ok,
+      status: response.status,
+      elapsedMs,
+    };
     if (ok) {
       log(`[http] OK — status matched\n`);
-      return { code: 0, signal: null };
+      return { code: 0, signal: null, output };
     }
     log(
       `[http] FAIL — status ${response.status} not in ${describeExpect(expect)}\n`,
     );
-    return { code: 1, signal: null };
+    return { code: 1, signal: null, output };
   };
 }
 

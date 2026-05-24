@@ -87,22 +87,30 @@ export function createAgentRunner(input: {
       signal.removeEventListener?.("abort", onAbort);
     }
 
+    const output: Record<string, unknown> = {
+      turns,
+      stopReason,
+      isError,
+      resultText: resultText ? truncate(resultText, 8000) : null,
+    };
+    if (errorMessage) output.error = errorMessage;
+
     if (signal.aborted) {
       log(`\n[agent] cancelled after ${turns} turn(s)\n`);
-      return { code: 137, signal: "SIGKILL" };
+      return { code: 137, signal: "SIGKILL", output };
     }
     if (errorMessage) {
-      return { code: 1, signal: null };
+      return { code: 1, signal: null, output };
     }
     if (isError) {
       log(`\n[agent] finished with error (turns=${turns} stop=${stopReason})\n`);
-      return { code: 1, signal: null };
+      return { code: 1, signal: null, output };
     }
     log(
       `\n[agent] finished successfully (turns=${turns} stop=${stopReason ?? "n/a"})\n`,
     );
     if (resultText) log(`[result]\n${resultText}\n`);
-    return { code: 0, signal: null };
+    return { code: 0, signal: null, output };
   };
 }
 

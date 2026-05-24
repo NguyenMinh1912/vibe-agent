@@ -414,6 +414,13 @@
       "when": 1779423324751,
       "tag": "0058_regular_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1779602443743,
+      "tag": "0059_living_forgotten_one",
+      "breakpoints": true
     }
   ]
 }

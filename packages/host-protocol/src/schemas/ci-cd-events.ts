@@ -62,6 +62,13 @@ const StepFinishedPayloadSchema = z.object({
   /** Bytes written to the per-step log file when the step finished. */
   logOffset: z.number().int().nonnegative(),
   finishedAt: z.number().int().nonnegative(),
+  /**
+   * Structured payload the step strategy produced. Read by downstream
+   * `condition` steps and surfaced in the run-detail UI. Capped at
+   * 64 KiB when serialized; producers must truncate before emit.
+   * `null` (or omitted) means the step kind didn't produce a payload.
+   */
+  output: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 const RunFinishedPayloadSchema = z.object({

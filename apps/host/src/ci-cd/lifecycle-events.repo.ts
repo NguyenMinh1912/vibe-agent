@@ -81,6 +81,12 @@ export function emitStepFinished(input: {
   exitCode: number | null;
   logOffset: number;
   finishedAt: number;
+  /**
+   * Structured payload the step produced. Forwarded to the web's
+   * `cicd_step_runs.output` column. Omit / pass null when the step
+   * kind doesn't produce a payload (script/ssh).
+   */
+  output?: Record<string, unknown> | null;
 }): CicdEventEnvelope {
   return appendEvent(input.runId, {
     kind: "step_finished",
@@ -89,6 +95,7 @@ export function emitStepFinished(input: {
     exitCode: input.exitCode,
     logOffset: input.logOffset,
     finishedAt: input.finishedAt,
+    output: input.output ?? undefined,
   }, (db) => {
     db.prepare(
       `UPDATE cicd_step_state

@@ -136,5 +136,6 @@ export function startInProcessTask(opts: StartOptions): {
 function normaliseExit(result: ExitInfo | number | void): ExitInfo {
   if (result == null) return { code: 0, signal: null };
   if (typeof result === "number") return { code: result, signal: null };
+  // Preserve `output` if the runner included it.
   return result;
 }

@@ -41,6 +41,13 @@ export async function spawnStep(input: {
 export type WaitForExitResult = {
   exitCode: number;
   logOffset: number;
+  /**
+   * Structured payload an in-process strategy returned (agent, http,
+   * future condition). Forwarded to the `step_finished` event so
+   * downstream condition steps and the UI can read it. Always
+   * undefined for batch/pty strategies.
+   */
+  output?: Record<string, unknown>;
 };
 
 /**
@@ -111,8 +118,9 @@ export async function waitForExit(
     stepRunId: input.stepRunId,
     exitCode,
     logBytes: logOffset,
+    hasOutput: result.output != null,
   });
-  return { exitCode, logOffset };
+  return { exitCode, logOffset, output: result.output };
 }
 
 /**
