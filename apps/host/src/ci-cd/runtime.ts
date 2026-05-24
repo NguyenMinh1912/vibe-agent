@@ -1,4 +1,5 @@
 import type {
+  CicdPostStepInput,
   CicdRemoveWorktreeRequest,
   CicdStartRunRequest,
   CicdStepInput,
@@ -39,12 +40,14 @@ export function startRun(payload: CicdStartRunRequest): { accepted: true } {
     return { accepted: true };
   }
 
+  const postSteps = payload.postSteps ?? [];
   log.info("startRun: accepted", {
     runId: payload.runId,
     workflow: payload.workflowName,
     baseBranch: payload.baseBranch,
     repoPath: payload.repoPath,
     steps: payload.steps.length,
+    postSteps: postSteps.length,
   });
 
   // Persist the run + step rows up-front so any subsequent crash leaves
@@ -66,11 +69,24 @@ export function startRun(payload: CicdStartRunRequest): { accepted: true } {
         type: step.kind,
         name: step.name,
         stepJson: serialiseStep(step),
+        phase: "main",
+      });
+    }
+    for (const step of postSteps) {
+      repo.insertStepState({
+        stepRunId: step.stepRunId,
+        runId: payload.runId,
+        stepIndex: step.index,
+        type: step.kind,
+        name: step.name,
+        stepJson: serialisePostStep(step),
+        phase: "post",
       });
     }
     log.info("startRun: persisted run + step rows", {
       runId: payload.runId,
       steps: payload.steps.length,
+      postSteps: postSteps.length,
     });
   } else {
     log.info("startRun: run row already present, rewiring controller", {
@@ -85,6 +101,7 @@ export function startRun(payload: CicdStartRunRequest): { accepted: true } {
     baseBranch: payload.baseBranch,
     workflowName: payload.workflowName,
     steps: parsedSteps,
+    postSteps,
     onFinished: deregister,
   });
   controllers.set(payload.runId, controller);
@@ -153,6 +170,21 @@ function sortByIndex(steps: CicdStepInput[]): ParsedStep[] {
  * have to re-trigger if the run hasn't reached its first ssh step).
  */
 function serialiseStep(step: CicdStepInput): string {
+  if (step.kind === "ssh") {
+    const { credential: _drop, ...rest } = step;
+    void _drop;
+    return JSON.stringify(rest);
+  }
+  return JSON.stringify(step);
+}
+
+/**
+ * Same as `serialiseStep` but for post steps — strip SSH plaintext.
+ * Post steps don't survive a host crash via reattach (they only run
+ * after the main DAG; a crash mid-main loses the post phase too), but
+ * we still persist them so the UI can reconstruct the run shape.
+ */
+function serialisePostStep(step: CicdPostStepInput): string {
   if (step.kind === "ssh") {
     const { credential: _drop, ...rest } = step;
     void _drop;

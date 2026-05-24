@@ -1,5 +1,8 @@
+import type { CicdPostStepInput } from "@vibe/host-protocol";
+
 import { createCicdLogger } from "./log";
 import { deriveFailureState, type FailureState } from "./failure-state";
+import { runPostPhase } from "./post-phase";
 import * as repo from "./repository";
 import { scheduleDag, type DagNode, type DagNodeOutcome } from "./scheduler/dag";
 import * as exec from "./step-executor";
@@ -57,6 +60,8 @@ export type CicdRunControllerInit = {
   baseBranch: string;
   workflowName: string;
   steps: ParsedStep[];
+  /** Sequential always-run hooks scheduled after the main DAG. */
+  postSteps?: ReadonlyArray<CicdPostStepInput>;
   onFinished: (runId: string) => void;
 };
 
@@ -79,6 +84,7 @@ export class CicdRunController {
   readonly baseBranch: string;
   readonly workflowName: string;
   readonly steps: ReadonlyArray<ParsedStep>;
+  readonly postSteps: ReadonlyArray<CicdPostStepInput>;
   readonly startedAt = Date.now();
 
   private worktreePath: string | null = null;
@@ -96,6 +102,7 @@ export class CicdRunController {
     this.baseBranch = init.baseBranch;
     this.workflowName = init.workflowName;
     this.steps = init.steps;
+    this.postSteps = init.postSteps ?? [];
     this.onFinished = init.onFinished;
   }
 
@@ -201,15 +208,39 @@ export class CicdRunController {
         },
       });
 
-      if (repo.isCancelRequested(this.runId)) {
+      const mainStatus: "success" | "failed" | "cancelled" = repo
+        .isCancelRequested(this.runId)
+        ? "cancelled"
+        : this.failureState.allSucceeded
+          ? "success"
+          : "failed";
+
+      // Post phase runs regardless of the main outcome (subject to
+      // per-step `when` filtering). Failures don't change the run's
+      // terminal status — that's already pinned to `mainStatus`.
+      if (this.worktreePath && this.postSteps.length > 0) {
+        await runPostPhase({
+          runId: this.runId,
+          worktreePath: this.worktreePath,
+          postSteps: this.postSteps,
+          mainOutcome: mainStatus,
+          parentAbort: this.abort.signal,
+        }).catch((err) => {
+          log.error("post phase threw", err, { runId: this.runId });
+        });
+      }
+
+      if (mainStatus === "cancelled") {
         await this.finalize(
           "cancelled",
           this.failureState.firstFailureExitCode,
         );
         return;
       }
-      const status = this.failureState.allSucceeded ? "success" : "failed";
-      await this.finalize(status, this.failureState.firstFailureExitCode ?? 0);
+      await this.finalize(
+        mainStatus,
+        this.failureState.firstFailureExitCode ?? 0,
+      );
     } catch (err) {
       log.error("orchestrator threw", err, { runId: this.runId });
       await this.finalize(

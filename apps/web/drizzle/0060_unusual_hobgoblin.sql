@@ -1,0 +1,1 @@
+ALTER TABLE "cicd_step_runs" ADD COLUMN "phase" text DEFAULT 'main' NOT NULL;

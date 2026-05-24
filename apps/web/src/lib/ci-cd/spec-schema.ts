@@ -175,9 +175,32 @@ export const StepSchema = z.discriminatedUnion("type", [
 ]);
 export type Step = z.infer<typeof StepSchema>;
 
+/**
+ * `post` steps run after the main DAG finalises, in YAML order
+ * (sequential — no DAG). `when` decides which of them fire based on
+ * the run's overall outcome:
+ *   - "always":  always run.
+ *   - "success": run only if every main step succeeded.
+ *   - "failure": run only if any main step failed (or the run was
+ *                cancelled).
+ *
+ * Post steps don't affect the run's terminal status — they're
+ * best-effort cleanup / notification. A failing post step is logged
+ * but the run still reports its main-phase outcome.
+ */
+const WhenSchema = z.enum(["always", "success", "failure"]);
+export const PostStepSchema = z.discriminatedUnion("type", [
+  ScriptStepSchema.extend({ when: WhenSchema.optional().default("always") }),
+  SshStepSchema.extend({ when: WhenSchema.optional().default("always") }),
+  HttpStepSchema.extend({ when: WhenSchema.optional().default("always") }),
+  AgentStepSchema.extend({ when: WhenSchema.optional().default("always") }),
+]);
+export type PostStep = z.infer<typeof PostStepSchema>;
+
 export const WorkflowSpecSchema = z.object({
   name: z.string().trim().min(1).max(255),
   branch: BranchSchema,
   steps: z.array(StepSchema).min(1).max(50),
+  post: z.array(PostStepSchema).max(20).optional().default([]),
 });
 export type WorkflowSpec = z.infer<typeof WorkflowSpecSchema>;

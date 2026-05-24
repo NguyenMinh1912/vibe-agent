@@ -121,11 +121,32 @@ export async function triggerRun(input: {
       type: step.type,
       name: step.name,
       status: "pending",
+      phase: "main",
     });
     stepRows.push(row);
   }
 
   if (env.CICD_RUN_ON_HOST) {
+    // Post-phase rows live in the same table with `phase: 'post'`.
+    // Index continues past the main steps so the (runId, stepIndex)
+    // unique key doesn't collide. Only inserted on the new path — the
+    // legacy in-process orchestrator doesn't know about post steps and
+    // would leave the rows pending forever.
+    const postStepRows = [] as Awaited<ReturnType<typeof insertStepRun>>[];
+    for (let i = 0; i < spec.post.length; i++) {
+      const step = spec.post[i]!;
+      const row = await insertStepRun({
+        runId: run.id,
+        stepIndex: spec.steps.length + i,
+        stepId: deriveStepId(step.name, spec.steps.length + i),
+        type: step.type,
+        name: step.name,
+        status: "pending",
+        phase: "post",
+      });
+      postStepRows.push(row);
+    }
+
     try {
       await triggerRunOnHost({
         runId: run.id,
@@ -136,6 +157,8 @@ export async function triggerRun(input: {
         spec,
         resolvedSteps: resolved.steps,
         stepRows,
+        postSteps: spec.post,
+        postStepRows,
       });
     } catch (err) {
       // RPC failed — mark the run failed synchronously so the UI sees

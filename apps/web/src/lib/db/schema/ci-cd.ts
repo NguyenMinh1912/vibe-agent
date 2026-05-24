@@ -122,6 +122,14 @@ export const cicdStepRuns = pgTable(
     // Examples: agent → { turns, stopReason, resultText, isError };
     // http → { status, ok, elapsedMs }.
     output: jsonb("output"),
+    /**
+     * Phase the step belongs to:
+     *   - 'main': normal step, part of the DAG.
+     *   - 'post': always-runs-after step (cleanup / notifications).
+     * Post-phase failures don't change the run's terminal status —
+     * the UI groups them under a separate "Post" header.
+     */
+    phase: text("phase").notNull().default("main"),
     startedAt: timestamp("started_at"),
     finishedAt: timestamp("finished_at"),
   },

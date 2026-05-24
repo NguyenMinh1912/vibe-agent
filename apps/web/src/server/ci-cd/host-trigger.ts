@@ -1,13 +1,14 @@
 import "server-only";
 
 import type {
+  CicdPostStepInput,
   CicdStartRunRequest,
   CicdStepInput,
 } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
 import type { ResolvedStep } from "@/lib/ci-cd/dag";
-import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
+import type { PostStep, WorkflowSpec } from "@/lib/ci-cd/spec-schema";
 import type { CicdStepRun } from "@/lib/db/schema/ci-cd";
 import { getHostClient } from "@/server/host";
 
@@ -41,6 +42,9 @@ export async function triggerRunOnHost(input: {
   spec: WorkflowSpec;
   resolvedSteps: ResolvedStep[];
   stepRows: CicdStepRun[];
+  /** Always-run hooks (cleanup, notifications). Sequential post-phase. */
+  postSteps: PostStep[];
+  postStepRows: CicdStepRun[];
 }): Promise<void> {
   if (input.stepRows.length !== input.resolvedSteps.length) {
     throw ApiError.unprocessable(
@@ -128,12 +132,30 @@ export async function triggerRunOnHost(input: {
     }),
   );
 
+  const postSteps: CicdPostStepInput[] = await Promise.all(
+    input.postSteps.map(async (step, ix) => {
+      const row = input.postStepRows[ix];
+      if (!row) {
+        throw ApiError.unprocessable(
+          `post step row for index ${ix} missing`,
+        );
+      }
+      return buildPostStepInput({
+        step,
+        row,
+        index: input.spec.steps.length + ix,
+        projectId: input.projectId,
+      });
+    }),
+  );
+
   const payload: CicdStartRunRequest = {
     runId: input.runId,
     repoPath: input.repoPath,
     workflowName: input.workflowName,
     baseBranch: input.spec.branch,
     steps,
+    postSteps,
   };
 
   log.info("dispatching cicd.startRun RPC", {
@@ -142,6 +164,7 @@ export async function triggerRunOnHost(input: {
     workflow: input.workflowName,
     baseBranch: input.spec.branch,
     steps: steps.length,
+    postSteps: postSteps.length,
   });
   const host = getHostClient(input.hostId);
   await host.cicdStartRun(payload);
@@ -149,6 +172,82 @@ export async function triggerRunOnHost(input: {
     runId: input.runId,
     hostId: input.hostId,
   });
+}
+
+// ---- Post step conversion -------------------------------------------
+
+async function buildPostStepInput(input: {
+  step: PostStep;
+  row: CicdStepRun;
+  index: number;
+  projectId: string;
+}): Promise<CicdPostStepInput> {
+  const { step, row, index } = input;
+  // Post steps don't participate in the DAG — they get a synthetic id
+  // ("post-<index>") and empty dependsOn. The host's post-phase
+  // scheduler iterates in array order.
+  const common = {
+    stepRunId: row.id,
+    index,
+    id: `post-${index}`,
+    dependsOn: [] as string[],
+    name: step.name,
+    workingDir: step.workingDir,
+    env: step.env,
+    continueOnError: step.continueOnError,
+    retry: step.retry,
+    timeoutSeconds: step.timeoutSeconds,
+    when: step.when,
+  };
+  if (step.type === "script") {
+    return {
+      kind: "script",
+      ...common,
+      script: step.script,
+    } satisfies CicdPostStepInput;
+  }
+  if (step.type === "agent") {
+    return {
+      kind: "agent",
+      ...common,
+      prompt: step.prompt,
+      maxTurns: step.maxTurns,
+      tools: step.tools,
+      disallowedTools: step.disallowedTools,
+      model: step.model,
+      systemPrompt: step.systemPrompt,
+      credentialEnv: step.credentialEnv,
+    } satisfies CicdPostStepInput;
+  }
+  if (step.type === "http") {
+    return {
+      kind: "http",
+      ...common,
+      method: step.method,
+      url: step.url,
+      headers: step.headers,
+      body: step.body,
+      expectStatus: step.expectStatus,
+      requestTimeoutSeconds: step.requestTimeoutSeconds,
+    } satisfies CicdPostStepInput;
+  }
+  // SSH branch
+  const credential = await resolveCredential({
+    projectId: input.projectId,
+    name: step.credential,
+  });
+  return {
+    kind: "ssh",
+    ...common,
+    script: step.script,
+    credential: {
+      host: credential.host,
+      port: credential.port,
+      user: credential.user,
+      authType: credential.authType,
+      secret: credential.secret,
+    },
+  } satisfies CicdPostStepInput;
 }
 
 /**

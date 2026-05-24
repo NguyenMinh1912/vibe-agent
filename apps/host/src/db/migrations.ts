@@ -126,6 +126,17 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE cicd_step_state RENAME COLUMN tmux_session_name TO process_name;
     `,
   },
+  {
+    id: 6,
+    name: "cicd_step_state_phase",
+    // Phase: 'main' (DAG step) or 'post' (always-runs cleanup hook).
+    // Default 'main' keeps existing rows untouched. Post-phase failures
+    // don't change the run's terminal status — the run-controller
+    // schedules post steps after the main DAG finalises.
+    sql: `
+      ALTER TABLE cicd_step_state ADD COLUMN phase TEXT NOT NULL DEFAULT 'main';
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): {

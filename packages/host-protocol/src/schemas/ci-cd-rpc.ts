@@ -194,6 +194,37 @@ export const CicdStepInputSchema = z.discriminatedUnion("kind", [
 ]);
 export type CicdStepInput = z.infer<typeof CicdStepInputSchema>;
 
+// ---- Post steps -----------------------------------------------------
+
+/**
+ * Discriminator on a post step that decides whether it fires based on
+ * the run's main-phase outcome.
+ *   - "always":  always run.
+ *   - "success": run only if every main step succeeded.
+ *   - "failure": run only if any main step failed (or the run was
+ *                cancelled).
+ */
+export const CicdPostWhenSchema = z.enum(["always", "success", "failure"]);
+export type CicdPostWhen = z.infer<typeof CicdPostWhenSchema>;
+
+/**
+ * Post steps run sequentially after the main DAG finalises. They use
+ * the existing per-kind input schemas (`script`/`ssh`/`agent`/`http`)
+ * — condition isn't supported in `post` since there are no downstream
+ * gates. `dependsOn` is ignored (post-phase scheduling is index
+ * order). The `when` field is added by the post wrapper schema.
+ */
+const PostExtras = {
+  when: CicdPostWhenSchema,
+};
+export const CicdPostStepInputSchema = z.discriminatedUnion("kind", [
+  CicdScriptStepInputSchema.extend(PostExtras),
+  CicdSshStepInputSchema.extend(PostExtras),
+  CicdAgentStepInputSchema.extend(PostExtras),
+  CicdHttpStepInputSchema.extend(PostExtras),
+]);
+export type CicdPostStepInput = z.infer<typeof CicdPostStepInputSchema>;
+
 // ---- startRun --------------------------------------------------------
 
 export const CicdStartRunRequestSchema = z.object({
@@ -202,6 +233,12 @@ export const CicdStartRunRequestSchema = z.object({
   workflowName: z.string().min(1).max(255),
   baseBranch: z.string().min(1).max(255),
   steps: z.array(CicdStepInputSchema).min(1).max(50),
+  /**
+   * Always-run hooks (cleanup, notifications). Sequential, no DAG.
+   * Skipped per the per-step `when` based on main-phase outcome.
+   * Default `[]` if omitted on the wire.
+   */
+  postSteps: z.array(CicdPostStepInputSchema).max(20).optional().default([]),
 });
 export type CicdStartRunRequest = z.infer<typeof CicdStartRunRequestSchema>;
 
