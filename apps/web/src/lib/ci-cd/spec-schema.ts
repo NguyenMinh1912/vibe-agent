@@ -54,10 +54,48 @@ export const AgentStepSchema = BaseStepSchema.extend({
 });
 export type AgentStep = z.infer<typeof AgentStepSchema>;
 
+/**
+ * `http` step — issues an outbound HTTP request from the host. Use
+ * cases: Slack/Discord webhooks, deploy notifications, ping external
+ * status APIs. Exits 0 when the response status matches `expectStatus`
+ * (defaults to 2xx); else exits 1.
+ */
+const HttpMethodSchema = z.enum([
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+]);
+
+const HttpHeadersSchema = z.record(
+  z.string().trim().min(1).max(255),
+  z.string().max(8192),
+);
+
+const HttpExpectStatusSchema = z.union([
+  z.number().int().min(100).max(599),
+  z.array(z.number().int().min(100).max(599)).min(1).max(20),
+]);
+
+export const HttpStepSchema = BaseStepSchema.extend({
+  type: z.literal("http"),
+  method: HttpMethodSchema,
+  url: z.string().url().max(2048),
+  headers: HttpHeadersSchema.optional(),
+  body: z.string().max(1_048_576).optional(),
+  expectStatus: HttpExpectStatusSchema.optional(),
+  timeoutSeconds: z.number().int().min(1).max(300).optional().default(30),
+});
+export type HttpStep = z.infer<typeof HttpStepSchema>;
+
 export const StepSchema = z.discriminatedUnion("type", [
   ScriptStepSchema,
   SshStepSchema,
   AgentStepSchema,
+  HttpStepSchema,
 ]);
 export type Step = z.infer<typeof StepSchema>;
 

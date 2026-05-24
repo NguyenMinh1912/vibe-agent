@@ -89,10 +89,51 @@ export const CicdAgentStepInputSchema = CommonStepInputSchema.extend({
 });
 export type CicdAgentStepInput = z.infer<typeof CicdAgentStepInputSchema>;
 
+/**
+ * `http` step — issues an outbound HTTP request from the host. Useful
+ * for webhooks (Slack notifications, deploy hooks, status pings). The
+ * step exits 0 when the response status matches `expectStatus`; non-
+ * matches and network errors exit 1.
+ */
+const HttpMethodSchema = z.enum([
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+]);
+
+const HttpHeadersSchema = z.record(
+  z.string().min(1).max(255),
+  z.string().max(8192),
+);
+
+const HttpExpectStatusSchema = z.union([
+  z.number().int().min(100).max(599),
+  z.array(z.number().int().min(100).max(599)).min(1).max(20),
+]);
+
+export const CicdHttpStepInputSchema = CommonStepInputSchema.extend({
+  kind: z.literal("http"),
+  method: HttpMethodSchema,
+  url: z.string().url().max(2048),
+  headers: HttpHeadersSchema.optional(),
+  /** Request body, already serialized. Cap mirrors `script` size limit. */
+  body: z.string().max(1_048_576).optional(),
+  /** Default = 200..299 if omitted. */
+  expectStatus: HttpExpectStatusSchema.optional(),
+  /** Default 30s. Hard cap at 5 min to keep CI pipelines bounded. */
+  timeoutSeconds: z.number().int().min(1).max(300).optional(),
+});
+export type CicdHttpStepInput = z.infer<typeof CicdHttpStepInputSchema>;
+
 export const CicdStepInputSchema = z.discriminatedUnion("kind", [
   CicdScriptStepInputSchema,
   CicdSshStepInputSchema,
   CicdAgentStepInputSchema,
+  CicdHttpStepInputSchema,
 ]);
 export type CicdStepInput = z.infer<typeof CicdStepInputSchema>;
 

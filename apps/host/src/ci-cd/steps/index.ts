@@ -9,6 +9,7 @@
  */
 
 import { agentStepStrategy } from "./agent";
+import { httpStepStrategy } from "./http";
 import { registerStep } from "./registry";
 import { scriptStepStrategy } from "./script";
 import { sshStepStrategy } from "./ssh";
@@ -16,6 +17,7 @@ import { sshStepStrategy } from "./ssh";
 registerStep(scriptStepStrategy);
 registerStep(sshStepStrategy);
 registerStep(agentStepStrategy);
+registerStep(httpStepStrategy);
 
 export { getStep, hasStep, registerStep, __resetRegistryForTests } from "./registry";
 export type {

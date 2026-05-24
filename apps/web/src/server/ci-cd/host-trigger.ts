@@ -82,6 +82,18 @@ export async function triggerRunOnHost(input: {
           credentialEnv: step.credentialEnv,
         } satisfies CicdStepInput;
       }
+      if (step.type === "http") {
+        return {
+          kind: "http",
+          ...common,
+          method: step.method,
+          url: step.url,
+          headers: step.headers,
+          body: step.body,
+          expectStatus: step.expectStatus,
+          timeoutSeconds: step.timeoutSeconds,
+        } satisfies CicdStepInput;
+      }
       const credential = await resolveCredential({
         projectId: input.projectId,
         name: step.credential,
