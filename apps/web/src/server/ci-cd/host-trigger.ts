@@ -6,6 +6,7 @@ import type {
 } from "@vibe/host-protocol";
 
 import { ApiError } from "@/lib/api";
+import type { ResolvedStep } from "@/lib/ci-cd/dag";
 import type { WorkflowSpec } from "@/lib/ci-cd/spec-schema";
 import type { CicdStepRun } from "@/lib/db/schema/ci-cd";
 import { getHostClient } from "@/server/host";
@@ -23,9 +24,9 @@ const log = createCicdLogger("ci-cd-trigger");
  * apps/host's runtime.
  *
  * Step ordering: we pass `stepRows` (already inserted in PG) zipped
- * with `spec.steps` so each item carries its `stepRunId` (PG primary
- * key) and `index`. The host uses that pairing to write the matching
- * outbox events back.
+ * with `resolvedSteps` (DAG-resolved spec) so each item carries its
+ * `stepRunId` (PG primary key) and its DAG metadata (`id`, `dependsOn`).
+ * The host uses that pairing to write the matching outbox events back.
  *
  * Credentials: SSH steps' plaintext secrets travel in the RPC payload
  * once and only once (Plan §9 Q2). The host wipes them from memory +
@@ -38,16 +39,17 @@ export async function triggerRunOnHost(input: {
   repoPath: string;
   workflowName: string;
   spec: WorkflowSpec;
+  resolvedSteps: ResolvedStep[];
   stepRows: CicdStepRun[];
 }): Promise<void> {
-  if (input.stepRows.length !== input.spec.steps.length) {
+  if (input.stepRows.length !== input.resolvedSteps.length) {
     throw ApiError.unprocessable(
-      `step rows / spec mismatch (rows=${input.stepRows.length} vs spec=${input.spec.steps.length})`,
+      `step rows / spec mismatch (rows=${input.stepRows.length} vs spec=${input.resolvedSteps.length})`,
     );
   }
 
   const steps: CicdStepInput[] = await Promise.all(
-    input.spec.steps.map(async (step, index) => {
+    input.resolvedSteps.map(async (step, index) => {
       const row = input.stepRows[index];
       if (!row || row.stepIndex !== index) {
         throw ApiError.unprocessable(
@@ -57,6 +59,8 @@ export async function triggerRunOnHost(input: {
       const common = {
         stepRunId: row.id,
         index,
+        id: step.id,
+        dependsOn: step.dependsOn,
         name: step.name,
         workingDir: step.workingDir,
         env: step.env,

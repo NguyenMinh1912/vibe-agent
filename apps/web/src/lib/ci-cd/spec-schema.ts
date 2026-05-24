@@ -11,8 +11,30 @@ const RetryPolicySchema = z.object({
   backoffSeconds: z.number().int().min(0).max(3600).default(0),
 });
 
+const StepIdSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^[a-z][a-z0-9_-]{0,63}$/,
+    "step id must start with a lowercase letter and contain only lowercase letters, digits, '-', '_' (max 64 chars)",
+  );
+
 const BaseStepSchema = z.object({
   name: StepNameSchema,
+  /**
+   * Explicit step id. Used in `dependsOn` references on later steps.
+   * Optional — when omitted, the validator assigns `step-<index>` so
+   * `dependsOn` always has a stable id to reference. Within a workflow,
+   * ids must be unique.
+   */
+  id: StepIdSchema.optional(),
+  /**
+   * IDs this step waits on before running. When omitted, the step
+   * implicitly depends on the *previous* step in the array (preserving
+   * existing sequential semantics for workflows that don't opt into
+   * the DAG). Pass `[]` explicitly to declare a parallel root.
+   */
+  dependsOn: z.array(StepIdSchema).max(50).optional(),
   workingDir: WorkingDirSchema.optional(),
   env: EnvSchema.optional(),
   continueOnError: z.boolean().optional().default(false),

@@ -29,13 +29,28 @@ export const CicdRetryPolicySchema = z.object({
 });
 export type CicdRetryPolicy = z.infer<typeof CicdRetryPolicySchema>;
 
+const StepIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]{0,63}$/);
+
 /**
  * Fields every CI/CD step input carries. Kind-specific schemas extend
- * this and add their discriminator + payload.
+ * this and add their discriminator + payload. Web resolves the
+ * workflow DAG (id assignment + implicit-chain dependsOn fill-in)
+ * before sending the RPC, so `id` and `dependsOn` are always populated
+ * on the wire.
  */
 const CommonStepInputSchema = z.object({
   stepRunId: z.string().min(1).max(64),
   index: z.number().int().nonnegative(),
+  /** Stable id used for `dependsOn` references. Web fills it in. */
+  id: StepIdSchema,
+  /**
+   * IDs this step waits on. Empty = root node. Web fills in the
+   * implicit "previous step" edge for steps that didn't declare any
+   * dependency.
+   */
+  dependsOn: z.array(StepIdSchema).max(50),
   name: z.string().min(1).max(100),
   workingDir: z.string().min(1).max(1024).optional(),
   env: EnvSchema.optional(),

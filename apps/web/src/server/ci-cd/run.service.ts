@@ -75,6 +75,7 @@ export async function triggerRun(input: {
     );
   }
   const spec: WorkflowSpec = parsed.spec;
+  const resolved = parsed.resolved;
 
   const hostId = currentHostId() ?? null;
   if (env.CICD_RUN_ON_HOST && !hostId) {
@@ -133,6 +134,7 @@ export async function triggerRun(input: {
         repoPath: project.repoPath,
         workflowName: workflow.name,
         spec,
+        resolvedSteps: resolved.steps,
         stepRows,
       });
     } catch (err) {
