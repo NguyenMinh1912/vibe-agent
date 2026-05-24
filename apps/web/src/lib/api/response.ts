@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isPostgresError, mapDbError } from "@/server/db/errors";
 import { createLogger } from "@/server/log";
 import type { ApiMeta, ApiResponse } from "@/types/api.types";
 
@@ -31,6 +32,13 @@ export function noContent(): NextResponse {
 export function fail(
   error: ApiError | Error | unknown,
 ): NextResponse<ApiResponse<never>> {
+  // Postgres errors that bubble up from Drizzle should never reach the
+  // client as raw driver strings. Translate first so a unique-violation
+  // becomes 409, a missing FK becomes 422, etc.
+  if (!isApiError(error) && isPostgresError(error)) {
+    error = mapDbError(error);
+  }
+
   if (isApiError(error)) {
     // Server-side `ApiError`s carry a cause when they wrap a lower-level
     // failure (DB constraint, subprocess, etc.). The client only sees
