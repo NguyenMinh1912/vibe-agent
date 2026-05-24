@@ -1,5 +1,6 @@
 import type {
   CicdRunStatus,
+  CicdStepInput,
   CicdStepStatus,
 } from "@vibe/host-protocol";
 
@@ -55,7 +56,8 @@ export type InsertStepStateInput = {
   stepRunId: string;
   runId: string;
   stepIndex: number;
-  type: "script" | "ssh";
+  /** Step kind discriminator. Tracks `CicdStepInput["kind"]` automatically. */
+  type: CicdStepInput["kind"];
   name: string;
   stepJson: string;
 };

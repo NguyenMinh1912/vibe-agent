@@ -197,6 +197,7 @@ export {
   type CicdStepStatus,
 } from "./schemas/ci-cd-events";
 export {
+  CicdAgentStepInputSchema,
   CicdCancelRunRequestSchema,
   CicdCancelRunResponseSchema,
   CicdRemoveWorktreeRequestSchema,
@@ -207,6 +208,7 @@ export {
   CicdStartRunRequestSchema,
   CicdStartRunResponseSchema,
   CicdStepInputSchema,
+  type CicdAgentStepInput,
   type CicdCancelRunRequest,
   type CicdCancelRunResponse,
   type CicdRemoveWorktreeRequest,

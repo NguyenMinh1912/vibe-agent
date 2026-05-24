@@ -6,26 +6,35 @@ import { z } from "zod";
  * confirms the host registered the request; lifecycle continues via
  * outbox events shaped by `ci-cd-events.ts`.
  *
- * The discriminated `kind: "script"|"ssh"` mirrors the user-facing spec
- * step schema (`apps/web/src/lib/ci-cd/spec-schema.ts`). On the wire we
- * use `kind` (not `type`) so the field doesn't collide with the spec's
- * own `type` if both ever travel together.
+ * The discriminated `kind: "script"|"ssh"|"agent"` mirrors the
+ * user-facing spec step schema (`apps/web/src/lib/ci-cd/spec-schema.ts`).
+ * On the wire we use `kind` (not `type`) so the field doesn't collide
+ * with the spec's own `type` if both ever travel together.
+ *
+ * Adding a new kind: define a `Cicd<Kind>StepInputSchema` that extends
+ * `CommonStepInputSchema`, then add it to the union below.
  */
 
 const EnvSchema = z.record(z.string().min(1).max(255), z.string().max(8192));
 
-const BaseStepInputSchema = z.object({
+/**
+ * Fields every CI/CD step input carries. Kind-specific schemas extend
+ * this and add their discriminator + payload.
+ */
+const CommonStepInputSchema = z.object({
   stepRunId: z.string().min(1).max(64),
   index: z.number().int().nonnegative(),
   name: z.string().min(1).max(100),
   workingDir: z.string().min(1).max(1024).optional(),
   env: EnvSchema.optional(),
   continueOnError: z.boolean(),
-  script: z.string().min(1).max(64_000),
 });
 
-export const CicdScriptStepInputSchema = BaseStepInputSchema.extend({
+const ScriptBodySchema = z.string().min(1).max(64_000);
+
+export const CicdScriptStepInputSchema = CommonStepInputSchema.extend({
   kind: z.literal("script"),
+  script: ScriptBodySchema,
 });
 export type CicdScriptStepInput = z.infer<typeof CicdScriptStepInputSchema>;
 
@@ -46,15 +55,44 @@ export type CicdSshCredentialInput = z.infer<
   typeof CicdSshCredentialInputSchema
 >;
 
-export const CicdSshStepInputSchema = BaseStepInputSchema.extend({
+export const CicdSshStepInputSchema = CommonStepInputSchema.extend({
   kind: z.literal("ssh"),
+  script: ScriptBodySchema,
   credential: CicdSshCredentialInputSchema,
 });
 export type CicdSshStepInput = z.infer<typeof CicdSshStepInputSchema>;
 
+/**
+ * `agent` step — runs a Claude Agent SDK session in-process inside the
+ * host. `prompt` is the initial user message; `maxTurns` caps the
+ * tool-use loop; `tools`/`disallowedTools` filter the SDK preset.
+ *
+ * `credentialEnv` is the same shape `AgentLaunchRequest` accepts —
+ * merged onto the host's `process.env` (null deletes a key). Resolved
+ * by web at trigger time when secret references land in Phase 3;
+ * Phase 1 accepts plain string values only.
+ */
+const CredentialEnvSchema = z.record(
+  z.string().min(1).max(255),
+  z.string().max(8192).nullable(),
+);
+
+export const CicdAgentStepInputSchema = CommonStepInputSchema.extend({
+  kind: z.literal("agent"),
+  prompt: z.string().min(1).max(64_000),
+  maxTurns: z.number().int().min(1).max(200),
+  tools: z.array(z.string().min(1).max(64)).max(50).optional(),
+  disallowedTools: z.array(z.string().min(1).max(64)).max(50).optional(),
+  model: z.string().min(1).max(64).optional(),
+  systemPrompt: z.string().max(8192).optional(),
+  credentialEnv: CredentialEnvSchema.optional(),
+});
+export type CicdAgentStepInput = z.infer<typeof CicdAgentStepInputSchema>;
+
 export const CicdStepInputSchema = z.discriminatedUnion("kind", [
   CicdScriptStepInputSchema,
   CicdSshStepInputSchema,
+  CicdAgentStepInputSchema,
 ]);
 export type CicdStepInput = z.infer<typeof CicdStepInputSchema>;
 

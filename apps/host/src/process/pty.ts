@@ -1,5 +1,7 @@
 import { spawn as ptySpawn, type IPty } from "@homebridge/node-pty-prebuilt-multiarch";
 
+import { HostError } from "../lib/error";
+
 import { killProcessTree } from "./kill-tree";
 import { createLogSink, type LogSink } from "./log-sink";
 import type { ExitInfo, ProcessHandle, StartOptions } from "./types";
@@ -16,6 +18,12 @@ export function startPtyProcess(opts: StartOptions): {
   /** Called when the registry wants to be notified the process exited. */
   onExit: (cb: (info: ExitInfo) => void) => void;
 } {
+  if (opts.command == null) {
+    throw HostError.badRequest(
+      `mode "pty" requires a 'command' on process ${JSON.stringify(opts.name)}`,
+    );
+  }
+  const command = opts.command;
   const sink: LogSink = createLogSink(opts.logPath);
 
   const env: Record<string, string> = {
@@ -23,7 +31,7 @@ export function startPtyProcess(opts: StartOptions): {
     ...(opts.env ?? {}),
   };
 
-  const pty: IPty = ptySpawn("/bin/sh", ["-c", opts.command], {
+  const pty: IPty = ptySpawn("/bin/sh", ["-c", command], {
     name: "xterm-256color",
     cols: opts.cols ?? 80,
     rows: opts.rows ?? 24,

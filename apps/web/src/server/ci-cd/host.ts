@@ -158,6 +158,17 @@ export async function startCiCdStep(input: {
     return { processName: name, logPath: log };
   }
 
+  if (step.type === "agent") {
+    // The in-process legacy orchestrator (`run-orchestrator.ts`) is
+    // being phased out in favour of the host-RPC path (see
+    // `docs/HOST_SERVICE_MIGRATION_PLAN.md`). Mirroring the agent
+    // step-strategy registry into the web's process module is a
+    // follow-up — until then, opt agent users into the new path.
+    throw ApiError.unprocessable(
+      `agent step "${step.name}" requires CICD_RUN_ON_HOST=true so the paired host can run the Claude Agent SDK.`,
+    );
+  }
+
   // step.type === "ssh"
   if (!resolvedCredential) {
     throw ApiError.unprocessable(

@@ -1,6 +1,7 @@
 import { HostError } from "../lib/error";
 
 import { startBatchProcess } from "./batch";
+import { startInProcessTask } from "./in-process";
 import { startPtyProcess } from "./pty";
 import type { ProcessHandle, ProcessHost, StartOptions } from "./types";
 
@@ -21,7 +22,11 @@ export function createProcessHost(): ProcessHost {
       );
     }
     const started =
-      opts.mode === "pty" ? startPtyProcess(opts) : startBatchProcess(opts);
+      opts.mode === "pty"
+        ? startPtyProcess(opts)
+        : opts.mode === "in-process"
+          ? startInProcessTask(opts)
+          : startBatchProcess(opts);
     handles.set(opts.name, started.handle);
     started.onExit(() => {
       // Only delete if the current entry is still our handle —

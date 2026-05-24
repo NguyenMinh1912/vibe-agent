@@ -8,12 +8,14 @@
  * No other host-side file needs to change.
  */
 
+import { agentStepStrategy } from "./agent";
 import { registerStep } from "./registry";
 import { scriptStepStrategy } from "./script";
 import { sshStepStrategy } from "./ssh";
 
 registerStep(scriptStepStrategy);
 registerStep(sshStepStrategy);
+registerStep(agentStepStrategy);
 
 export { getStep, hasStep, registerStep, __resetRegistryForTests } from "./registry";
 export type {

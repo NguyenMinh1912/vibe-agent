@@ -28,9 +28,36 @@ export const SshStepSchema = BaseStepSchema.extend({
 });
 export type SshStep = z.infer<typeof SshStepSchema>;
 
+/**
+ * `agent` step — runs a Claude Agent SDK session inside the host as the
+ * step body. Output streams to the same logfile a `script` step would
+ * write to, so the existing SSE log viewer works unchanged.
+ *
+ * `tools` / `disallowedTools` filter the SDK's `claude_code` preset.
+ * `credentialEnv` overrides env vars seen by the SDK (null deletes a
+ * key), useful for routing through a non-default Anthropic backend.
+ *
+ * Phase 1 ships this as YAML-only; a form-view authoring affordance
+ * lands in Phase 3 (see VIBE-213 Plan §3.2).
+ */
+export const AgentStepSchema = BaseStepSchema.extend({
+  type: z.literal("agent"),
+  prompt: z.string().min(1).max(64_000),
+  maxTurns: z.number().int().min(1).max(200).optional().default(20),
+  tools: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
+  disallowedTools: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
+  model: z.string().trim().min(1).max(64).optional(),
+  systemPrompt: z.string().max(8192).optional(),
+  credentialEnv: z
+    .record(z.string().min(1).max(255), z.string().max(8192).nullable())
+    .optional(),
+});
+export type AgentStep = z.infer<typeof AgentStepSchema>;
+
 export const StepSchema = z.discriminatedUnion("type", [
   ScriptStepSchema,
   SshStepSchema,
+  AgentStepSchema,
 ]);
 export type Step = z.infer<typeof StepSchema>;
 

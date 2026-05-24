@@ -54,17 +54,33 @@ export async function triggerRunOnHost(input: {
           `step row for index ${index} missing or out of order`,
         );
       }
-      const base = {
+      const common = {
         stepRunId: row.id,
         index,
         name: step.name,
         workingDir: step.workingDir,
         env: step.env,
         continueOnError: step.continueOnError,
-        script: step.script,
       };
       if (step.type === "script") {
-        return { kind: "script", ...base } satisfies CicdStepInput;
+        return {
+          kind: "script",
+          ...common,
+          script: step.script,
+        } satisfies CicdStepInput;
+      }
+      if (step.type === "agent") {
+        return {
+          kind: "agent",
+          ...common,
+          prompt: step.prompt,
+          maxTurns: step.maxTurns,
+          tools: step.tools,
+          disallowedTools: step.disallowedTools,
+          model: step.model,
+          systemPrompt: step.systemPrompt,
+          credentialEnv: step.credentialEnv,
+        } satisfies CicdStepInput;
       }
       const credential = await resolveCredential({
         projectId: input.projectId,
@@ -72,7 +88,8 @@ export async function triggerRunOnHost(input: {
       });
       return {
         kind: "ssh",
-        ...base,
+        ...common,
+        script: step.script,
         credential: {
           host: credential.host,
           port: credential.port,
