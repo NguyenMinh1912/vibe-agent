@@ -22,42 +22,69 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   INTERNAL: 500,
 };
 
+export type ApiErrorOptions = {
+  /** Underlying error that triggered this one — preserved for server-side logging. */
+  cause?: unknown;
+};
+
 export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly details?: unknown;
 
-  constructor(code: ErrorCode, message: string, details?: unknown) {
-    super(message);
+  constructor(
+    code: ErrorCode,
+    message: string,
+    details?: unknown,
+    options: ApiErrorOptions = {},
+  ) {
+    super(
+      message,
+      options.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = "ApiError";
     this.code = code;
     this.status = STATUS_BY_CODE[code];
     this.details = details;
   }
 
-  static badRequest(message = "Bad request", details?: unknown) {
-    return new ApiError(ErrorCode.BAD_REQUEST, message, details);
+  static badRequest(
+    message = "Bad request",
+    details?: unknown,
+    options?: ApiErrorOptions,
+  ) {
+    return new ApiError(ErrorCode.BAD_REQUEST, message, details, options);
   }
-  static unauthorized(message = "Unauthorized") {
-    return new ApiError(ErrorCode.UNAUTHORIZED, message);
+  static unauthorized(message = "Unauthorized", options?: ApiErrorOptions) {
+    return new ApiError(ErrorCode.UNAUTHORIZED, message, undefined, options);
   }
-  static forbidden(message = "Forbidden") {
-    return new ApiError(ErrorCode.FORBIDDEN, message);
+  static forbidden(message = "Forbidden", options?: ApiErrorOptions) {
+    return new ApiError(ErrorCode.FORBIDDEN, message, undefined, options);
   }
-  static notFound(message = "Not found") {
-    return new ApiError(ErrorCode.NOT_FOUND, message);
+  static notFound(message = "Not found", options?: ApiErrorOptions) {
+    return new ApiError(ErrorCode.NOT_FOUND, message, undefined, options);
   }
-  static conflict(message = "Conflict") {
-    return new ApiError(ErrorCode.CONFLICT, message);
+  static conflict(message = "Conflict", options?: ApiErrorOptions) {
+    return new ApiError(ErrorCode.CONFLICT, message, undefined, options);
   }
-  static unprocessable(message = "Validation failed", details?: unknown) {
-    return new ApiError(ErrorCode.UNPROCESSABLE, message, details);
+  static unprocessable(
+    message = "Validation failed",
+    details?: unknown,
+    options?: ApiErrorOptions,
+  ) {
+    return new ApiError(ErrorCode.UNPROCESSABLE, message, details, options);
   }
-  static rateLimited(message = "Too many requests") {
-    return new ApiError(ErrorCode.RATE_LIMITED, message);
+  static rateLimited(
+    message = "Too many requests",
+    options?: ApiErrorOptions,
+  ) {
+    return new ApiError(ErrorCode.RATE_LIMITED, message, undefined, options);
   }
-  static internal(message = "Internal server error") {
-    return new ApiError(ErrorCode.INTERNAL, message);
+  static internal(
+    message = "Internal server error",
+    options?: ApiErrorOptions,
+  ) {
+    return new ApiError(ErrorCode.INTERNAL, message, undefined, options);
   }
 }
 
