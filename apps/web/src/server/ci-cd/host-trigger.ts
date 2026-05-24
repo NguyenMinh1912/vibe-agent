@@ -113,6 +113,15 @@ export async function triggerRunOnHost(input: {
           else: step.else,
         } satisfies CicdStepInput;
       }
+      if (step.type === "parallel") {
+        return {
+          kind: "parallel",
+          ...common,
+          // Children ids were filled by the DAG resolver; they always
+          // exist on a parallel wrapper post-resolve.
+          children: step.children ?? [],
+        } satisfies CicdStepInput;
+      }
       const credential = await resolveCredential({
         projectId: input.projectId,
         name: step.credential,
@@ -143,7 +152,7 @@ export async function triggerRunOnHost(input: {
       return buildPostStepInput({
         step,
         row,
-        index: input.spec.steps.length + ix,
+        index: input.resolvedSteps.length + ix,
         projectId: input.projectId,
       });
     }),

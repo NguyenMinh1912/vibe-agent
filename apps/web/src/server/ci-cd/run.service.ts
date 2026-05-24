@@ -110,10 +110,12 @@ export async function triggerRun(input: {
 
   // Create the step_run rows up front so the UI has something to render
   // immediately. Status flips to running/skipped/etc. as the orchestrator
-  // walks them.
+  // walks them. We iterate `resolved.steps` (not `spec.steps`) so each
+  // parallel wrapper's children get their own row — they're first-class
+  // DAG nodes once expanded.
   const stepRows = [] as Awaited<ReturnType<typeof insertStepRun>>[];
-  for (let i = 0; i < spec.steps.length; i++) {
-    const step = spec.steps[i]!;
+  for (let i = 0; i < resolved.steps.length; i++) {
+    const step = resolved.steps[i]!;
     const row = await insertStepRun({
       runId: run.id,
       stepIndex: i,
@@ -137,8 +139,8 @@ export async function triggerRun(input: {
       const step = spec.post[i]!;
       const row = await insertStepRun({
         runId: run.id,
-        stepIndex: spec.steps.length + i,
-        stepId: deriveStepId(step.name, spec.steps.length + i),
+        stepIndex: resolved.steps.length + i,
+        stepId: deriveStepId(step.name, resolved.steps.length + i),
         type: step.type,
         name: step.name,
         status: "pending",

@@ -166,12 +166,44 @@ export const ConditionStepSchema = BaseStepSchema.extend({
 });
 export type ConditionStep = z.infer<typeof ConditionStepSchema>;
 
+/**
+ * `parallel` step — declares a group of child steps that run
+ * concurrently. The parallel wrapper itself is a DAG node that
+ * "finishes" when every child terminates; downstream steps that
+ * declare `dependsOn: [<parallel-id>]` wait for the join naturally.
+ *
+ * Children inherit the parallel wrapper's `dependsOn` (the DAG
+ * resolver wires this up), so they all become ready at the same time
+ * and the host's scheduler dispatches them up to its concurrency cap.
+ *
+ * Children cannot themselves be `parallel` or `condition` in Phase 2
+ * — the runtime only supports a single level of nesting. The shape
+ * permits other recursive cases at the type level; the spec parser
+ * rejects them.
+ */
+export const ParallelStepSchema = BaseStepSchema.extend({
+  type: z.literal("parallel"),
+  steps: z
+    .array(
+      z.discriminatedUnion("type", [
+        ScriptStepSchema,
+        SshStepSchema,
+        AgentStepSchema,
+        HttpStepSchema,
+      ]),
+    )
+    .min(1)
+    .max(20),
+});
+export type ParallelStep = z.infer<typeof ParallelStepSchema>;
+
 export const StepSchema = z.discriminatedUnion("type", [
   ScriptStepSchema,
   SshStepSchema,
   AgentStepSchema,
   HttpStepSchema,
   ConditionStepSchema,
+  ParallelStepSchema,
 ]);
 export type Step = z.infer<typeof StepSchema>;
 

@@ -161,7 +161,8 @@ export async function startCiCdStep(input: {
   if (
     step.type === "agent" ||
     step.type === "http" ||
-    step.type === "condition"
+    step.type === "condition" ||
+    step.type === "parallel"
   ) {
     // The in-process legacy orchestrator (`run-orchestrator.ts`) is
     // being phased out in favour of the host-RPC path (see

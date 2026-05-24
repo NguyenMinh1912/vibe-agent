@@ -185,12 +185,32 @@ export type CicdConditionStepInput = z.infer<
   typeof CicdConditionStepInputSchema
 >;
 
+/**
+ * `parallel` step — a join node that waits for every child id in
+ * `children` to reach a terminal status. Children are sent as
+ * regular `CicdStepInput`s in the same `steps` array; the wrapper
+ * only carries their ids so the strategy knows what to wait on.
+ *
+ * Aggregate outcome:
+ *   - any child failed (and !continueOnError) → wrapper exit code 1
+ *   - any child cancelled → wrapper exit code 137
+ *   - all succeeded → 0
+ */
+export const CicdParallelStepInputSchema = CommonStepInputSchema.extend({
+  kind: z.literal("parallel"),
+  children: z.array(StepIdSchema).min(1).max(20),
+});
+export type CicdParallelStepInput = z.infer<
+  typeof CicdParallelStepInputSchema
+>;
+
 export const CicdStepInputSchema = z.discriminatedUnion("kind", [
   CicdScriptStepInputSchema,
   CicdSshStepInputSchema,
   CicdAgentStepInputSchema,
   CicdHttpStepInputSchema,
   CicdConditionStepInputSchema,
+  CicdParallelStepInputSchema,
 ]);
 export type CicdStepInput = z.infer<typeof CicdStepInputSchema>;
 

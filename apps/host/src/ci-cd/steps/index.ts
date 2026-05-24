@@ -11,6 +11,7 @@
 import { agentStepStrategy } from "./agent";
 import { conditionStepStrategy } from "./condition";
 import { httpStepStrategy } from "./http";
+import { parallelStepStrategy } from "./parallel";
 import { registerStep } from "./registry";
 import { scriptStepStrategy } from "./script";
 import { sshStepStrategy } from "./ssh";
@@ -20,6 +21,7 @@ registerStep(sshStepStrategy);
 registerStep(agentStepStrategy);
 registerStep(httpStepStrategy);
 registerStep(conditionStepStrategy);
+registerStep(parallelStepStrategy);
 
 export { getStep, hasStep, registerStep, __resetRegistryForTests } from "./registry";
 export type {
