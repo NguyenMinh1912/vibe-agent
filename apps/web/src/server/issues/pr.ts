@@ -9,15 +9,19 @@ import type {
   CreatePullRequestAccepted,
 } from "@/lib/validations/issue-schema";
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
+import { createLogger } from "@/server/log";
 import { getValidGithubAccessToken } from "@/server/projects/github/access-token";
 import { findProjectById } from "@/server/projects/project.repository";
 import {
   ensureIssueWorktree,
   issueBranchName,
 } from "@/server/sessions/worktree";
+import { extractStderr, subprocessError } from "@/server/subprocess/errors";
 
 import { refreshIssueAgentSnapshot } from "./issue.service";
 import { findIssueById, updateIssue } from "./issue.repository";
+
+const log = createLogger("issues-pr");
 
 const execFileP = promisify(execFile);
 
@@ -33,7 +37,14 @@ export async function createPullRequest(
   if (!project) throw ApiError.notFound("Project not found");
 
   await markPrCreationPending(issueId);
-  void runCreatePullRequestJob(issueId, input);
+  // The job has its own top-level try/catch that funnels failures into
+  // `failPullRequestCreation`, but that call itself can throw (e.g. DB
+  // down) — without this `.catch()` such a failure becomes a stray
+  // unhandled rejection that leaves the issue stuck in "pending".
+  // Belt-and-suspenders.
+  void runCreatePullRequestJob(issueId, input).catch((err) => {
+    log.error("PR creation job escaped its own catch", err, { issueId });
+  });
   return { status: "pending" };
 }
 
@@ -65,11 +76,7 @@ async function runCreatePullRequestJob(
         { encoding: "utf8", maxBuffer: MAX_BUFFER },
       );
     } catch (err) {
-      const stderr = extractStderr(err);
-      if (isMissingBinary(stderr, "git")) {
-        throw new Error("git is not installed on the server");
-      }
-      throw new Error(`git push failed: ${stderr.trim()}`);
+      throw subprocessError(err, { binary: "git", operation: "git push" });
     }
 
     const args = ["pr", "create", "--title", input.title];
@@ -86,28 +93,23 @@ async function runCreatePullRequestJob(
       });
       stdout = result.stdout;
     } catch (err) {
-      const stderr = extractStderr(err);
-      if (isMissingBinary(stderr, "gh")) {
-        throw new Error(
-          "gh CLI is not installed on the server. Install it from https://cli.github.com/",
-        );
-      }
-      if (/not (logged in|authenticated)/i.test(stderr)) {
-        throw new Error(
-          "gh CLI is not authenticated. Run `gh auth login` on the server.",
-        );
-      }
-      throw new Error(`gh pr create failed: ${stderr.trim()}`);
+      throw subprocessError(err, {
+        binary: "gh",
+        operation: "gh pr create",
+        installHint: "Install it from https://cli.github.com/",
+        authHint: "gh CLI is not authenticated. Run `gh auth login` on the server.",
+      });
     }
 
     const url = extractPrUrl(stdout);
     if (!url) {
-      throw new Error(
+      throw ApiError.unprocessable(
         `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
       );
     }
     await finalizePullRequest(issueId, url);
   } catch (err) {
+    log.error("PR creation job failed", err, { issueId });
     await failPullRequestCreation(issueId, err);
   }
 }
@@ -198,26 +200,13 @@ async function autoCommitWorktreeChanges(
     ) {
       return;
     }
-    throw new Error(`auto-commit failed: ${stderr.trim()}`);
+    throw subprocessError(err, { binary: "git", operation: "auto-commit" });
   }
 }
 
 function extractPrUrl(stdout: string): string | null {
   const match = stdout.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/);
   return match ? match[0] : null;
-}
-
-function isMissingBinary(stderr: string, name: string): boolean {
-  return stderr.includes("ENOENT") && stderr.includes(name);
-}
-
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
 }
 
 export async function getIssuePullRequest(

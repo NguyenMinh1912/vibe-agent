@@ -24,6 +24,26 @@ import { terminalOutputStream } from "./streaming/terminal-output";
 
 const log = createLogger("host");
 
+let safetyNetsInstalled = false;
+function installProcessSafetyNets(): void {
+  if (safetyNetsInstalled) return;
+  safetyNetsInstalled = true;
+  // Stray promise rejection — log with the rejection reason and keep
+  // running. A single unhandled rejection should never tear down the
+  // host process; the rejected promise is dead but the rest of the
+  // service (PTY children, agent runs, outbox relays) is still healthy.
+  process.on("unhandledRejection", (reason) => {
+    log.error("unhandledRejection", reason);
+  });
+  // An uncaught synchronous exception means we lost an invariant
+  // somewhere unknown. Log and exit — pm2/systemd will restart us
+  // cleanly, which is safer than soldiering on in an undefined state.
+  process.on("uncaughtException", (err) => {
+    log.error("uncaughtException — exiting", err);
+    process.exit(1);
+  });
+}
+
 let streamsRegistered = false;
 function registerStreamsOnce(): void {
   if (streamsRegistered) return;
@@ -52,6 +72,7 @@ export type HostServiceHandle = {
 export async function startHostService(
   options: StartHostServiceOptions = {},
 ): Promise<HostServiceHandle> {
+  installProcessSafetyNets();
   let config: HostConfig;
   try {
     config = loadHostConfig({ webUrl: options.webBaseUrl });

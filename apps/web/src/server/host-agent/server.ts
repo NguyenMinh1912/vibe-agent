@@ -6,6 +6,8 @@ import type { Duplex } from "node:stream";
 import { AgentHelloFrameSchema } from "@vibe/host-protocol";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 
+import { createLogger } from "@/server/log";
+
 import { hashHostKey } from "./token";
 import {
   findHostByTokenHash,
@@ -14,6 +16,8 @@ import {
   markHostSeen,
 } from "./repository";
 import { getHostConnectionRegistry } from "./registry";
+
+const log = createLogger("host-agent");
 
 type AttachOpts = {
   path: string;
@@ -75,10 +79,7 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
       if (now - lastSeenWriteAt < LAST_SEEN_MIN_INTERVAL_MS) return;
       lastSeenWriteAt = now;
       void markHostSeen(hostId).catch((err) => {
-        console.error(
-          `[host-agent] failed to bump last_seen_at for host ${hostId}:`,
-          err,
-        );
+        log.error("failed to bump last_seen_at", err, { hostId });
       });
     });
     const heartbeat = setInterval(() => {
@@ -119,10 +120,10 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
           protocolVersion: hello.data.protocolVersion,
           clientInfo: hello.data.clientInfo ?? null,
         }).catch((err) => {
-          console.error(
-            `[host-agent] failed to mark host ${hostId} connected:`,
-            err,
-          );
+          log.error("failed to mark host connected", err, {
+            hostId,
+            protocolVersion: hello.data.protocolVersion,
+          });
         });
         // The instrumentation-time reconciler usually loses the race
         // against the host's dial-back, so its `reattachAgentRun` calls
@@ -139,10 +140,7 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
             );
             await reconcileRunningSessions({ hostId });
           } catch (err) {
-            console.error(
-              `[host-agent] reconcile on connect failed for host ${hostId}:`,
-              err,
-            );
+            log.error("reconcile on connect failed", err, { hostId });
           }
         })();
         return;
@@ -163,10 +161,7 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
         // and the DB still needs to flip to `disconnected`.
         if (!conn.isClosedLocally) {
           void markHostDisconnected(hostId).catch((err) => {
-            console.error(
-              `[host-agent] failed to mark host ${hostId} disconnected:`,
-              err,
-            );
+            log.error("failed to mark host disconnected", err, { hostId });
           });
         }
         conn.close(1000, "ws closed");
@@ -188,7 +183,9 @@ export function attachHostAgentServer(opts: AttachOpts): AttachHandle {
           });
         })
         .catch((err) => {
-          console.error("[host-agent] auth error during upgrade:", err);
+          log.error("auth error during upgrade", err, {
+            remoteAddr: req.socket?.remoteAddress,
+          });
           socket.write("HTTP/1.1 500 Internal Server Error\r\n\r\n");
           socket.destroy();
         });

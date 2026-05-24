@@ -1,5 +1,9 @@
 import "server-only";
 
+import { createLogger } from "@/server/log";
+
+const log = createLogger("event-bus");
+
 export type EventBusListener<TEvent> = (event: TEvent) => void;
 export type EventBusWildcardListener<TEvent> = (
   key: string,
@@ -62,17 +66,27 @@ export function createEventBus<TEvent>(globalKey: string): EventBus<TEvent> {
         for (const fn of set) {
           try {
             fn(event);
-          } catch {
-            // swallow listener errors so one bad subscriber can't take
-            // the publisher down.
+          } catch (err) {
+            // Don't let one bad subscriber take the publisher down, but
+            // do log it — a silently failing listener was opaque in the
+            // old behaviour.
+            log.warn("keyed listener threw", {
+              bus: globalKey,
+              key,
+              err: err instanceof Error ? err.message : String(err),
+            });
           }
         }
       }
       for (const fn of wildcard) {
         try {
           fn(key, event);
-        } catch {
-          // same — wildcard listener failures shouldn't bubble.
+        } catch (err) {
+          log.warn("wildcard listener threw", {
+            bus: globalKey,
+            key,
+            err: err instanceof Error ? err.message : String(err),
+          });
         }
       }
     },

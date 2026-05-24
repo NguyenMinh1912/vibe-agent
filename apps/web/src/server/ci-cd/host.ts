@@ -12,7 +12,12 @@ import { promisify } from "node:util";
 
 import { ApiError } from "@/lib/api";
 import type { Step } from "@/lib/ci-cd/spec-schema";
+import { createLogger } from "@/server/log";
 import { processHost } from "@/server/process";
+import {
+  extractStderr,
+  subprocessError,
+} from "@/server/subprocess/errors";
 
 import {
   ciCdLogPath,
@@ -22,6 +27,8 @@ import {
   ciCdSshKeyPath,
   ciCdWorktreePath,
 } from "./paths";
+
+const log = createLogger("ci-cd");
 
 const execFileP = promisify(execFile);
 
@@ -40,7 +47,11 @@ export async function ensureCiCdWorktree(input: {
   // (offline, no remote) shouldn't block local runs.
   await execFileP("git", ["-C", repoPath, "fetch", "origin", baseBranch]).catch(
     (err) => {
-      console.warn("[ci-cd] git fetch failed, branching from local ref:", extractStderr(err));
+      log.warn("git fetch failed, branching from local ref", {
+        runId,
+        baseBranch,
+        stderr: extractStderr(err),
+      });
     },
   );
 
@@ -70,7 +81,10 @@ export async function ensureCiCdWorktree(input: {
     try {
       await tryAdd(baseBranch);
     } catch {
-      throw worktreeError(firstErr);
+      throw subprocessError(firstErr, {
+        binary: "git",
+        operation: "git worktree add",
+      });
     }
   }
 
@@ -92,7 +106,11 @@ export async function removeCiCdWorktree(input: {
   ]).catch((err) => {
     const stderr = extractStderr(err);
     if (stderr.includes("not a working tree") || stderr.includes("ENOENT")) return;
-    console.warn("[ci-cd] worktree remove failed:", stderr);
+    log.warn("worktree remove failed", {
+      runId: input.runId,
+      worktreePath: input.worktreePath,
+      stderr,
+    });
   });
   // Best-effort cleanup of any leftover SSH keyfiles for the run.
   await rm(ciCdSshKeyDir(input.runId), { recursive: true, force: true }).catch(
@@ -392,19 +410,3 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object" && "stderr" in err) {
-    const s = (err as { stderr?: unknown }).stderr;
-    if (typeof s === "string") return s;
-    if (s instanceof Buffer) return s.toString("utf8");
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
-function worktreeError(err: unknown): ApiError {
-  const stderr = extractStderr(err);
-  if (stderr.includes("ENOENT") && stderr.includes("git")) {
-    return ApiError.unprocessable("git is not installed on the server");
-  }
-  return ApiError.unprocessable(`git worktree failed: ${stderr.trim()}`);
-}

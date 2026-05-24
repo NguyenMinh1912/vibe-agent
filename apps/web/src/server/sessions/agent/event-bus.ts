@@ -1,8 +1,11 @@
 import "server-only";
 
 import type { AgentEventDTO } from "@/lib/validations/session-schema";
+import { createLogger } from "@/server/log";
 
 import type { AgentEventListener, IAgentEventBus } from "./agent.types";
+
+const log = createLogger("agent-bus");
 
 export class AgentEventBus implements IAgentEventBus {
   private readonly listeners = new Map<string, Set<AgentEventListener>>();
@@ -28,8 +31,13 @@ export class AgentEventBus implements IAgentEventBus {
     for (const fn of set) {
       try {
         fn(event);
-      } catch {
-        // swallow listener errors so one bad consumer doesn't break others
+      } catch (err) {
+        // Don't let one bad consumer break the others, but do log —
+        // a silently failing WS push was opaque in the old behaviour.
+        log.warn("agent-event listener threw", {
+          sessionId,
+          err: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   }

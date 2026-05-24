@@ -2,6 +2,7 @@ import "server-only";
 
 import { ApiError } from "@/lib/api";
 import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
+import { createLogger } from "@/server/log";
 import type {
   AgentMode,
   AgentModel,
@@ -34,6 +35,25 @@ import {
   type RunStatus,
 } from "./finish-comment";
 import { updateSessionAndPublish } from "./session-state";
+
+const log = createLogger("agent-runner");
+
+// Run-finalisation has half a dozen best-effort side effects (status
+// bump, stderr persist, issue comment, auto-commit, downstream event
+// publish). None of them should kill the run if they fail, but each
+// failure deserves a structured log line with the same session/issue
+// context so a single grep tells the operator which step blew up.
+async function finalizeStep(
+  step: string,
+  ctx: Record<string, unknown>,
+  fn: () => Promise<void>,
+): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    log.error("finalize step failed", err, { ...ctx, step });
+  }
+}
 
 export type AgentRunnerDeps = {
   bus: IAgentEventBus;
@@ -161,12 +181,19 @@ export class AgentRunner {
         mcpConfig,
       });
     } catch (err) {
+      log.error("failed to spawn agent", err, {
+        sessionId,
+        issueId: row.issueId,
+        agentId: row.agentId,
+      });
       await updateSessionAndPublish(sessionId, { agentRunStatus: "failed" });
       await store.append(sessionId, {
         type: "error",
         message: err instanceof Error ? err.message : "Failed to spawn agent",
       });
-      throw ApiError.unprocessable("Failed to start agent");
+      throw ApiError.unprocessable("Failed to start agent", undefined, {
+        cause: err,
+      });
     }
 
     this.attachToRun({
@@ -265,6 +292,11 @@ export class AgentRunner {
         // event so the UI sees something, then drop the local handle —
         // the run may still be alive on the host; the next reconcile
         // pass will re-attach.
+        log.error("agent stream failed", err, {
+          sessionId,
+          issueId,
+          agentId,
+        });
         void store.append(sessionId, {
           type: "error",
           message:
@@ -298,28 +330,27 @@ export class AgentRunner {
       claudeSessionId,
     } = args;
     const { store } = this.deps;
+    const ctx = { sessionId, issueId, agentId, status };
 
-    try {
-      await updateSessionAndPublish(sessionId, {
+    await finalizeStep("update-status", ctx, () =>
+      updateSessionAndPublish(sessionId, {
         agentRunStatus: status,
         // Clear the issue list's "currently working on" line — the agent
         // is no longer actively driving any todo once the run terminates.
         currentTask: null,
         ...(claudeSessionId ? { agentClaudeSessionId: claudeSessionId } : {}),
-      });
-    } catch (err) {
-      console.error("Failed to update session run status", err);
-    }
+      }),
+    );
+
     if (status !== "succeeded" && stderrBuf.trim()) {
-      try {
-        await store.append(sessionId, {
+      await finalizeStep("persist-stderr", ctx, () =>
+        store.append(sessionId, {
           type: "error",
           message: stderrBuf.trim().slice(0, 4096),
-        });
-      } catch (err) {
-        console.error("Failed to persist agent stderr", err);
-      }
+        }),
+      );
     }
+
     const commentBody = formatAgentFinishComment({
       status,
       exitCode,
@@ -328,7 +359,8 @@ export class AgentRunner {
       lastAssistantText,
     });
     if (commentBody) {
-      try {
+      // Don't fail the run if commenting fails.
+      await finalizeStep("post-finish-comment", ctx, async () => {
         await createAgentIssueComment(issueId, agentId, sessionId, commentBody);
         // A successful run that produced a comment is the "ready for review"
         // signal — bump in_progress issues to in_review. We re-read the issue
@@ -341,19 +373,14 @@ export class AgentRunner {
             await refreshIssueAgentSnapshot(issueId);
           }
         }
-      } catch (err) {
-        // Don't fail the run if commenting fails.
-        console.error("Failed to post agent-finish comment", err);
-      }
+      });
     }
 
     if (status === "succeeded") {
-      try {
-        await autoCommitIssueChanges(issueId);
-      } catch (err) {
-        // Auto-commit is best-effort — never fail the run because of it.
-        console.error("Auto-commit after agent run failed", err);
-      }
+      // Auto-commit is best-effort — never fail the run because of it.
+      await finalizeStep("auto-commit", ctx, () =>
+        autoCommitIssueChanges(issueId),
+      );
     }
 
     // Surface the run-level outcome on the session bus so cross-cutting
@@ -361,7 +388,7 @@ export class AgentRunner {
     // for terminal statuses — `cancelled` is a user action, not a result
     // worth pinging anyone for. Subscribers decide whether/how to act.
     if (status === "succeeded" || status === "failed") {
-      try {
+      await finalizeStep("publish-run-finished", ctx, async () => {
         publishSessionEvent(issueId, {
           type: "session.run_finished",
           sessionId,
@@ -369,11 +396,8 @@ export class AgentRunner {
           status,
           commentBody,
         });
-      } catch (err) {
-        console.error("Failed to publish session.run_finished", err);
-      }
+      });
     }
-
   }
 }
 
@@ -383,7 +407,7 @@ export class AgentRunner {
 async function autoCommitIssueChanges(issueId: string): Promise<void> {
   const host = getHostClient();
   const status = await host.getScmStatus(issueId).catch((err) => {
-    console.error("Auto-commit: failed to read scm status", err);
+    log.error("auto-commit: failed to read scm status", err, { issueId });
     return null;
   });
   if (!status) return;
