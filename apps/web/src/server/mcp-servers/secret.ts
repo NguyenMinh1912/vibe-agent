@@ -25,19 +25,24 @@ function loadKey(): Buffer {
   return key;
 }
 
-export type EncryptedHeaders = {
+export type EncryptedBlob = {
   cipher: string;
   nonce: string;
 };
 
-export function encryptHeaders(
-  headers: Record<string, string>,
-): EncryptedHeaders {
+// Back-compat alias — many call sites still use `EncryptedHeaders`.
+export type EncryptedHeaders = EncryptedBlob;
+
+// Generic AES-256-GCM JSON envelope used for both headers and OAuth
+// client/token payloads. The shape of the encrypted value is the
+// caller's responsibility — they pass through `decryptJson<T>` and
+// validate (typically with a Zod schema) at the boundary.
+export function encryptJson(value: unknown): EncryptedBlob {
   const key = loadKey();
   const nonce = randomBytes(NONCE_BYTES);
   const cipher = createCipheriv(ALGO, key, nonce);
   const enc = Buffer.concat([
-    cipher.update(JSON.stringify(headers), "utf8"),
+    cipher.update(JSON.stringify(value), "utf8"),
     cipher.final(),
   ]);
   const tag = cipher.getAuthTag();
@@ -47,14 +52,12 @@ export function encryptHeaders(
   };
 }
 
-export function decryptHeaders(
-  payload: EncryptedHeaders,
-): Record<string, string> {
+export function decryptJson<T = unknown>(payload: EncryptedBlob): T {
   const key = loadKey();
   const nonceBuf = Buffer.from(payload.nonce, "base64");
   const cipherBuf = Buffer.from(payload.cipher, "base64");
   if (cipherBuf.length <= TAG_BYTES) {
-    throw new Error("MCP header ciphertext is too short.");
+    throw new Error("MCP ciphertext is too short.");
   }
   const tag = cipherBuf.subarray(cipherBuf.length - TAG_BYTES);
   const body = cipherBuf.subarray(0, cipherBuf.length - TAG_BYTES);
@@ -64,16 +67,26 @@ export function decryptHeaders(
     decipher.update(body),
     decipher.final(),
   ]).toString("utf8");
-  const parsed = JSON.parse(plaintext);
+  return JSON.parse(plaintext) as T;
+}
+
+export function encryptHeaders(
+  headers: Record<string, string>,
+): EncryptedHeaders {
+  return encryptJson(headers);
+}
+
+export function decryptHeaders(
+  payload: EncryptedHeaders,
+): Record<string, string> {
+  const parsed = decryptJson(payload);
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Decrypted MCP headers payload is not an object.");
   }
   return parsed as Record<string, string>;
 }
 
-export function isEncryptedHeaders(
-  value: unknown,
-): value is EncryptedHeaders {
+export function isEncryptedBlob(value: unknown): value is EncryptedBlob {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -81,3 +94,6 @@ export function isEncryptedHeaders(
     typeof (value as { nonce?: unknown }).nonce === "string"
   );
 }
+
+// Back-compat alias.
+export const isEncryptedHeaders = isEncryptedBlob;

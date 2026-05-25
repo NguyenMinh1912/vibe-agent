@@ -51,7 +51,10 @@ type JsonRpcResponse<T> = {
 // range without going through DNS resolution. Two layers: explicit
 // host strings (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x`,
 // `::1`, fc00::/7) and a default-deny on `file://` / non-http schemes.
-function assertOutboundUrlAllowed(rawUrl: string): URL {
+// Exported so OAuth discovery / token endpoints can reuse the same
+// SSRF guard before fetching upstream URLs the user (or upstream's
+// metadata document) supplied.
+export function assertOutboundUrlAllowed(rawUrl: string): URL {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
