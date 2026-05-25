@@ -1,0 +1,11 @@
+# This file is the canonical TEMPLATE for the upstream block.
+# deploy.sh rewrites the LIVE copy (at NGINX_UPSTREAM_CONF, default
+# /etc/nginx/conf.d/vibe-agent-upstream.conf) on every blue/green flip,
+# then runs `nginx -s reload` for a zero-downtime switch.
+#
+# The block name `vibe_agent_web` is referenced by vibe-agent.conf — keep
+# the names in sync if you customize either file.
+
+upstream vibe_agent_web {
+  server 127.0.0.1:3001;
+}

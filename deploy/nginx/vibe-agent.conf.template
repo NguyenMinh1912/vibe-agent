@@ -1,0 +1,49 @@
+# Public-facing nginx server block for vibe-agent web.
+#
+# Listens on ${NGINX_PORT} (default 3000) and proxies to whichever blue/green
+# slot is currently active. The active slot is defined in the companion
+# include file written by deploy.sh — see NGINX_UPSTREAM_CONF in deploy/.env.
+#
+# install-nginx.sh renders this template with envsubst and drops it under
+# /etc/nginx/conf.d/. Edit there, not here, if you need post-render tweaks.
+
+map $http_upgrade $vibe_connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+# Upstream block lives in a separate file so deploy.sh can rewrite it
+# atomically and reload nginx without touching the server block.
+include ${NGINX_UPSTREAM_CONF};
+
+server {
+  listen ${NGINX_PORT} default_server;
+  listen [::]:${NGINX_PORT} default_server;
+  server_name _;
+
+  client_max_body_size 50m;
+
+  # Liveness probe for the proxy itself (separate from app /api/v1/health).
+  location = /__nginx_health {
+    access_log off;
+    return 200 "ok\n";
+  }
+
+  location / {
+    proxy_pass http://vibe_agent_web;
+    proxy_http_version 1.1;
+
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # WebSocket / SSE: vibe-agent streams PTY output to xterm.js and runs
+    # a host-agent control socket on the same port.
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection $vibe_connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+  }
+}
