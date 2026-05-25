@@ -230,6 +230,32 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     onOpenChange(next);
   }
 
+  // Refetch the server detail every time the dialog opens so the OAuth
+  // badge reflects the current connection state. The parent list's
+  // cached `server` prop may be stale (e.g. after the OAuth popup
+  // completed during a previous open), so we can't trust the initial
+  // useState values once the user has closed and reopened the dialog.
+  useEffect(() => {
+    if (!open || !server?.id) return;
+    const serverId = server.id;
+    let cancelled = false;
+    (async () => {
+      try {
+        const refreshed = await getMcpServerRequest(serverId);
+        if (cancelled) return;
+        setOauthConnectedAt(refreshed.oauth?.connectedAt ?? null);
+        setOauthSubject(refreshed.oauth?.subject ?? null);
+        setOauthHasTokens(refreshed.oauth?.hasTokens ?? false);
+      } catch {
+        // Keep the prop-derived state on failure; not worth surfacing
+        // an error just for a status refresh.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, server?.id]);
+
   // OAuth popup messaging: opener listens for a single success/error
   // notification from the callback page, then refetches the server row
   // so the "Connected as …" badge reflects the new tokens without a
