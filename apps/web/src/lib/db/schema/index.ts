@@ -18,4 +18,5 @@ export * from "./documents";
 export * from "./notifications";
 export * from "./user-devices";
 export * from "./ci-cd";
+export * from "./mcp-servers";
 export * from "./seeds";

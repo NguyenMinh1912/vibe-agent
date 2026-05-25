@@ -37,6 +37,7 @@ import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
+import { AgentMcpServersSection } from "./agent-mcp-servers-section";
 import { AgentTemplateDialog } from "./agent-template-dialog";
 import { CloneAgentDialog } from "./clone-agent-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
@@ -304,6 +305,8 @@ function AgentView({
           {mcpConfig}
         </pre>
       </section>
+
+      <AgentMcpServersSection agentId={agent.id} />
     </div>
   );
 }
@@ -576,6 +579,8 @@ function AgentEditForm({
         onOpenDialog={() => setMcpDialogOpen(true)}
         onChanged={onSaved}
       />
+
+      <AgentMcpServersSection agentId={agent.id} />
 
       {error ? (
         <p className="text-sm text-destructive" role="alert">

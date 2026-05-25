@@ -37,6 +37,12 @@ const EnvSchema = z
     GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
     GITHUB_APP_NAME: z.string().min(1).optional(),
 
+    // Symmetric key for encrypting 3rd-party MCP server headers at
+    // rest. Base64-encoded 32 bytes (`openssl rand -base64 32`).
+    // Optional at boot — MCP-server CRUD throws when headers are
+    // configured but the key is missing.
+    MCP_SECRET_KEY: z.string().min(1).optional(),
+
     // Object storage (S3-compatible: real AWS S3 or MinIO).
     // All optional so the app boots without object storage configured;
     // getObjectStorage() throws OBJECT_STORAGE_NOT_CONFIGURED until the

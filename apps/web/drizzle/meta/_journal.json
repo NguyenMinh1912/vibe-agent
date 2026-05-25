@@ -428,6 +428,13 @@
       "when": 1779607259199,
       "tag": "0060_unusual_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1779681503554,
+      "tag": "0061_flat_bloodaxe",
+      "breakpoints": true
     }
   ]
 }

@@ -169,6 +169,18 @@ export {
   revokePushTokenRequest,
 } from "./push-tokens";
 export {
+  createMcpServerRequest,
+  deleteMcpServerRequest,
+  getMcpServerRequest,
+  listAgentMcpServersRequest,
+  listMcpServerToolsRequest,
+  listMcpServersRequest,
+  removeAgentMcpServerRequest,
+  revealMcpServerRequest,
+  setAgentMcpServerToolsRequest,
+  updateMcpServerRequest,
+} from "./mcp-servers";
+export {
   cancelRunRequest,
   createSshCredentialRequest,
   createWorkflowRequest,
