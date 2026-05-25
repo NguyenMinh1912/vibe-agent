@@ -102,6 +102,10 @@ export type McpServerDTO = {
     subject: string | null;
     hasTokens: boolean;
   } | null;
+  // Stable id of the catalog template this row was installed from,
+  // or null for fully-custom servers. Drives logo + "From catalog"
+  // badge in the UI.
+  templateId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -130,4 +134,31 @@ export type AgentMcpServerDTO = {
   name: string;
   enabled: boolean;
   allowedTools: string[];
+};
+
+// Body for POST /api/v1/mcp-servers/install. Creates a row from a
+// curated catalog template + the user's chosen auth path. For OAuth
+// the response includes the authorization URL so the UI can open
+// the popup in the same click.
+export const InstallMcpServerSchema = z.object({
+  templateId: z.string().trim().min(1).max(64),
+  // Optional overrides; default to the template's own slug/name and
+  // are auto-suffixed for slug collisions.
+  slug: McpServerSlugSchema.optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  authKind: McpAuthKindSchema,
+  // Required when authKind === "headers". Field ids must match the
+  // template's `fields[].id` list — extra keys are rejected.
+  apiKey: z.record(z.string().min(1).max(64), z.string().min(1).max(2000)).optional(),
+  // Optional same-origin redirect target used by the OAuth callback.
+  // Ignored for headers auth.
+  returnTo: z.string().min(1).max(500).optional(),
+});
+export type InstallMcpServerInput = z.infer<typeof InstallMcpServerSchema>;
+
+export type InstallMcpServerResult = {
+  server: McpServerDTO;
+  // Set when authKind is "oauth" — the client opens this URL in a
+  // popup. Headers installs don't include this field.
+  oauthStart?: { authorizationUrl: string };
 };

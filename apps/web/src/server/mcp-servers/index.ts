@@ -8,7 +8,9 @@ export {
   deleteMcpServerById,
   dispatchUpstreamToolCall,
   getMcpServerById,
+  installMcpServerFromCatalog,
   listAgentMcpServers,
+  listMcpServerCatalog,
   listMcpServers,
   listMcpServerTools,
   loadAgentServerAllowlists,
@@ -19,5 +21,6 @@ export {
   setAgentMcpServerTools,
   testMcpServerConnection,
   updateMcpServerById,
+  type InstallMcpServerOutput,
   type ServerWithHeaders,
 } from "./server.service";

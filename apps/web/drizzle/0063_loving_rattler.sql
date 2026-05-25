@@ -1,0 +1,2 @@
+ALTER TABLE "mcp_servers" ADD COLUMN "template_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "mcp_servers_owner_template_uq" ON "mcp_servers" USING btree ("owner_user_id","template_id") WHERE "mcp_servers"."template_id" IS NOT NULL;

@@ -1,10 +1,18 @@
 import "server-only";
 
-import { ApiError } from "@/lib/api";
+import { ApiError, ErrorCode } from "@/lib/api";
 import type { McpServer } from "@/lib/db/schema/mcp-servers";
+import {
+  buildHeadersFromTemplate,
+  findMcpServerTemplate,
+  findTemplateAuthOption,
+  listMcpServerTemplates,
+  type McpCatalogEntryDTO,
+} from "@/lib/mcp-server-catalog";
 import type {
   AgentMcpServerDTO,
   CreateMcpServerInput,
+  InstallMcpServerInput,
   ListMcpServersQuery,
   McpAuthKind,
   McpServerDTO,
@@ -39,6 +47,7 @@ import {
   findAgentMcpServerLink,
   findMcpServerById,
   findMcpServerBySlug,
+  findMcpServersByOwnerTemplates,
   insertMcpServer,
   listAgentMcpServerLinks,
   listEnabledMcpServers,
@@ -46,6 +55,7 @@ import {
   updateMcpServer,
   upsertAgentMcpServerLink,
 } from "./server.repository";
+import { startMcpOAuthFlow, type McpOAuthStatePayload } from "./oauth";
 
 function toAuthKind(row: McpServer): McpAuthKind {
   return row.authKind === "oauth" ? "oauth" : "headers";
@@ -72,6 +82,7 @@ function toDTO(row: McpServer): McpServerDTO {
             hasTokens: isEncryptedHeaders(row.oauthTokensEncrypted),
           }
         : null,
+    templateId: row.templateId ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -377,4 +388,138 @@ export async function removeAgentMcpServer(
   if (!ok) {
     throw ApiError.notFound("Agent is not linked to this MCP server");
   }
+}
+
+// ---------- catalog ----------
+
+// Returns the curated template list annotated with whether the
+// caller has already installed each one. Marker is scoped to the
+// caller's own rows.
+export async function listMcpServerCatalog(
+  ownerUserId: string,
+): Promise<McpCatalogEntryDTO[]> {
+  const templates = listMcpServerTemplates();
+  const installs = await findMcpServersByOwnerTemplates(
+    ownerUserId,
+    templates.map((t) => t.id),
+  );
+  const byTemplate = new Map(
+    installs
+      .filter((row) => row.templateId)
+      .map((row) => [row.templateId as string, row]),
+  );
+  return templates.map((tpl) => {
+    const row = byTemplate.get(tpl.id);
+    return {
+      ...tpl,
+      installed: row
+        ? { serverId: row.id, enabled: row.enabled }
+        : null,
+    };
+  });
+}
+
+// Append "-2", "-3", ... until the slug is free. Bounded so a
+// pathological collision case can't loop.
+async function uniqueSlug(base: string): Promise<string> {
+  if (!(await findMcpServerBySlug(base))) return base;
+  for (let i = 2; i <= 50; i++) {
+    const candidate = `${base}-${i}`;
+    if (!(await findMcpServerBySlug(candidate))) return candidate;
+  }
+  throw ApiError.unprocessable(
+    `Could not derive a free slug from "${base}" after 50 attempts`,
+  );
+}
+
+export type InstallMcpServerOutput = {
+  server: McpServerDTO;
+  // Present when authKind === "oauth". The route handler is
+  // responsible for translating the embedded `statePayload` into the
+  // OAuth state cookie on its own response.
+  oauth?: {
+    authorizationUrl: string;
+    statePayload: McpOAuthStatePayload;
+  };
+};
+
+// Create a new mcp_servers row from a catalog template. Returns the
+// freshly created DTO plus, for oauth installs, the data the route
+// needs to set the state cookie and forward the popup URL.
+export async function installMcpServerFromCatalog(args: {
+  input: InstallMcpServerInput;
+  ownerUserId: string;
+}): Promise<InstallMcpServerOutput> {
+  const { input, ownerUserId } = args;
+  const template = findMcpServerTemplate(input.templateId);
+  if (!template) {
+    throw ApiError.notFound(`Unknown catalog template "${input.templateId}"`);
+  }
+  const authOption = findTemplateAuthOption(template, input.authKind);
+  if (!authOption) {
+    throw ApiError.unprocessable(
+      `Template "${template.id}" does not support authKind="${input.authKind}"`,
+    );
+  }
+
+  // Reject a second install of the same template for this user. The
+  // partial unique index also enforces this at the DB level, but we
+  // surface a friendlier 409 with the existing row id so the UI can
+  // route the user to settings.
+  const [existing] = await findMcpServersByOwnerTemplates(ownerUserId, [
+    template.id,
+  ]);
+  if (existing) {
+    throw new ApiError(
+      ErrorCode.CONFLICT,
+      `${template.name} is already installed`,
+      { serverId: existing.id, templateId: template.id },
+    );
+  }
+
+  let headersEncrypted: McpServer["headersEncrypted"] = null;
+  if (authOption.kind === "headers") {
+    const built = buildHeadersFromTemplate({
+      fields: authOption.fields,
+      values: input.apiKey ?? {},
+    });
+    if (!built.ok) {
+      throw ApiError.unprocessable(
+        `Invalid API key fields: ${built.error.code} (${built.error.fieldId})`,
+      );
+    }
+    headersEncrypted = encryptHeaders(built.headers);
+  }
+
+  const slug = await uniqueSlug(input.slug ?? template.slug);
+  const row = await insertMcpServer({
+    ownerUserId,
+    name: input.name ?? template.name,
+    slug,
+    description: template.description,
+    url: template.url,
+    enabled: true,
+    authKind: authOption.kind,
+    headersEncrypted,
+    templateId: template.id,
+  });
+
+  if (authOption.kind === "headers") {
+    return { server: toDTO(row) };
+  }
+
+  // OAuth path — kick off the discovery + DCR + PKCE chain so the
+  // client can open the popup in the same round-trip.
+  const { authorizationUrl, statePayload } = await startMcpOAuthFlow({
+    serverId: row.id,
+    userId: ownerUserId,
+    returnTo: input.returnTo ?? "/mcp-servers",
+  });
+  // Re-fetch the row so the returned DTO reflects any writes made by
+  // startMcpOAuthFlow (oauthMetadata, oauthClientEncrypted).
+  const refreshed = (await findMcpServerById(row.id)) ?? row;
+  return {
+    server: toDTO(refreshed),
+    oauth: { authorizationUrl, statePayload },
+  };
 }
