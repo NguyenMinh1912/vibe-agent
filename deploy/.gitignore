@@ -1,0 +1,5 @@
+# Local secrets — never commit.
+.env
+
+# Runtime state: active color marker + per-slot logs.
+state/
