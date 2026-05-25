@@ -43,6 +43,17 @@ const EnvSchema = z
     // configured but the key is missing.
     MCP_SECRET_KEY: z.string().min(1).optional(),
 
+    // Allow MCP server URLs that resolve to loopback / private / link-local
+    // hosts. The default-deny is SSRF protection for multi-tenant
+    // deployments; vibe-agent is typically self-hosted so the operator can
+    // opt in to wire up MCP servers running on the same machine
+    // (e.g. http://localhost:9000/sse). Has no effect outside production
+    // — loopback already works in development and test.
+    MCP_ALLOW_LOCAL_URLS: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("false")
+      .transform((v) => v === "true"),
+
     // Object storage (S3-compatible: real AWS S3 or MinIO).
     // All optional so the app boots without object storage configured;
     // getObjectStorage() throws OBJECT_STORAGE_NOT_CONFIGURED until the
