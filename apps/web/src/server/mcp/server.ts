@@ -15,7 +15,7 @@ import {
   SERVER_INFO,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./protocol";
-import { callTool, listTools } from "./tools";
+import { callTool, listMergedTools } from "./tools";
 
 // Capabilities advertised in the initialize response. We only support
 // tools/list + tools/call; no resources, prompts, sampling, or roots.
@@ -53,7 +53,7 @@ async function dispatch(
     case "ping":
       return {};
     case "tools/list":
-      return { tools: listTools(actor) };
+      return { tools: await listMergedTools(actor) };
     case "tools/call": {
       const name = params.name;
       if (typeof name !== "string") {

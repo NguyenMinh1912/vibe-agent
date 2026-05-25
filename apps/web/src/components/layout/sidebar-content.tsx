@@ -6,6 +6,7 @@ import {
   CircleDot,
   Cpu,
   Home,
+  Plug,
   Search,
   Server,
   Star,
@@ -39,6 +40,7 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/sessions", label: "Sessions", icon: Terminal },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/ai-providers", label: "AI Providers", icon: Cpu },
+  { href: "/mcp-servers", label: "MCP Servers", icon: Plug },
   { href: "/hosts", label: "Hosts", icon: Server },
 ];
 
