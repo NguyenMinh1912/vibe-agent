@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -60,6 +60,25 @@ export async function findMcpServerBySlug(
     .where(eq(mcpServers.slug, slug))
     .limit(1);
   return row ?? null;
+}
+
+// Look up rows installed from one of the given catalog template ids
+// for a specific owner. Used by the catalog endpoint to mark cards
+// as "Installed" without exposing other users' rows.
+export async function findMcpServersByOwnerTemplates(
+  ownerUserId: string,
+  templateIds: readonly string[],
+): Promise<McpServer[]> {
+  if (templateIds.length === 0) return [];
+  return db
+    .select()
+    .from(mcpServers)
+    .where(
+      and(
+        eq(mcpServers.ownerUserId, ownerUserId),
+        inArray(mcpServers.templateId, templateIds as string[]),
+      ),
+    );
 }
 
 export async function insertMcpServer(data: NewMcpServer): Promise<McpServer> {
