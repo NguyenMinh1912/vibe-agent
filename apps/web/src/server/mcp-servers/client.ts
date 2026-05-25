@@ -109,44 +109,28 @@ function parseSseResponse(text: string): string | null {
   return null;
 }
 
-async function jsonRpc<T>(args: {
-  url: string;
-  headers: Record<string, string>;
-  method: string;
-  params?: Record<string, unknown>;
-  signal?: AbortSignal;
-}): Promise<T> {
-  const parsed = assertOutboundUrlAllowed(args.url);
+// Streamable HTTP MCP servers (e.g. Context7) require a session handshake
+// before any other call:
+//   1. POST `initialize`, capture the `Mcp-Session-Id` response header
+//   2. POST `notifications/initialized` with that session header (no id)
+//   3. POST the actual method with the session header
+// Without this they reject `tools/list` with -32000 "No valid session ID
+// provided". We pin to a recent protocol version and identify as
+// vibe-agent so server-side logs are useful.
+const MCP_PROTOCOL_VERSION = "2025-03-26";
+const MCP_CLIENT_INFO = { name: "vibe-agent", version: "0.1.0" };
+const MCP_SESSION_HEADER = "mcp-session-id";
 
+async function postToMcp(args: {
+  url: URL;
+  headers: Record<string, string>;
+  body: JsonRpcRequest | JsonRpcNotification;
+  logCtx: Record<string, unknown>;
+}): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  if (args.signal) {
-    args.signal.addEventListener("abort", () => controller.abort(), {
-      once: true,
-    });
-  }
-
-  const body: JsonRpcRequest = {
-    jsonrpc: "2.0",
-    id: 1,
-    method: args.method,
-    ...(args.params ? { params: args.params } : {}),
-  };
-
-  // Header keys only — values may contain secrets (Bearer tokens, API
-  // keys). Useful for spotting misnamed auth headers (e.g. the user
-  // passed `CONTEXT7_API_KEY` when the server expects `Authorization`).
-  const headerKeys = Object.keys(args.headers);
-  const logCtx = {
-    url: parsed.toString(),
-    method: args.method,
-    headerKeys: headerKeys.length > 0 ? headerKeys.join(",") : undefined,
-  };
-  log.debug("upstream request", logCtx);
-
-  let res: Response;
   try {
-    res = await fetch(parsed.toString(), {
+    return await fetch(args.url.toString(), {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -155,23 +139,67 @@ async function jsonRpc<T>(args: {
         accept: "application/json, text/event-stream",
         ...args.headers,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(args.body),
       signal: controller.signal,
       // Outbound only — never forward cookies/credentials.
       credentials: "omit",
     });
   } catch (err) {
-    clearTimeout(timer);
     const message =
       err instanceof Error && err.name === "AbortError"
         ? `Request to MCP server timed out after ${REQUEST_TIMEOUT_MS}ms`
         : err instanceof Error
           ? err.message
           : "Unknown fetch error";
-    log.warn("upstream fetch error", { ...logCtx, error: message });
+    log.warn("upstream fetch error", { ...args.logCtx, error: message });
     throw ApiError.unprocessable(`MCP request failed: ${message}`);
+  } finally {
+    clearTimeout(timer);
   }
-  clearTimeout(timer);
+}
+
+type JsonRpcNotification = {
+  jsonrpc: "2.0";
+  method: string;
+  params?: Record<string, unknown>;
+};
+
+function buildLogCtx(
+  url: URL,
+  method: string,
+  headers: Record<string, string>,
+): Record<string, unknown> {
+  const headerKeys = Object.keys(headers);
+  return {
+    url: url.toString(),
+    method,
+    headerKeys: headerKeys.length > 0 ? headerKeys.join(",") : undefined,
+  };
+}
+
+type JsonRpcOk<T> = { result: T; responseHeaders: Headers };
+
+async function jsonRpc<T>(args: {
+  url: string;
+  headers: Record<string, string>;
+  method: string;
+  params?: Record<string, unknown>;
+}): Promise<JsonRpcOk<T>> {
+  const parsed = assertOutboundUrlAllowed(args.url);
+
+  // Header keys only — values may contain secrets (Bearer tokens, API
+  // keys). Useful for spotting misnamed auth headers (e.g. the user
+  // passed `CONTEXT7_API_KEY` when the server expects `Authorization`).
+  const logCtx = buildLogCtx(parsed, args.method, args.headers);
+  log.debug("upstream request", logCtx);
+
+  const body: JsonRpcRequest = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: args.method,
+    ...(args.params ? { params: args.params } : {}),
+  };
+  const res = await postToMcp({ url: parsed, headers: args.headers, body, logCtx });
 
   if (!res.ok) {
     // Capture the response body so the operator can see what the
@@ -241,7 +269,121 @@ async function jsonRpc<T>(args: {
     log.warn("upstream returned empty result", logCtx);
     throw ApiError.unprocessable("MCP server returned empty result");
   }
-  return parsedBody.result;
+  return { result: parsedBody.result, responseHeaders: res.headers };
+}
+
+// `notifications/initialized` and similar notifications have no `id` and
+// the server responds with 202 Accepted and empty body. We don't parse
+// the body, only check that the HTTP status is 2xx.
+async function sendMcpNotification(args: {
+  url: string;
+  headers: Record<string, string>;
+  method: string;
+  params?: Record<string, unknown>;
+}): Promise<void> {
+  const parsed = assertOutboundUrlAllowed(args.url);
+  const logCtx = buildLogCtx(parsed, args.method, args.headers);
+  log.debug("upstream notification", logCtx);
+
+  const body: JsonRpcNotification = {
+    jsonrpc: "2.0",
+    method: args.method,
+    ...(args.params ? { params: args.params } : {}),
+  };
+  const res = await postToMcp({ url: parsed, headers: args.headers, body, logCtx });
+  if (!res.ok) {
+    let bodyExcerpt = "";
+    try {
+      bodyExcerpt = truncate((await res.text()).trim(), ERROR_BODY_LIMIT);
+    } catch {
+      // ignore
+    }
+    log.warn("notification returned non-2xx", {
+      ...logCtx,
+      status: res.status,
+      statusText: res.statusText,
+      body: bodyExcerpt || undefined,
+    });
+    const suffix = bodyExcerpt ? `: ${bodyExcerpt}` : "";
+    throw ApiError.unprocessable(
+      `MCP notification "${args.method}" failed: HTTP ${res.status} ${res.statusText}${suffix}`,
+    );
+  }
+  // Drain the body so the connection can be reused.
+  try {
+    await res.text();
+  } catch {
+    // ignore
+  }
+}
+
+type InitializeResult = {
+  protocolVersion?: string;
+  capabilities?: Record<string, unknown>;
+  serverInfo?: { name?: string; version?: string };
+};
+
+// Run the MCP session handshake and return headers to attach to every
+// subsequent call. Servers that don't use session IDs (legacy / simple
+// JSON-RPC) just return no `Mcp-Session-Id`; we still send `initialize`
+// because the spec requires it and Streamable HTTP servers like
+// Context7 reject everything else until they see it.
+async function openMcpSession(args: {
+  url: string;
+  headers: Record<string, string>;
+}): Promise<Record<string, string>> {
+  const init = await jsonRpc<InitializeResult>({
+    url: args.url,
+    headers: args.headers,
+    method: "initialize",
+    params: {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: MCP_CLIENT_INFO,
+    },
+  });
+  const sessionId = init.responseHeaders.get(MCP_SESSION_HEADER);
+  const sessionHeaders: Record<string, string> = sessionId
+    ? { "Mcp-Session-Id": sessionId }
+    : {};
+
+  // The MCP spec requires the client to send this after initialize.
+  // Some servers tolerate skipping it; many do not.
+  try {
+    await sendMcpNotification({
+      url: args.url,
+      headers: { ...args.headers, ...sessionHeaders },
+      method: "notifications/initialized",
+    });
+  } catch (err) {
+    log.warn("notifications/initialized failed (continuing)", {
+      url: args.url,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return sessionHeaders;
+}
+
+// High-level: open a session, call the method with session headers,
+// return the result. Used by every public helper below.
+async function mcpCall<T>(args: {
+  url: string;
+  headers: Record<string, string>;
+  method: string;
+  params?: Record<string, unknown>;
+}): Promise<T> {
+  const sessionHeaders = await openMcpSession({
+    url: args.url,
+    headers: args.headers,
+  });
+  const { result } = await jsonRpc<T>({
+    url: args.url,
+    headers: { ...args.headers, ...sessionHeaders },
+    method: args.method,
+    params: args.params,
+  });
+  return result;
 }
 
 type ListToolsResult = {
@@ -263,7 +405,7 @@ export async function fetchUpstreamTools(args: {
     if (hit && hit.expiresAt > Date.now()) return hit.tools;
   }
 
-  const result = await jsonRpc<ListToolsResult>({
+  const result = await mcpCall<ListToolsResult>({
     url: args.url,
     headers: args.headers,
     method: "tools/list",
@@ -293,7 +435,7 @@ export async function callUpstreamTool(args: {
   toolName: string;
   toolArgs: unknown;
 }): Promise<CallToolResult> {
-  return jsonRpc<CallToolResult>({
+  return mcpCall<CallToolResult>({
     url: args.url,
     headers: args.headers,
     method: "tools/call",
@@ -320,7 +462,7 @@ export async function probeMcpServer(args: {
     headerKeys: headerKeys.length > 0 ? headerKeys.join(",") : undefined,
   });
   try {
-    const result = await jsonRpc<ListToolsResult>({
+    const result = await mcpCall<ListToolsResult>({
       url: args.url,
       headers: args.headers,
       method: "tools/list",
