@@ -37,7 +37,6 @@ import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
-import { AgentMcpServersSection } from "./agent-mcp-servers-section";
 import { AgentTemplateDialog } from "./agent-template-dialog";
 import { CloneAgentDialog } from "./clone-agent-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
@@ -305,8 +304,6 @@ function AgentView({
           {mcpConfig}
         </pre>
       </section>
-
-      <AgentMcpServersSection agentId={agent.id} />
     </div>
   );
 }
@@ -580,8 +577,6 @@ function AgentEditForm({
         onChanged={onSaved}
       />
 
-      <AgentMcpServersSection agentId={agent.id} />
-
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
@@ -737,14 +732,16 @@ function EditMcpSection({
   const installed = Boolean(agent.mcp.enabled);
   const installedCount = agent.mcp.allowedTools.length;
   const summary = installed
-    ? `MCP enabled — ${installedCount} tool${installedCount === 1 ? "" : "s"}`
-    : "MCP not installed";
+    ? `Vibe-agent MCP enabled — ${installedCount} tool${installedCount === 1 ? "" : "s"}`
+    : "Vibe-agent MCP not installed";
 
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 p-2">
       <div className="text-xs">
-        <p className="font-medium">Project MCP access</p>
-        <p className="text-muted-foreground">{summary}</p>
+        <p className="font-medium">MCP tools</p>
+        <p className="text-muted-foreground">
+          {summary} · manage 3rd party servers in the same dialog
+        </p>
       </div>
       <Button
         type="button"
@@ -753,7 +750,7 @@ function EditMcpSection({
         onClick={onOpenDialog}
       >
         <Plug className="size-3.5" />
-        {installed ? "Configure MCP" : "Install MCP"}
+        Manage MCP
       </Button>
     </div>
   );
