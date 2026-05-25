@@ -35,6 +35,26 @@ export const mcpServers = pgTable("mcp_servers", {
   // MCP_SECRET_KEY). The jsonb cell holds the encrypted payload as
   // { iv, tag, ciphertext } so we don't need a separate column.
   headersEncrypted: jsonb("headers_encrypted"),
+  // 'headers' (default, static headers blob) or 'oauth' (discovered OAuth
+  // 2.1 + PKCE flow against the MCP server itself). Headers stay as the
+  // fallback so existing rows keep working with no migration backfill.
+  authKind: text("auth_kind").notNull().default("headers"),
+  // Cached OAuth Authorization Server metadata discovered from the MCP
+  // server's `/.well-known/oauth-protected-resource` chain. Stored so we
+  // don't re-discover on every refresh. Shape:
+  // { resourceMetadataUrl, authorizationServerUrl, authorizationEndpoint,
+  //   tokenEndpoint, registrationEndpoint?, revocationEndpoint?,
+  //   scopesSupported? }.
+  oauthMetadata: jsonb("oauth_metadata"),
+  // Dynamic Client Registration result (or operator-pasted client), AES-GCM
+  // encrypted under MCP_SECRET_KEY. Shape: { clientId, clientSecret? }.
+  oauthClientEncrypted: jsonb("oauth_client_encrypted"),
+  // Encrypted access/refresh token bundle, same envelope as above. Shape:
+  // { accessToken, refreshToken?, tokenType, scope?, expiresAt }.
+  oauthTokensEncrypted: jsonb("oauth_tokens_encrypted"),
+  oauthConnectedAt: timestamp("oauth_connected_at"),
+  // Optional subject/email/login from the AS for display in the UI.
+  oauthConnectedSubject: text("oauth_connected_subject"),
   enabled: boolean("enabled").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

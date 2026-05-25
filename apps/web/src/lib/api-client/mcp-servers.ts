@@ -71,6 +71,22 @@ export function testMcpServerConnectionRequest(
   );
 }
 
+export function startMcpServerOAuthRequest(
+  id: string,
+  body: { returnTo?: string } = {},
+): Promise<{ authorizationUrl: string }> {
+  return apiFetch<{ authorizationUrl: string }>(
+    `/api/v1/mcp-servers/${id}/oauth/start`,
+    { method: "POST", json: body },
+  );
+}
+
+export function disconnectMcpServerOAuthRequest(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/mcp-servers/${id}/oauth/disconnect`, {
+    method: "POST",
+  });
+}
+
 export function listMcpServerToolsRequest(
   id: string,
   opts: { refresh?: boolean } = {},

@@ -22,6 +22,12 @@ export const McpHeadersSchema = z.record(
   z.string().min(1).max(2000),
 );
 
+// Drives both the form UI and the server's outbound-header builder. New
+// rows default to 'headers' so legacy callers keep working without
+// passing the field.
+export const McpAuthKindSchema = z.enum(["headers", "oauth"]);
+export type McpAuthKind = z.infer<typeof McpAuthKindSchema>;
+
 export const CreateMcpServerSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
   slug: McpServerSlugSchema,
@@ -31,6 +37,7 @@ export const CreateMcpServerSchema = z.object({
     .trim()
     .url({ message: "URL must be a valid http(s) URL" })
     .max(500),
+  authKind: McpAuthKindSchema.optional(),
   headers: McpHeadersSchema.optional(),
   enabled: z.boolean().optional(),
 });
@@ -41,6 +48,7 @@ export const UpdateMcpServerSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     description: z.string().trim().max(500).nullable().optional(),
     url: z.string().trim().url().max(500).optional(),
+    authKind: McpAuthKindSchema.optional(),
     // `null` clears the stored headers; omitting the field leaves them
     // intact. Sending an empty object stores `{}`.
     headers: McpHeadersSchema.nullable().optional(),
@@ -85,6 +93,15 @@ export type McpServerDTO = {
   url: string;
   enabled: boolean;
   hasHeaders: boolean;
+  authKind: McpAuthKind;
+  // OAuth status — null when authKind === 'headers' or the row has
+  // never been connected. `connectedAt` is the ISO timestamp of the
+  // most recent successful token exchange.
+  oauth: {
+    connectedAt: string | null;
+    subject: string | null;
+    hasTokens: boolean;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };

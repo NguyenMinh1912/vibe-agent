@@ -43,6 +43,15 @@ const EnvSchema = z
     // configured but the key is missing.
     MCP_SECRET_KEY: z.string().min(1).optional(),
 
+    // Roll-out flag for the 3rd-party MCP server OAuth login flow
+    // (VIBE-229). Off by default; the form hides the OAuth controls
+    // and the /oauth/* routes return 422 when disabled, so existing
+    // header-auth servers are unaffected.
+    MCP_OAUTH_ENABLED: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("false")
+      .transform((v) => v === "true"),
+
     // Allow MCP server URLs that resolve to loopback / private / link-local
     // hosts. The default-deny is SSRF protection for multi-tenant
     // deployments; vibe-agent is typically self-hosted so the operator can

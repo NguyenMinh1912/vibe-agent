@@ -171,6 +171,7 @@ export {
 export {
   createMcpServerRequest,
   deleteMcpServerRequest,
+  disconnectMcpServerOAuthRequest,
   getMcpServerRequest,
   listAgentMcpServersRequest,
   listMcpServerToolsRequest,
@@ -178,6 +179,7 @@ export {
   removeAgentMcpServerRequest,
   revealMcpServerRequest,
   setAgentMcpServerToolsRequest,
+  startMcpServerOAuthRequest,
   testMcpServerConnectionRequest,
   updateMcpServerRequest,
 } from "./mcp-servers";

@@ -6,6 +6,7 @@ import type {
   AgentMcpServerDTO,
   CreateMcpServerInput,
   ListMcpServersQuery,
+  McpAuthKind,
   McpServerDTO,
   McpServerToolInfo,
   McpServerWithHeadersDTO,
@@ -22,6 +23,11 @@ import {
   fetchUpstreamTools,
   probeMcpServer,
 } from "./client";
+import {
+  getValidAccessToken,
+  OAuthNotConnectedError,
+  OAuthTokenExpiredError,
+} from "./oauth";
 import {
   decryptHeaders,
   encryptHeaders,
@@ -41,7 +47,12 @@ import {
   upsertAgentMcpServerLink,
 } from "./server.repository";
 
+function toAuthKind(row: McpServer): McpAuthKind {
+  return row.authKind === "oauth" ? "oauth" : "headers";
+}
+
 function toDTO(row: McpServer): McpServerDTO {
+  const authKind = toAuthKind(row);
   return {
     id: row.id,
     name: row.name,
@@ -50,6 +61,17 @@ function toDTO(row: McpServer): McpServerDTO {
     url: row.url,
     enabled: row.enabled,
     hasHeaders: isEncryptedHeaders(row.headersEncrypted),
+    authKind,
+    oauth:
+      authKind === "oauth"
+        ? {
+            connectedAt: row.oauthConnectedAt
+              ? row.oauthConnectedAt.toISOString()
+              : null,
+            subject: row.oauthConnectedSubject ?? null,
+            hasTokens: isEncryptedHeaders(row.oauthTokensEncrypted),
+          }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -58,6 +80,21 @@ function toDTO(row: McpServer): McpServerDTO {
 function readHeaders(row: McpServer): Record<string, string> {
   if (!isEncryptedHeaders(row.headersEncrypted)) return {};
   return decryptHeaders(row.headersEncrypted);
+}
+
+// Build the outbound header set for a saved server. For 'headers' rows
+// (default) this is just the decrypted blob. For 'oauth' rows we look up
+// a live access token (refreshing if needed) and inject Authorization.
+// Throws OAuthNotConnectedError / OAuthTokenExpiredError so the route
+// layer can translate them to a typed UI error.
+async function buildOutboundHeaders(
+  row: McpServer,
+): Promise<Record<string, string>> {
+  if (row.authKind === "oauth") {
+    const accessToken = await getValidAccessToken(row.id);
+    return { Authorization: `Bearer ${accessToken}` };
+  }
+  return readHeaders(row);
 }
 
 export async function listMcpServers(
@@ -109,6 +146,7 @@ export async function createMcpServer(
     description: input.description ?? null,
     url: input.url,
     enabled: input.enabled ?? true,
+    authKind: input.authKind ?? "headers",
     headersEncrypted: input.headers
       ? encryptHeaders(input.headers)
       : null,
@@ -128,6 +166,7 @@ export async function updateMcpServerById(
   if (patch.description !== undefined) next.description = patch.description;
   if (patch.url !== undefined) next.url = patch.url;
   if (patch.enabled !== undefined) next.enabled = patch.enabled;
+  if (patch.authKind !== undefined) next.authKind = patch.authKind;
   if (patch.headers !== undefined) {
     next.headersEncrypted = patch.headers
       ? encryptHeaders(patch.headers)
@@ -156,10 +195,11 @@ export async function listMcpServerTools(
   const row = await findMcpServerById(id);
   if (!row) throw ApiError.notFound("MCP server not found");
   if (!row.enabled) return [];
+  const headers = await buildOutboundHeaders(row);
   return fetchUpstreamTools({
     serverId: row.id,
     url: row.url,
-    headers: readHeaders(row),
+    headers,
     noCache: opts.noCache,
   });
 }
@@ -175,7 +215,17 @@ export async function testMcpServerConnection(
   if (input.id && !input.headers) {
     const row = await findMcpServerById(input.id);
     if (!row) throw ApiError.notFound("MCP server not found");
-    headers = readHeaders(row);
+    try {
+      headers = await buildOutboundHeaders(row);
+    } catch (err) {
+      if (
+        err instanceof OAuthNotConnectedError ||
+        err instanceof OAuthTokenExpiredError
+      ) {
+        return { ok: false, error: err.message };
+      }
+      throw err;
+    }
   }
   return probeMcpServer({ url: input.url, headers });
 }
@@ -191,7 +241,29 @@ export async function loadEnabledServersWithHeaders(): Promise<
   ServerWithHeaders[]
 > {
   const rows = await listEnabledMcpServers();
-  return rows.map((server) => ({ server, headers: readHeaders(server) }));
+  // OAuth rows resolve their Authorization header per-server, possibly
+  // triggering a token refresh. Run them in parallel so loading the
+  // agent's full MCP set doesn't serialize on refresh round-trips.
+  const out = await Promise.all(
+    rows.map(async (server) => {
+      try {
+        const headers = await buildOutboundHeaders(server);
+        return { server, headers };
+      } catch (err) {
+        if (
+          err instanceof OAuthNotConnectedError ||
+          err instanceof OAuthTokenExpiredError
+        ) {
+          // Drop disconnected OAuth servers from the multiplexer — they
+          // can't serve any tools right now and shouldn't fail-stop the
+          // entire fan-out.
+          return null;
+        }
+        throw err;
+      }
+    }),
+  );
+  return out.filter((entry): entry is ServerWithHeaders => entry !== null);
 }
 
 export async function loadEnabledServerWithHeadersBySlug(
@@ -199,7 +271,18 @@ export async function loadEnabledServerWithHeadersBySlug(
 ): Promise<ServerWithHeaders | null> {
   const row = await findMcpServerBySlug(slug);
   if (!row || !row.enabled) return null;
-  return { server: row, headers: readHeaders(row) };
+  try {
+    const headers = await buildOutboundHeaders(row);
+    return { server: row, headers };
+  } catch (err) {
+    if (
+      err instanceof OAuthNotConnectedError ||
+      err instanceof OAuthTokenExpiredError
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function dispatchUpstreamToolCall(args: {

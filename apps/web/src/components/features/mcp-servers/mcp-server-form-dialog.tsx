@@ -1,8 +1,20 @@
 "use client";
 
-import { CheckCircle2, Eye, EyeOff, Plug, Plus, Trash2, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Plug,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Unplug,
+  XCircle,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,13 +31,17 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ApiClientError,
   createMcpServerRequest,
+  disconnectMcpServerOAuthRequest,
+  getMcpServerRequest,
   revealMcpServerRequest,
+  startMcpServerOAuthRequest,
   testMcpServerConnectionRequest,
   updateMcpServerRequest,
 } from "@/lib/api-client";
 import {
   CreateMcpServerSchema,
   UpdateMcpServerSchema,
+  type McpAuthKind,
   type McpServerDTO,
   type UpdateMcpServerInput,
 } from "@/lib/validations/mcp-server-schema";
@@ -37,6 +53,13 @@ type Props = {
 };
 
 type HeaderRow = { key: string; value: string };
+
+type OAuthPopupMessage = {
+  type: "vibe-mcp-oauth";
+  status: "success" | "error" | "denied";
+  serverId: string | null;
+  message: string | null;
+};
 
 function emptyHeaderRow(): HeaderRow {
   return { key: "", value: "" };
@@ -58,6 +81,14 @@ function rowsToHeaders(rows: HeaderRow[]): Record<string, string> {
   return out;
 }
 
+function isOAuthMessage(value: unknown): value is OAuthPopupMessage {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { type?: unknown }).type === "vibe-mcp-oauth"
+  );
+}
+
 export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
   const router = useRouter();
   const isEdit = Boolean(server);
@@ -67,6 +98,9 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
   const [description, setDescription] = useState(server?.description ?? "");
   const [url, setUrl] = useState(server?.url ?? "");
   const [enabled, setEnabled] = useState(server?.enabled ?? true);
+  const [authKind, setAuthKind] = useState<McpAuthKind>(
+    server?.authKind ?? "headers",
+  );
   const [headers, setHeaders] = useState<HeaderRow[]>([emptyHeaderRow()]);
   const [headersDirty, setHeadersDirty] = useState(!isEdit);
   const [showValues, setShowValues] = useState(false);
@@ -80,8 +114,23 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     | null
   >(null);
 
-  // Lazy-fetch decrypted headers when editing a server that has any.
-  // We do this on dialog open so the standard list response stays clean.
+  // OAuth connection state. Mirrors the server-side `mcp_servers.oauth_*`
+  // columns surfaced via the DTO; updated locally when the popup
+  // round-trip completes so we don't have to refetch the whole list.
+  const [oauthConnectedAt, setOauthConnectedAt] = useState<string | null>(
+    server?.oauth?.connectedAt ?? null,
+  );
+  const [oauthSubject, setOauthSubject] = useState<string | null>(
+    server?.oauth?.subject ?? null,
+  );
+  const [oauthHasTokens, setOauthHasTokens] = useState<boolean>(
+    server?.oauth?.hasTokens ?? false,
+  );
+  const [oauthBusy, setOauthBusy] = useState(false);
+  const [oauthError, setOauthError] = useState<string | null>(null);
+
+  const popupRef = useRef<Window | null>(null);
+
   useEffect(() => {
     if (!isEdit || !server?.hasHeaders) return;
     let cancelled = false;
@@ -139,6 +188,25 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     }
     setTesting(true);
     try {
+      if (authKind === "oauth") {
+        // Test using the saved OAuth tokens via the `id` shortcut; the
+        // server will inject the Authorization header from the encrypted
+        // bundle. If the server isn't connected yet, this returns ok=false
+        // with a helpful message.
+        if (!server?.id) {
+          setTestResult({
+            ok: false,
+            error: "Save the server first, then connect via OAuth.",
+          });
+          return;
+        }
+        const result = await testMcpServerConnectionRequest({
+          id: server.id,
+          url: trimmedUrl,
+        });
+        setTestResult(result);
+        return;
+      }
       const headersMap = rowsToHeaders(headers);
       const result = await testMcpServerConnectionRequest({
         url: trimmedUrl,
@@ -162,6 +230,100 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     onOpenChange(next);
   }
 
+  // OAuth popup messaging: opener listens for a single success/error
+  // notification from the callback page, then refetches the server row
+  // so the "Connected as …" badge reflects the new tokens without a
+  // hard reload.
+  useEffect(() => {
+    if (!open || !server?.id) return;
+    const serverId = server.id;
+    const onMessage = async (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (!isOAuthMessage(event.data)) return;
+      if (event.data.serverId !== serverId) return;
+      setOauthBusy(false);
+      if (event.data.status === "success") {
+        setOauthError(null);
+        try {
+          const refreshed = await getMcpServerRequest(serverId);
+          setOauthConnectedAt(refreshed.oauth?.connectedAt ?? null);
+          setOauthSubject(refreshed.oauth?.subject ?? null);
+          setOauthHasTokens(refreshed.oauth?.hasTokens ?? false);
+        } catch {
+          // Fall back to a router refresh — the next dialog open will
+          // pick up the new state.
+          router.refresh();
+        }
+      } else if (event.data.status === "denied") {
+        setOauthError("Authorization was cancelled.");
+      } else {
+        setOauthError(event.data.message ?? "OAuth connection failed.");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+    };
+  }, [open, router, server?.id]);
+
+  async function handleConnectOAuth() {
+    if (!server?.id) {
+      setOauthError("Save the server first, then connect via OAuth.");
+      return;
+    }
+    setOauthError(null);
+    setOauthBusy(true);
+    try {
+      // Open the popup synchronously so the browser treats it as a
+      // user gesture; once the auth URL comes back from the server we
+      // navigate the same window to it.
+      const popup = window.open(
+        "about:blank",
+        "vibe-mcp-oauth",
+        "width=560,height=720,menubar=no,toolbar=no",
+      );
+      popupRef.current = popup;
+      const { authorizationUrl } = await startMcpServerOAuthRequest(server.id, {
+        returnTo: window.location.pathname + window.location.search,
+      });
+      if (popup) {
+        popup.location.href = authorizationUrl;
+      } else {
+        // Popup blocked — fall back to a full-page navigation. We lose
+        // the in-progress form values, but the connection still works.
+        window.location.href = authorizationUrl;
+      }
+    } catch (err) {
+      setOauthBusy(false);
+      setOauthError(
+        err instanceof ApiClientError ? err.message : "Failed to start OAuth",
+      );
+      if (popupRef.current && !popupRef.current.closed) {
+        popupRef.current.close();
+      }
+    }
+  }
+
+  async function handleDisconnectOAuth() {
+    if (!server?.id) return;
+    setOauthError(null);
+    setOauthBusy(true);
+    try {
+      await disconnectMcpServerOAuthRequest(server.id);
+      setOauthConnectedAt(null);
+      setOauthSubject(null);
+      setOauthHasTokens(false);
+    } catch (err) {
+      setOauthError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to disconnect",
+      );
+    } finally {
+      setOauthBusy(false);
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -179,7 +341,8 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
         }
         if (url !== server.url) patch.url = url;
         if (enabled !== server.enabled) patch.enabled = enabled;
-        if (headersDirty) {
+        if (authKind !== server.authKind) patch.authKind = authKind;
+        if (authKind === "headers" && headersDirty) {
           patch.headers =
             Object.keys(headersMap).length > 0 ? headersMap : null;
         }
@@ -201,8 +364,11 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
           description: descriptionValue,
           url,
           enabled,
+          authKind,
           headers:
-            Object.keys(headersMap).length > 0 ? headersMap : undefined,
+            authKind === "headers" && Object.keys(headersMap).length > 0
+              ? headersMap
+              : undefined,
         });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -295,80 +461,214 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Headers</Label>
-              <Button
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Authentication</legend>
+            <div
+              className="grid grid-cols-2 gap-2"
+              role="radiogroup"
+              aria-label="Authentication method"
+            >
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={addRow}
+                role="radio"
+                aria-checked={authKind === "headers"}
+                onClick={() => {
+                  setAuthKind("headers");
+                  setTestResult(null);
+                }}
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
+                  authKind === "headers"
+                    ? "border-primary bg-primary/5"
+                    : "border-input hover:bg-accent"
+                }`}
               >
-                <Plus className="size-3.5" />
-                Add header
-              </Button>
+                <KeyRound className="size-4" />
+                API key / headers
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={authKind === "oauth"}
+                onClick={() => {
+                  setAuthKind("oauth");
+                  setTestResult(null);
+                }}
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
+                  authKind === "oauth"
+                    ? "border-primary bg-primary/5"
+                    : "border-input hover:bg-accent"
+                }`}
+              >
+                <ShieldCheck className="size-4" />
+                OAuth
+              </button>
             </div>
-            {loadingHeaders ? (
+          </fieldset>
+
+          {authKind === "headers" ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Headers</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={addRow}
+                >
+                  <Plus className="size-3.5" />
+                  Add header
+                </Button>
+              </div>
+              {loadingHeaders ? (
+                <p className="text-xs text-muted-foreground">
+                  Loading headers…
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {headers.map((row, i) => (
+                    <div
+                      key={i}
+                      className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 items-center"
+                    >
+                      <Input
+                        aria-label={`Header key ${i + 1}`}
+                        placeholder="Authorization"
+                        value={row.key}
+                        onChange={(e) => updateRow(i, { key: e.target.value })}
+                        maxLength={64}
+                        spellCheck={false}
+                        autoComplete="off"
+                      />
+                      <Input
+                        aria-label={`Header value ${i + 1}`}
+                        type={showValues ? "text" : "password"}
+                        placeholder="Bearer …"
+                        value={row.value}
+                        onChange={(e) => updateRow(i, { value: e.target.value })}
+                        maxLength={2000}
+                        spellCheck={false}
+                        autoComplete="off"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={showValues ? "Hide values" : "Show values"}
+                        onClick={() => setShowValues((v) => !v)}
+                      >
+                        {showValues ? (
+                          <EyeOff className="size-3.5" />
+                        ) : (
+                          <Eye className="size-3.5" />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove header ${i + 1}`}
+                        onClick={() => removeRow(i)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">
-                Loading headers…
+                Encrypted at rest. Set MCP_SECRET_KEY in the environment
+                before saving headers.
               </p>
-            ) : (
-              <div className="space-y-2">
-                {headers.map((row, i) => (
-                  <div
-                    key={i}
-                    className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 items-center"
-                  >
-                    <Input
-                      aria-label={`Header key ${i + 1}`}
-                      placeholder="Authorization"
-                      value={row.key}
-                      onChange={(e) => updateRow(i, { key: e.target.value })}
-                      maxLength={64}
-                      spellCheck={false}
-                      autoComplete="off"
-                    />
-                    <Input
-                      aria-label={`Header value ${i + 1}`}
-                      type={showValues ? "text" : "password"}
-                      placeholder="Bearer …"
-                      value={row.value}
-                      onChange={(e) => updateRow(i, { value: e.target.value })}
-                      maxLength={2000}
-                      spellCheck={false}
-                      autoComplete="off"
-                    />
+            </div>
+          ) : (
+            <div className="space-y-2 rounded-md border border-input p-3">
+              {oauthHasTokens ? (
+                <>
+                  <div className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="size-4 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                    <div className="flex-1">
+                      <p className="font-medium">
+                        Connected
+                        {oauthSubject ? ` as ${oauthSubject}` : ""}
+                      </p>
+                      {oauthConnectedAt ? (
+                        <p className="text-xs text-muted-foreground">
+                          Last connected{" "}
+                          {new Date(oauthConnectedAt).toLocaleString()}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      aria-label={showValues ? "Hide values" : "Show values"}
-                      onClick={() => setShowValues((v) => !v)}
+                      onClick={handleConnectOAuth}
+                      disabled={oauthBusy}
                     >
-                      {showValues ? (
-                        <EyeOff className="size-3.5" />
+                      {oauthBusy ? (
+                        <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <Eye className="size-3.5" />
+                        <ShieldCheck className="size-3.5" />
                       )}
+                      Reconnect
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={`Remove header ${i + 1}`}
-                      onClick={() => removeRow(i)}
+                      onClick={handleDisconnectOAuth}
+                      disabled={oauthBusy}
                     >
-                      <Trash2 className="size-3.5" />
+                      <Unplug className="size-3.5" />
+                      Disconnect
                     </Button>
                   </div>
-                ))}
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              Encrypted at rest. Set MCP_SECRET_KEY in the environment
-              before saving headers.
-            </p>
-          </div>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-sm">
+                    Connect via OAuth to let this MCP server authenticate you
+                    in a browser tab. No header secret needed.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleConnectOAuth}
+                    disabled={oauthBusy || !isEdit}
+                    title={
+                      !isEdit
+                        ? "Save the server first, then connect via OAuth."
+                        : undefined
+                    }
+                  >
+                    {oauthBusy ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="size-3.5" />
+                    )}
+                    Connect via OAuth
+                  </Button>
+                  {!isEdit ? (
+                    <p className="text-xs text-muted-foreground">
+                      Save the server first to enable the OAuth connect flow.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+              {oauthError ? (
+                <p
+                  className="flex items-start gap-2 text-sm text-destructive"
+                  role="alert"
+                >
+                  <XCircle className="size-4 mt-0.5 shrink-0" />
+                  <span>{oauthError}</span>
+                </p>
+              ) : null}
+            </div>
+          )}
 
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -418,7 +718,17 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
               type="button"
               variant="outline"
               onClick={handleTestConnection}
-              disabled={submitting || testing || !url.trim()}
+              disabled={
+                submitting ||
+                testing ||
+                !url.trim() ||
+                (authKind === "oauth" && (!isEdit || !oauthHasTokens))
+              }
+              title={
+                authKind === "oauth" && !oauthHasTokens
+                  ? "Connect via OAuth first."
+                  : undefined
+              }
             >
               <Plug className="size-3.5" />
               {testing ? "Testing…" : "Test connection"}
