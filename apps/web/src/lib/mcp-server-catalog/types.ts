@@ -3,6 +3,7 @@
 
 export type McpServerCategory =
   | "productivity"
+  | "design"
   | "dev-tools"
   | "docs"
   | "data"
