@@ -178,6 +178,7 @@ export {
   removeAgentMcpServerRequest,
   revealMcpServerRequest,
   setAgentMcpServerToolsRequest,
+  testMcpServerConnectionRequest,
   updateMcpServerRequest,
 } from "./mcp-servers";
 export {

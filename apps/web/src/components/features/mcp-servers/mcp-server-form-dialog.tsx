@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Plug, Plus, Trash2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -20,6 +20,7 @@ import {
   ApiClientError,
   createMcpServerRequest,
   revealMcpServerRequest,
+  testMcpServerConnectionRequest,
   updateMcpServerRequest,
 } from "@/lib/api-client";
 import {
@@ -72,6 +73,12 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingHeaders, setLoadingHeaders] = useState(isEdit && Boolean(server?.hasHeaders));
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<
+    | { ok: true; toolCount: number; latencyMs: number }
+    | { ok: false; error: string }
+    | null
+  >(null);
 
   // Lazy-fetch decrypted headers when editing a server that has any.
   // We do this on dialog open so the standard list response stays clean.
@@ -102,6 +109,7 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
 
   function updateRow(i: number, patch: Partial<HeaderRow>) {
     setHeadersDirty(true);
+    setTestResult(null);
     setHeaders((prev) =>
       prev.map((row, idx) => (idx === i ? { ...row, ...patch } : row)),
     );
@@ -109,14 +117,44 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
 
   function addRow() {
     setHeadersDirty(true);
+    setTestResult(null);
     setHeaders((prev) => [...prev, emptyHeaderRow()]);
   }
 
   function removeRow(i: number) {
     setHeadersDirty(true);
+    setTestResult(null);
     setHeaders((prev) =>
       prev.length === 1 ? [emptyHeaderRow()] : prev.filter((_, idx) => idx !== i),
     );
+  }
+
+  async function handleTestConnection() {
+    setError(null);
+    setTestResult(null);
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl) {
+      setTestResult({ ok: false, error: "URL is required" });
+      return;
+    }
+    setTesting(true);
+    try {
+      const headersMap = rowsToHeaders(headers);
+      const result = await testMcpServerConnectionRequest({
+        url: trimmedUrl,
+        headers:
+          Object.keys(headersMap).length > 0 ? headersMap : undefined,
+      });
+      setTestResult(result);
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        error:
+          err instanceof ApiClientError ? err.message : "Test failed",
+      });
+    } finally {
+      setTesting(false);
+    }
   }
 
   function handleOpenChange(next: boolean) {
@@ -233,7 +271,10 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
               id="mcp-url"
               type="url"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setTestResult(null);
+              }}
               required
               spellCheck={false}
               autoComplete="off"
@@ -341,30 +382,66 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
             </span>
           </label>
 
+          {testResult ? (
+            testResult.ok ? (
+              <p
+                className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400"
+                role="status"
+              >
+                <CheckCircle2 className="size-4" />
+                Connected — {testResult.toolCount} tool
+                {testResult.toolCount === 1 ? "" : "s"} available
+                {" "}
+                <span className="text-muted-foreground">
+                  ({testResult.latencyMs} ms)
+                </span>
+              </p>
+            ) : (
+              <p
+                className="flex items-start gap-2 text-sm text-destructive"
+                role="alert"
+              >
+                <XCircle className="size-4 mt-0.5 shrink-0" />
+                <span>{testResult.error}</span>
+              </p>
+            )
+          ) : null}
+
           {error ? (
             <p className="text-sm text-destructive" role="alert">
               {error}
             </p>
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="sm:justify-between">
             <Button
               type="button"
-              variant="ghost"
-              onClick={() => handleOpenChange(false)}
-              disabled={submitting}
+              variant="outline"
+              onClick={handleTestConnection}
+              disabled={submitting || testing || !url.trim()}
             >
-              Cancel
+              <Plug className="size-3.5" />
+              {testing ? "Testing…" : "Test connection"}
             </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting
-                ? isEdit
-                  ? "Saving…"
-                  : "Adding…"
-                : isEdit
-                  ? "Save changes"
-                  : "Add server"}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => handleOpenChange(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting
+                  ? isEdit
+                    ? "Saving…"
+                    : "Adding…"
+                  : isEdit
+                    ? "Save changes"
+                    : "Add server"}
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>
