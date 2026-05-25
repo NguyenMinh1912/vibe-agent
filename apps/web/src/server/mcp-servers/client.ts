@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ApiError } from "@/lib/api";
+import { env } from "@/config/env";
 
 import type { McpServerToolInfo } from "@/lib/validations/mcp-server-schema";
 
@@ -64,12 +65,14 @@ function assertOutboundUrlAllowed(rawUrl: string): URL {
     /^fe80:/,
   ];
   if (blocked.some((re) => re.test(host))) {
-    // Allow loopback in development so contributors can wire up local
-    // mock servers; production deployments should rely on the URL
-    // allowlist enforced at the firewall.
-    if (process.env.NODE_ENV === "production") {
+    // Loopback / private / link-local hosts are allowed in development
+    // and test by default. In production the operator must opt in via
+    // MCP_ALLOW_LOCAL_URLS=true (vibe-agent is self-hosted, so this is
+    // the operator's call; multi-tenant deployments should leave it off
+    // and rely on a firewall allowlist instead).
+    if (process.env.NODE_ENV === "production" && !env.MCP_ALLOW_LOCAL_URLS) {
       throw ApiError.badRequest(
-        "MCP server URL host is not allowed (private or loopback range)",
+        "MCP server URL host is not allowed (private or loopback range). Set MCP_ALLOW_LOCAL_URLS=true to allow local MCP servers.",
       );
     }
   }
