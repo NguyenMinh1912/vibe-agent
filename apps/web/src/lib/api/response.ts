@@ -46,6 +46,17 @@ export function fail(
     // chain in logs to actually debug a 5xx.
     if (error.status >= 500) {
       log.error("api error", error, { code: error.code });
+    } else if (error.status !== 401) {
+      // Surface 4xx (other than the noisy UNAUTHORIZED check that fires
+      // on every unauthenticated request) at warn so failures like
+      // NOT_FOUND / FORBIDDEN / UNPROCESSABLE show up in the console.
+      // Otherwise these are invisible from the server side and the
+      // client only sees a status code with no diagnostic context.
+      log.warn("api error", {
+        code: error.code,
+        status: error.status,
+        message: error.message,
+      });
     }
     return NextResponse.json<ApiResponse<never>>(
       {

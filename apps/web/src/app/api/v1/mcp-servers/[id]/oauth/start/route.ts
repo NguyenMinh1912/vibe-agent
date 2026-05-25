@@ -10,12 +10,15 @@ import {
   requireSession,
 } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
+import { createLogger } from "@/server/log";
 import {
   encodeMcpOAuthStateCookieValue,
   MCP_OAUTH_STATE_COOKIE_NAME,
   MCP_OAUTH_STATE_MAX_AGE_SECONDS,
   startMcpOAuthFlow,
 } from "@/server/mcp-servers/oauth";
+
+const log = createLogger("api/mcp-servers/oauth/start");
 
 // `returnTo` is where the form lives — we keep it small and same-origin
 // (the callback validates by passing it through next URL resolution
@@ -27,6 +30,7 @@ const StartBodySchema = z.object({
 
 export const POST = handler<{ id: string }>(async (req, ctx) => {
   if (!env.MCP_OAUTH_ENABLED) {
+    log.warn("oauth start rejected — MCP_OAUTH_ENABLED is false");
     throw ApiError.unprocessable(
       "MCP OAuth is disabled on this deployment (set MCP_OAUTH_ENABLED=true to enable).",
     );
@@ -34,6 +38,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const session = await requireSession(req);
   const { id } = parseParams(await ctx.params, IdSchema);
   const { returnTo } = await parseJson(req, StartBodySchema);
+  log.info("oauth start", { serverId: id, userId: session.user.id });
 
   const { authorizationUrl, statePayload } = await startMcpOAuthFlow({
     serverId: id,
