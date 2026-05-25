@@ -10,6 +10,8 @@ import type {
   McpServerToolInfo,
   McpServerWithHeadersDTO,
   SetAgentMcpServerToolsInput,
+  TestMcpServerConnectionInput,
+  TestMcpServerConnectionResult,
   UpdateMcpServerInput,
 } from "@/lib/validations/mcp-server-schema";
 import { findAgentById } from "@/server/agents/agent.repository";
@@ -18,6 +20,7 @@ import {
   callUpstreamTool,
   clearMcpServerCache,
   fetchUpstreamTools,
+  probeMcpServer,
 } from "./client";
 import {
   decryptHeaders,
@@ -159,6 +162,22 @@ export async function listMcpServerTools(
     headers: readHeaders(row),
     noCache: opts.noCache,
   });
+}
+
+// Probe an MCP endpoint with the given URL+headers (or with the saved
+// headers of an existing server when only `id` is supplied). Used by the
+// "Test connection" button in the configuration UI — always returns a
+// structured result so the caller can render either outcome.
+export async function testMcpServerConnection(
+  input: TestMcpServerConnectionInput,
+): Promise<TestMcpServerConnectionResult> {
+  let headers = input.headers ?? {};
+  if (input.id && !input.headers) {
+    const row = await findMcpServerById(input.id);
+    if (!row) throw ApiError.notFound("MCP server not found");
+    headers = readHeaders(row);
+  }
+  return probeMcpServer({ url: input.url, headers });
 }
 
 // ---------- multiplexer-facing helpers ----------

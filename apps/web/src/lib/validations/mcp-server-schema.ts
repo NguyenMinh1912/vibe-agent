@@ -54,6 +54,27 @@ export type UpdateMcpServerInput = z.infer<typeof UpdateMcpServerSchema>;
 export const ListMcpServersQuerySchema = PaginationSchema;
 export type ListMcpServersQuery = z.infer<typeof ListMcpServersQuerySchema>;
 
+// Body for POST /api/v1/mcp-servers/test-connection. `id` is optional;
+// when present the server falls back to stored (decrypted) headers if
+// the client omits them — lets users re-test a saved server without
+// re-revealing secrets in the form.
+export const TestMcpServerConnectionSchema = z.object({
+  id: z.string().uuid().optional(),
+  url: z
+    .string()
+    .trim()
+    .url({ message: "URL must be a valid http(s) URL" })
+    .max(500),
+  headers: McpHeadersSchema.optional(),
+});
+export type TestMcpServerConnectionInput = z.infer<
+  typeof TestMcpServerConnectionSchema
+>;
+
+export type TestMcpServerConnectionResult =
+  | { ok: true; toolCount: number; latencyMs: number }
+  | { ok: false; error: string };
+
 // Public DTO — never includes plaintext headers. The UI fetches headers
 // via the dedicated reveal endpoint when the user opens an edit dialog.
 export type McpServerDTO = {

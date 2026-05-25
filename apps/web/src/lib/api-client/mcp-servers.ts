@@ -6,6 +6,8 @@ import type {
   McpServerToolInfo,
   McpServerWithHeadersDTO,
   SetAgentMcpServerToolsInput,
+  TestMcpServerConnectionInput,
+  TestMcpServerConnectionResult,
   UpdateMcpServerInput,
 } from "@/lib/validations/mcp-server-schema";
 
@@ -58,6 +60,15 @@ export function updateMcpServerRequest(
 
 export function deleteMcpServerRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/mcp-servers/${id}`, { method: "DELETE" });
+}
+
+export function testMcpServerConnectionRequest(
+  input: TestMcpServerConnectionInput,
+): Promise<TestMcpServerConnectionResult> {
+  return apiFetch<TestMcpServerConnectionResult>(
+    "/api/v1/mcp-servers/test-connection",
+    { method: "POST", json: input },
+  );
 }
 
 export function listMcpServerToolsRequest(

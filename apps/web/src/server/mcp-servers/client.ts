@@ -210,3 +210,34 @@ export async function callUpstreamTool(args: {
     params: { name: args.toolName, arguments: args.toolArgs ?? {} },
   });
 }
+
+export type TestConnectionResult =
+  | { ok: true; toolCount: number; latencyMs: number }
+  | { ok: false; error: string };
+
+// Lightweight reachability/handshake probe used by the "Test connection"
+// button in the form dialog. Does not touch the listCache so the user can
+// always see fresh state. Returns a structured result rather than throwing
+// because the UI wants to render success/failure inline either way.
+export async function probeMcpServer(args: {
+  url: string;
+  headers: Record<string, string>;
+}): Promise<TestConnectionResult> {
+  const start = Date.now();
+  try {
+    const result = await jsonRpc<ListToolsResult>({
+      url: args.url,
+      headers: args.headers,
+      method: "tools/list",
+    });
+    return {
+      ok: true,
+      toolCount: result.tools?.length ?? 0,
+      latencyMs: Date.now() - start,
+    };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unknown error";
+    return { ok: false, error: message };
+  }
+}

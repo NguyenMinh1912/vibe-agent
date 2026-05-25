@@ -17,6 +17,7 @@ export {
   removeAgentMcpServer,
   revealMcpServerById,
   setAgentMcpServerTools,
+  testMcpServerConnection,
   updateMcpServerById,
   type ServerWithHeaders,
 } from "./server.service";
