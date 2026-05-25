@@ -64,6 +64,11 @@ stop_app() {
   rm -f "$PID_FILE"
 }
 
+# Force NODE_ENV=production for build/migrate/start so a stray
+# NODE_ENV=development in .env doesn't break `next build` (the
+# prerender step trips on a non-standard NODE_ENV).
+export NODE_ENV=production
+
 echo "==> [1/4] Installing dependencies (pnpm install --frozen-lockfile)..."
 ( cd "$REPO_ROOT" && pnpm install --frozen-lockfile )
 
@@ -78,7 +83,7 @@ stop_app
 
 (
   cd "$WEB_DIR"
-  PORT="$APP_PORT" NODE_ENV=production nohup pnpm start \
+  PORT="$APP_PORT" nohup pnpm start \
     > "$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
 )
