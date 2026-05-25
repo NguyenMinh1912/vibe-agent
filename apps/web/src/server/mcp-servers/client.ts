@@ -2,8 +2,21 @@ import "server-only";
 
 import { ApiError } from "@/lib/api";
 import { env } from "@/config/env";
+import { createLogger } from "@/server/log";
 
 import type { McpServerToolInfo } from "@/lib/validations/mcp-server-schema";
+
+const log = createLogger("mcp-servers/client");
+
+// Cap on how much of an upstream response body we keep for diagnostics.
+// Large enough to capture a JSON-RPC error envelope or an HTML 4xx page
+// snippet without bloating logs / error strings.
+const ERROR_BODY_LIMIT = 512;
+
+function truncate(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}… (+${text.length - max} more)`;
+}
 
 // Single in-memory TTL cache for `tools/list` per server id. Lives for
 // the process lifetime — fine because mcp.json never references the
@@ -79,6 +92,23 @@ function assertOutboundUrlAllowed(rawUrl: string): URL {
   return parsed;
 }
 
+// Streamable HTTP MCP servers (e.g. mcp.context7.com/mcp) respond with
+// `text/event-stream` and may reject requests that only accept JSON
+// with a 400. Parses a one-shot SSE response and returns the JSON
+// payload of the first `data:` event (which is the JSON-RPC response).
+function parseSseResponse(text: string): string | null {
+  for (const rawEvent of text.split(/\r?\n\r?\n/)) {
+    const dataLines: string[] = [];
+    for (const line of rawEvent.split(/\r?\n/)) {
+      if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).replace(/^ /, ""));
+      }
+    }
+    if (dataLines.length > 0) return dataLines.join("\n");
+  }
+  return null;
+}
+
 async function jsonRpc<T>(args: {
   url: string;
   headers: Record<string, string>;
@@ -103,13 +133,26 @@ async function jsonRpc<T>(args: {
     ...(args.params ? { params: args.params } : {}),
   };
 
+  // Header keys only — values may contain secrets (Bearer tokens, API
+  // keys). Useful for spotting misnamed auth headers (e.g. the user
+  // passed `CONTEXT7_API_KEY` when the server expects `Authorization`).
+  const headerKeys = Object.keys(args.headers);
+  const logCtx = {
+    url: parsed.toString(),
+    method: args.method,
+    headerKeys: headerKeys.length > 0 ? headerKeys.join(",") : undefined,
+  };
+  log.debug("upstream request", logCtx);
+
   let res: Response;
   try {
     res = await fetch(parsed.toString(), {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        accept: "application/json",
+        // Streamable HTTP MCP servers require BOTH json and SSE in
+        // Accept and will return 400/406 if either is missing.
+        accept: "application/json, text/event-stream",
         ...args.headers,
       },
       body: JSON.stringify(body),
@@ -125,30 +168,77 @@ async function jsonRpc<T>(args: {
         : err instanceof Error
           ? err.message
           : "Unknown fetch error";
+    log.warn("upstream fetch error", { ...logCtx, error: message });
     throw ApiError.unprocessable(`MCP request failed: ${message}`);
   }
   clearTimeout(timer);
 
   if (!res.ok) {
+    // Capture the response body so the operator can see what the
+    // upstream actually complained about (e.g. "missing Authorization
+    // header", "unknown API key"). Without this the UI just shows
+    // "HTTP 400" with no clue.
+    let bodyExcerpt = "";
+    try {
+      const raw = await res.text();
+      bodyExcerpt = truncate(raw.trim(), ERROR_BODY_LIMIT);
+    } catch {
+      bodyExcerpt = "<unreadable body>";
+    }
+    log.warn("upstream returned non-2xx", {
+      ...logCtx,
+      status: res.status,
+      statusText: res.statusText,
+      contentType: res.headers.get("content-type") ?? undefined,
+      body: bodyExcerpt || undefined,
+    });
+    const suffix = bodyExcerpt ? `: ${bodyExcerpt}` : "";
     throw ApiError.unprocessable(
-      `MCP server returned HTTP ${res.status}: ${res.statusText}`,
+      `MCP server returned HTTP ${res.status} ${res.statusText}${suffix}`,
     );
   }
 
   const text = await res.text();
+  const contentType = res.headers.get("content-type") ?? "";
+  const isSse = contentType.toLowerCase().includes("text/event-stream");
+
+  const jsonText = isSse ? parseSseResponse(text) : text;
+  if (jsonText === null) {
+    log.warn("upstream SSE response had no data event", {
+      ...logCtx,
+      body: truncate(text.trim(), ERROR_BODY_LIMIT),
+    });
+    throw ApiError.unprocessable(
+      "MCP server returned an SSE response with no data event",
+    );
+  }
+
   let parsedBody: JsonRpcResponse<T>;
   try {
-    parsedBody = JSON.parse(text) as JsonRpcResponse<T>;
+    parsedBody = JSON.parse(jsonText) as JsonRpcResponse<T>;
   } catch {
-    throw ApiError.unprocessable("MCP server returned non-JSON response");
+    log.warn("upstream returned non-JSON response", {
+      ...logCtx,
+      contentType: contentType || undefined,
+      body: truncate(jsonText.trim(), ERROR_BODY_LIMIT),
+    });
+    throw ApiError.unprocessable(
+      `MCP server returned non-JSON response: ${truncate(jsonText.trim(), ERROR_BODY_LIMIT)}`,
+    );
   }
 
   if (parsedBody.error) {
+    log.warn("upstream returned JSON-RPC error", {
+      ...logCtx,
+      code: parsedBody.error.code,
+      message: parsedBody.error.message,
+    });
     throw ApiError.unprocessable(
       `MCP error (${parsedBody.error.code}): ${parsedBody.error.message}`,
     );
   }
   if (parsedBody.result === undefined) {
+    log.warn("upstream returned empty result", logCtx);
     throw ApiError.unprocessable("MCP server returned empty result");
   }
   return parsedBody.result;
@@ -224,20 +314,36 @@ export async function probeMcpServer(args: {
   headers: Record<string, string>;
 }): Promise<TestConnectionResult> {
   const start = Date.now();
+  const headerKeys = Object.keys(args.headers);
+  log.info("test connection start", {
+    url: args.url,
+    headerKeys: headerKeys.length > 0 ? headerKeys.join(",") : undefined,
+  });
   try {
     const result = await jsonRpc<ListToolsResult>({
       url: args.url,
       headers: args.headers,
       method: "tools/list",
     });
+    const latencyMs = Date.now() - start;
+    log.info("test connection ok", {
+      url: args.url,
+      toolCount: result.tools?.length ?? 0,
+      latencyMs,
+    });
     return {
       ok: true,
       toolCount: result.tools?.length ?? 0,
-      latencyMs: Date.now() - start,
+      latencyMs,
     };
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unknown error";
+    log.warn("test connection failed", {
+      url: args.url,
+      latencyMs: Date.now() - start,
+      error: message,
+    });
     return { ok: false, error: message };
   }
 }
