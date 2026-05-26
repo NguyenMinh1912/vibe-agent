@@ -80,6 +80,17 @@ const EnvSchema = z
       .transform((v) => v === "true"),
     S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
 
+    // Feature flag for VIBE-241: enables the "Install host on this server"
+    // wizard. The wizard spawns child processes / runs `docker run` on
+    // the machine hosting the web app, which is the right behaviour for
+    // self-hosted deployments but never makes sense in a multi-tenant
+    // SaaS install. Defaults `true`; flip to `false` to hide the UI and
+    // refuse the API.
+    VIBE_ALLOW_LOCAL_INSTALL: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("true")
+      .transform((v) => v === "true"),
+
     // Feature flag: route CI/CD runs through the host service (apps/host)
     // and consume lifecycle events via the outbox ingest endpoint. Now
     // on by default — every triggered run requires a paired host

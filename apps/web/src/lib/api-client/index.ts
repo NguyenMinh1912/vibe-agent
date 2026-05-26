@@ -89,6 +89,12 @@ export {
   updateHostRequest,
 } from "./hosts";
 export {
+  cancelLocalInstallRequest,
+  getInstallCapabilitiesRequest,
+  installJobStreamUrl,
+  startLocalInstallRequest,
+} from "./install";
+export {
   createGlobalTerminalRequest,
   deleteGlobalTerminalRequest,
   listGlobalTerminalsRequest,

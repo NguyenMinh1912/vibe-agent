@@ -204,6 +204,7 @@ export function HostList({ hosts }: { hosts: HostDTO[] }) {
           onOpenChange={(open) => {
             if (!open) setRotatedKey(null);
           }}
+          hostId={rotatedKey.host.id}
           hostName={rotatedKey.host.name}
           token={rotatedKey.token}
         />
