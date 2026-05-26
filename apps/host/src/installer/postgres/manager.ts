@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { ensurePostgresBinary } from "./download";
+import { rotateIfNeeded } from "../log-rotation";
 
 export type PostgresInitConfig = {
   binDir: string;
@@ -81,6 +82,7 @@ export async function initAndStartPostgres(
 
   onProgress(`starting postmaster on ${listen}:${cfg.port}`);
   await mkdir(cfg.logFile.replace(/\/[^/]+$/, ""), { recursive: true });
+  await rotateIfNeeded({ file: cfg.logFile });
   await runPgCtlStart({
     pgCtl,
     dataDir: cfg.dataDir,

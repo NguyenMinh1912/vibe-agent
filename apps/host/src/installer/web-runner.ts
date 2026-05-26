@@ -5,6 +5,8 @@ import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { WebLocation } from "./web-locator";
+import { rotateIfNeeded } from "./log-rotation";
+import { waitForWebReady } from "./health-check";
 
 export type WebStartOpts = {
   web: WebLocation;
@@ -16,6 +18,10 @@ export type WebStartOpts = {
   logFile: string;
   /** Extra env merged on top of process.env + the required vars. */
   extraEnv?: Record<string, string>;
+  /** Skip the post-spawn HTTP health check (useful in CI). */
+  skipHealthCheck?: boolean;
+  /** How long to wait for HTTP readiness before failing. Defaults to 60s. */
+  healthTimeoutMs?: number;
 };
 
 export type WebStatus =
@@ -45,6 +51,7 @@ export async function startWebApp(opts: WebStartOpts): Promise<number> {
     );
   }
 
+  await rotateIfNeeded({ file: opts.logFile });
   const logFd = openSync(opts.logFile, "a");
   try {
     const env: NodeJS.ProcessEnv = {
@@ -69,6 +76,23 @@ export async function startWebApp(opts: WebStartOpts): Promise<number> {
     }
     child.unref();
     await writeFile(opts.pidFile, String(child.pid), "utf8");
+
+    if (!opts.skipHealthCheck) {
+      try {
+        await waitForWebReady({
+          port: opts.port,
+          timeoutMs: opts.healthTimeoutMs,
+          logFile: opts.logFile,
+          pidToWatch: child.pid,
+        });
+      } catch (err) {
+        // The supervisor process is in a known-failed state. Clean up
+        // the pid file so subsequent `start` / `status` don't think
+        // there's still a healthy child.
+        await unlink(opts.pidFile).catch(() => undefined);
+        throw err;
+      }
+    }
     return child.pid;
   } finally {
     // The child inherits the fd; we close our copy.
