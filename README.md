@@ -24,35 +24,155 @@ The full architecture is described in
 
 ---
 
-## Prerequisites
+## Installation
 
-Tools the **web** app needs:
+The supported install path is **clone the source and run the bundled
+installer**. It provisions an embedded Postgres, runs migrations, seeds
+your first admin user, and starts the web app — one command, no Docker,
+no system Postgres.
 
-- **Node.js 20+** and **pnpm 10+** (managed via corepack)
-- **Postgres 16** (run via the bundled `docker-compose.dev.yml`)
+> **Supported platforms.** Linux (Ubuntu 22.04+) and Windows via WSL2.
+> The macOS code paths exist but are not yet verified on Darwin.
+> Native Windows is not supported.
 
-Tools the **host** processes touch (whether in-process or via
-`apps/host`) — these need to be on `PATH`:
+### Step 1 — Prerequisites
 
-- **`git`** (and **`gh`** if you want to create pull requests)
-- **`claude`** — the [Claude Code CLI](https://github.com/anthropics/claude-code).
-  Pin the version with the `CLAUDE_BIN` env var if you need to.
-- **`code`** *(optional)* — VS Code CLI, for "Open in editor" on local
-  worktrees. If your project has a `vscodeSshHost` configured, you don't
-  need `code` on the server.
+Install these on the machine before you start:
 
-(PTY support comes from the prebuilt `node-pty` addon shipped in
-`node_modules`; no system tmux required as of VIBE-188.)
+| Tool | Version | Install (Ubuntu / WSL2) |
+| ---- | ------- | ----------------------- |
+| Node.js | 20+ | `nvm install 20 && nvm use 20` |
+| pnpm | 10+ | `corepack enable pnpm` |
+| git | any recent | `sudo apt-get install -y git` |
+| unzip | any | `sudo apt-get install -y unzip` |
+| tar with xz | any | `sudo apt-get install -y tar xz-utils` |
+| [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | follow upstream — needed at runtime, not install time |
+
+Optional:
+
+- **`gh`** — only needed if you want vibe-agent to open pull requests.
+- **`code`** — VS Code CLI, only needed for "Open in editor".
+
+You do **not** need Docker or a system Postgres install — the installer
+downloads and supervises an embedded Postgres 16 cluster in your data
+directory.
+
+The installer runs a prerequisite check at the start and fails fast
+with the exact `apt-get` / `nvm` command to fix anything missing.
+
+### Step 2 — Clone and install workspace dependencies
+
+```bash
+git clone <repo-url> vibe-agent
+cd vibe-agent
+pnpm install
+```
+
+`pnpm install` may take 2–3 minutes the first time — it also compiles
+the `node-pty` native addon.
+
+### Step 3 — Run the installer
+
+```bash
+pnpm vibe install
+```
+
+You'll be walked through six prompts:
+
+| # | Prompt | Default |
+| - | ------ | ------- |
+| 1 | Data directory | `~/.vibe-agent` |
+| 2 | Web app port | `3000` |
+| 3 | Embedded Postgres port | `54329` (loopback only) |
+| 4 | Deployment mode | `Standalone` (recommended) |
+| 5 | Admin email + password | — |
+| 6 | Install systemd unit (boot on startup)? | No |
+
+The installer then:
+
+1. ✓ Checks prerequisites
+2. ✓ Downloads Postgres 16 binaries (~30 MB, one-time)
+3. ✓ Initialises the cluster and starts it on the chosen port
+4. ✓ Creates the `vibe_agent` database
+5. ✓ Writes `~/.vibe-agent/secrets.env` (mode `0600`)
+6. ✓ Runs 64 Drizzle migrations
+7. ✓ Inserts your admin user
+8. ✓ Builds the Next.js production bundle
+9. ✓ Starts the web app and probes `http://localhost:<port>/` until it responds
+
+At the end you'll see the admin password printed **once** — copy it.
+It's not stored anywhere else.
+
+### Step 4 — Log in
+
+Open `http://localhost:<port>` (default `http://localhost:3000`) and
+sign in with the admin email + password from the summary.
+
+### Step 5 — Lifecycle commands
+
+```bash
+pnpm vibe status              # show what's running (pids + ports)
+pnpm vibe stop                # stop web + postgres
+pnpm vibe start               # bring them back up
+pnpm vibe logs --follow       # tail web + postgres logs
+pnpm vibe logs --service web  # only the web log
+pnpm vibe uninstall           # stop services (data dir preserved)
+pnpm vibe uninstall --purge   # stop services AND delete the data dir
+```
+
+`pnpm vibe …` auto-rebuilds the installer CLI when its source is newer
+than `apps/host/dist/cli.js`, so you never have to remember
+`pnpm host:build` separately.
+
+### Non-interactive / scripted installs
+
+Every prompt has a CLI flag. For CI or unattended provisioning:
+
+```bash
+pnpm vibe install \
+  --non-interactive --yes \
+  --data-dir /var/lib/vibe-agent \
+  --port 3000 --db-port 54329 \
+  --admin-email you@example.com \
+  --admin-password 'pickAStrongOne' \
+  --autostart
+```
+
+Other useful flags:
+
+- `--postgres external --db-url postgres://…` — bring your own Postgres
+  instead of the embedded one
+- `--skip-build` — skip `next build` (when the bundle is already built)
+- `--skip-start` — provision DB + config only; don't launch the web app
+- `--db-listen <ip>` — bind embedded Postgres to a non-loopback address
+  (you'll get a warning — only do this if you know what you're doing)
+
+Full flag reference: `pnpm vibe install --help`.
+
+### Optional: autostart on boot
+
+Pass `--autostart` (or answer yes to prompt 6) to have the installer
+render a systemd unit (`/etc/systemd/system/vibe-agent.service`) on
+Linux or a launchd plist (`~/Library/LaunchAgents/com.vibeagent.app.plist`)
+on macOS. When not running as root the installer can't install the unit
+itself — it prints the exact `sudo systemctl …` commands to copy/paste.
 
 ---
 
-## Getting started
+## Manual setup (advanced)
+
+Skip this section unless you specifically need it. The installer above
+is the supported path.
+
+If you'd rather drive everything yourself — bring-your-own Postgres,
+running against a hosted DB, or hacking on `apps/web` without the
+installer in the way — set it up by hand:
 
 ```bash
-# 1. Install dependencies
+# 1. Install workspace deps
 pnpm install
 
-# 2. Start Postgres
+# 2. Start a Postgres (the bundled compose is fine for local dev)
 docker compose -f docker-compose.dev.yml up -d
 
 # 3. Run pending migrations
@@ -145,6 +265,7 @@ via `pnpm --filter`.
 
 | Script             | What it does                              |
 | ------------------ | ----------------------------------------- |
+| `pnpm vibe ...`    | One-stop installer + lifecycle CLI        |
 | `pnpm dev`         | Start the Next.js dev server              |
 | `pnpm host:dev`    | Start the host service (tsx watch)        |
 | `pnpm host:build`  | Build the `vibe-agent` CLI to `dist/`     |
@@ -206,6 +327,28 @@ you split deployments.
 ---
 
 ## Troubleshooting
+
+### Installer (`pnpm vibe …`)
+
+- **`port <N> is already in use on 127.0.0.1`** — something else is bound
+  to the web or Postgres port you chose. The interactive installer
+  offers the next free port; in non-interactive mode pass a different
+  `--port` / `--db-port`.
+- **`web app did not respond on http://… within 60s`** — the installer
+  starts the web app and probes it. On timeout it prints the last 20
+  lines of `<data-dir>/web/web.log` so you can see the real error. Run
+  `pnpm vibe logs --service web` for more.
+- **`Existing install detected at <data-dir>`** — re-running `install`
+  on a populated data dir is intentionally refused. Use `pnpm vibe
+  start` (to bring up an existing install), or pass `--data-dir <new>`,
+  or `pnpm vibe uninstall --purge` first.
+- **`unzip / tar with xz` missing** — the installer needs both to unpack
+  the embedded Postgres bundle. `sudo apt-get install -y unzip xz-utils`.
+- **`Could not find a vibe-agent web app to run`** — `pnpm vibe install`
+  must be run from inside the cloned repo (workspace mode). It is not
+  yet usable via plain `npx vibe-agent install` outside the source tree.
+
+### Runtime
 
 - **`claude: command not found`** — install the Claude Code CLI. Set
   `CLAUDE_BIN=/path/to/claude` if it isn't on `PATH`.

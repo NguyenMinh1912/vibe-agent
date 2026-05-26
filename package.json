@@ -19,7 +19,8 @@
     "db:seed:prod": "pnpm --filter @vibe/web db:seed:prod",
     "host:dev": "pnpm --filter vibe-agent dev",
     "host:build": "pnpm --filter vibe-agent build",
-    "host:cli": "pnpm --filter vibe-agent cli"
+    "host:cli": "pnpm --filter vibe-agent cli",
+    "vibe": "node scripts/vibe.mjs"
   },
   "devDependencies": {
     "typescript": "^5"

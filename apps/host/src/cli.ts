@@ -1,50 +1,151 @@
+import {
+  HelpRequested,
+  parseInstallArgs,
+  parseLifecycleArgs,
+  parseLogsArgs,
+  parseSubcommand,
+  parseUninstallArgs,
+} from "./installer/args";
+import { runInstall } from "./installer/commands/install";
+import { runStart } from "./installer/commands/start";
+import { runStop } from "./installer/commands/stop";
+import { runStatus } from "./installer/commands/status";
+import { runLogs } from "./installer/commands/logs";
+import { runUninstall } from "./installer/commands/uninstall";
 import { startHostService } from "./index";
 
-type ParsedArgs = {
-  apiKey?: string;
-  webUrl?: string;
-  dbPath?: string;
-  help: boolean;
-  version: boolean;
-};
-
 const USAGE = `
-vibe-agent — local host agent for vibe-agent.com
+vibe-agent — install + run vibe-agent on this machine
 
-Usage:
-  npx vibe-agent --api-key <key> --web-url <url> [options]
+Usage (from inside a cloned vibe-agent repo):
+  pnpm vibe <command> [options]
 
-Required:
-  --api-key <key>       Per-host API key (the secret minted by the web
-                        app's /hosts UI). Env fallback: VIBE_HOST_KEY.
-  --web-url <url>       Web app base URL the host dials for the agent
-                        link + posts events to. Example:
-                        https://app.vibe-agent.com
-                        Env fallback: VIBE_WEB_URL.
+Commands:
+  install                   Interactive first-time setup. Provisions an
+                            embedded Postgres + writes config and secrets.
+  start                     Start the services this install owns.
+  stop                      Stop the services this install owns.
+  status                    Show what's running for this install.
+  logs                      Show recent web + postgres log output.
+  uninstall                 Stop services; optionally remove data dir.
+  host                      Run as the host agent (legacy --api-key flow).
+  -h, --help                Show this help.
+  -v, --version             Print the host protocol version.
 
-Options:
-  --db-path <path>      SQLite database file (default: ./data/host.db).
-  -h, --help            Show this help.
-  -v, --version         Print the host protocol version.
+Common options:
+  --data-dir <path>         Override the install data directory.
 
-Environment fallbacks (used when a flag is omitted):
-  VIBE_HOST_KEY, VIBE_WEB_URL, HOST_DB_PATH
+\`install\` flags:
+  --port <n>                Web port (default 3000).
+  --db-port <n>             Embedded Postgres port (default 54329).
+  --db-listen <ip>          Postgres bind address (default 127.0.0.1).
+  --postgres <embedded|external>
+  --db-url <url>            DATABASE_URL when --postgres external.
+  --admin-email <e>
+  --admin-password <p>
+  --autostart               Install OS service unit (systemd / launchd).
+  --no-systemd              Skip OS service install.
+  --skip-build              Skip \`next build\` (assume already built).
+  --skip-start              Provision DB only; don't start the web app.
+  --non-interactive         Fail if any prompt would fire.
+  --yes, -y                 Accept defaults for unanswered prompts.
+
+\`logs\` flags:
+  --service <web|postgres|all>
+  --follow, -f              Tail after printing the existing log.
+  --tail, -n <n>            Number of lines (default 200).
+
+\`uninstall\` flags:
+  --purge                   After stopping, delete the data directory.
+  --yes, -y                 Skip the confirmation prompt.
+
+\`host\` flags (legacy, identical to the old top-level invocation):
+  --api-key <key>           Per-host API key. Env fallback: VIBE_HOST_KEY.
+  --web-url <url>           Web app base URL. Env fallback: VIBE_WEB_URL.
+  --db-path <path>          SQLite file (default ./data/host.db).
 `.trim();
 
-function parseArgs(argv: readonly string[]): ParsedArgs {
-  const out: ParsedArgs = { help: false, version: false };
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  if (argv.length === 0) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+
+  // Top-level help/version short-circuits.
+  if (argv[0] === "-h" || argv[0] === "--help") {
+    console.log(USAGE);
+    return;
+  }
+  if (argv[0] === "-v" || argv[0] === "--version") {
+    const { PROTOCOL_VERSION } = await import("@vibe/host-protocol");
+    console.log(PROTOCOL_VERSION);
+    return;
+  }
+
+  const { command, rest } = parseSubcommand(argv);
+
+  try {
+    switch (command) {
+      case "install":
+        await runInstall(parseInstallArgs(rest));
+        return;
+      case "start":
+        await runStart(parseLifecycleArgs(rest));
+        return;
+      case "stop":
+        await runStop(parseLifecycleArgs(rest));
+        return;
+      case "status":
+        await runStatus(parseLifecycleArgs(rest));
+        return;
+      case "logs":
+        await runLogs(parseLogsArgs(rest));
+        return;
+      case "uninstall":
+        await runUninstall(parseUninstallArgs(rest));
+        return;
+      case "host":
+        await runLegacyHost(rest);
+        return;
+      default:
+        console.error(`[vibe-agent] unknown command: ${command}`);
+        console.error(USAGE);
+        process.exit(2);
+    }
+  } catch (err) {
+    if (err instanceof HelpRequested) {
+      console.log(USAGE);
+      return;
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[vibe-agent] ${message}`);
+    process.exit(1);
+  }
+}
+
+async function runLegacyHost(argv: readonly string[]): Promise<void> {
+  type HostArgs = {
+    apiKey?: string;
+    webUrl?: string;
+    dbPath?: string;
+  };
+  const out: HostArgs = {};
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const key = eq >= 0 ? arg.slice(0, eq) : arg;
+    const inline = eq >= 0 ? arg.slice(eq + 1) : undefined;
     const next = (): string => {
+      if (inline !== undefined) return inline;
       const v = argv[i + 1];
       if (v === undefined || v.startsWith("-")) {
-        console.error(`[vibe-agent] missing value for ${arg}`);
-        process.exit(2);
+        throw new Error(`missing value for ${key}`);
       }
       i++;
       return v;
     };
-    switch (arg) {
+    switch (key) {
       case "--api-key":
         out.apiKey = next();
         break;
@@ -55,54 +156,14 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       case "--db-path":
         out.dbPath = next();
         break;
-      case "-h":
-      case "--help":
-        out.help = true;
-        break;
-      case "-v":
-      case "--version":
-        out.version = true;
-        break;
       default:
-        if (arg.startsWith("--api-key="))
-          out.apiKey = arg.slice("--api-key=".length);
-        else if (arg.startsWith("--web-url="))
-          out.webUrl = arg.slice("--web-url=".length);
-        else if (arg.startsWith("--db-path="))
-          out.dbPath = arg.slice("--db-path=".length);
-        else {
-          console.error(`[vibe-agent] unknown argument: ${arg}`);
-          console.error(USAGE);
-          process.exit(2);
-        }
+        throw new Error(`unknown host flag: ${arg}`);
     }
   }
-  return out;
-}
-
-async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2));
-
-  if (args.help) {
-    console.log(USAGE);
-    return;
-  }
-  if (args.version) {
-    const { PROTOCOL_VERSION } = await import("@vibe/host-protocol");
-    console.log(PROTOCOL_VERSION);
-    return;
-  }
-
-  // Surface the parsed values via env so any downstream module that
-  // reads process.env (e.g. resolveDbPath) sees the same configuration
-  // a user would get from a .env file. Args win over pre-existing env.
-  if (args.apiKey) process.env.VIBE_HOST_KEY = args.apiKey;
-  if (args.webUrl) process.env.VIBE_WEB_URL = args.webUrl;
-  if (args.dbPath) process.env.HOST_DB_PATH = args.dbPath;
-
-  await startHostService({
-    webBaseUrl: args.webUrl,
-  });
+  if (out.apiKey) process.env.VIBE_HOST_KEY = out.apiKey;
+  if (out.webUrl) process.env.VIBE_WEB_URL = out.webUrl;
+  if (out.dbPath) process.env.HOST_DB_PATH = out.dbPath;
+  await startHostService({ webBaseUrl: out.webUrl });
 }
 
 void main();
