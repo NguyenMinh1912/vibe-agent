@@ -77,7 +77,7 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
       `Re-running ${pc.bold("install")} on a populated data directory is not yet supported.`,
     );
     reporter.log(
-      `Use ${pc.bold("vibe-agent start")} / ${pc.bold("vibe-agent upgrade")} instead, ` +
+      `Use ${pc.bold("vibe-agent start")} / ${pc.bold("vibe-agent update")} instead, ` +
         `or pass ${pc.bold("--data-dir <new>")} to install into a fresh location.`,
     );
     process.exit(1);

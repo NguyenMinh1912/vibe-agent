@@ -136,6 +136,63 @@ export function parseLifecycleArgs(argv: readonly string[]): CommonFlags {
   return out;
 }
 
+export type UpdateParsedArgs = CommonFlags & {
+  skipPull?: boolean;
+  skipDeps?: boolean;
+  skipMigrate?: boolean;
+  skipBuild?: boolean;
+  forceBuild?: boolean;
+  noRestart?: boolean;
+};
+
+export function parseUpdateArgs(argv: readonly string[]): UpdateParsedArgs {
+  const out: UpdateParsedArgs = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const key = eq >= 0 ? arg.slice(0, eq) : arg;
+    const inlineVal = eq >= 0 ? arg.slice(eq + 1) : undefined;
+    const next = (): string => {
+      if (inlineVal !== undefined) return inlineVal;
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("-")) {
+        throw new Error(`missing value for ${key}`);
+      }
+      i++;
+      return v;
+    };
+    if (key === "--help" || key === "-h") {
+      throw new HelpRequested("update");
+    }
+    switch (key) {
+      case "--data-dir":
+        out.dataDir = next();
+        break;
+      case "--skip-pull":
+        out.skipPull = true;
+        break;
+      case "--skip-deps":
+        out.skipDeps = true;
+        break;
+      case "--skip-migrate":
+        out.skipMigrate = true;
+        break;
+      case "--skip-build":
+        out.skipBuild = true;
+        break;
+      case "--force-build":
+        out.forceBuild = true;
+        break;
+      case "--no-restart":
+        out.noRestart = true;
+        break;
+      default:
+        throw new Error(`unknown flag: ${arg}`);
+    }
+  }
+  return out;
+}
+
 export type LogsParsedArgs = CommonFlags & {
   service?: "web" | "postgres" | "all";
   follow?: boolean;
