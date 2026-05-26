@@ -234,7 +234,7 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   if (overrides.skipStart) {
     reporter.warn(
       `Skipping web app start (per --skip-start). Run ` +
-        `${pc.bold("npx vibe-agent start")} when ready.`,
+        `${pc.bold("pnpm vibe start")} when ready.`,
     );
   } else {
     webPid = await reporter.step(
@@ -348,10 +348,10 @@ function printSummary(args: {
   }
 
   process.stdout.write(`  Manage:\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent status")}\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent stop")}\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent start")}\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent logs --follow")}\n\n`);
+  process.stdout.write(`    ${pc.cyan("pnpm vibe status")}\n`);
+  process.stdout.write(`    ${pc.cyan("pnpm vibe stop")}\n`);
+  process.stdout.write(`    ${pc.cyan("pnpm vibe start")}\n`);
+  process.stdout.write(`    ${pc.cyan("pnpm vibe logs --follow")}\n\n`);
   process.stdout.write(
     `  Web app log: ${pc.dim(paths.web.log)}\n`,
   );

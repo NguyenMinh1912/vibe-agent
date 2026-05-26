@@ -22,7 +22,7 @@ export async function runStart(overrides: {
   if (!config) {
     reporter.fail(
       `no install detected at ${paths.root}. Run ` +
-        `${pc.bold("npx vibe-agent install")} first.`,
+        `${pc.bold("pnpm vibe install")} first.`,
     );
     process.exit(1);
   }

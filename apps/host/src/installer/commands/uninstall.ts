@@ -94,7 +94,7 @@ export async function runUninstall(args: UninstallArgs): Promise<void> {
   } else {
     reporter.log(
       `\n  ${pc.dim("Data directory left in place:")} ${paths.root}\n` +
-        `  ${pc.dim("To wipe it: ")} ${pc.cyan("npx vibe-agent uninstall --purge --yes")}\n`,
+        `  ${pc.dim("To wipe it: ")} ${pc.cyan("pnpm vibe uninstall --purge --yes")}\n`,
     );
   }
 }

@@ -22,6 +22,17 @@ export type CommonFlags = {
 
 export type InstallParsedArgs = CommonFlags & InstallFlagOverrides;
 
+/**
+ * Sentinel thrown by every subcommand parser when the user passes
+ * `--help` / `-h`. The dispatcher catches it and prints subcommand
+ * usage instead of treating it as a bad flag.
+ */
+export class HelpRequested extends Error {
+  constructor(public readonly command: string) {
+    super(`help requested for ${command}`);
+  }
+}
+
 export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
   const out: InstallParsedArgs = {};
   for (let i = 0; i < argv.length; i++) {
@@ -38,6 +49,10 @@ export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
       i++;
       return v;
     };
+
+    if (key === "--help" || key === "-h") {
+      throw new HelpRequested("install");
+    }
 
     switch (key) {
       case "--data-dir":
@@ -109,6 +124,9 @@ export function parseLifecycleArgs(argv: readonly string[]): CommonFlags {
       i++;
       return v;
     };
+    if (key === "--help" || key === "-h") {
+      throw new HelpRequested("lifecycle");
+    }
     if (key === "--data-dir") {
       out.dataDir = next();
     } else {
@@ -140,6 +158,9 @@ export function parseLogsArgs(argv: readonly string[]): LogsParsedArgs {
       i++;
       return v;
     };
+    if (key === "--help" || key === "-h") {
+      throw new HelpRequested("logs");
+    }
     switch (key) {
       case "--data-dir":
         out.dataDir = next();
@@ -183,6 +204,9 @@ export function parseUninstallArgs(argv: readonly string[]): UninstallParsedArgs
       i++;
       return v;
     };
+    if (key === "--help" || key === "-h") {
+      throw new HelpRequested("uninstall");
+    }
     switch (key) {
       case "--data-dir":
         out.dataDir = next();

@@ -13,7 +13,7 @@ export async function runStatus(overrides: {
   const config = await readConfig(paths.configFile);
   if (!config) {
     process.stdout.write(
-      `${pc.red("✗")} no install at ${paths.root} (run ${pc.bold("npx vibe-agent install")})\n`,
+      `${pc.red("✗")} no install at ${paths.root} (run ${pc.bold("pnpm vibe install")})\n`,
     );
     process.exit(1);
   }

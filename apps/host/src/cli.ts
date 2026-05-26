@@ -1,4 +1,5 @@
 import {
+  HelpRequested,
   parseInstallArgs,
   parseLifecycleArgs,
   parseLogsArgs,
@@ -16,8 +17,8 @@ import { startHostService } from "./index";
 const USAGE = `
 vibe-agent — install + run vibe-agent on this machine
 
-Usage:
-  npx vibe-agent <command> [options]
+Usage (from inside a cloned vibe-agent repo):
+  pnpm vibe <command> [options]
 
 Commands:
   install                   Interactive first-time setup. Provisions an
@@ -113,6 +114,10 @@ async function main(): Promise<void> {
         process.exit(2);
     }
   } catch (err) {
+    if (err instanceof HelpRequested) {
+      console.log(USAGE);
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[vibe-agent] ${message}`);
     process.exit(1);
