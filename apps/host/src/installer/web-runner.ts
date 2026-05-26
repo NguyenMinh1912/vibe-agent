@@ -136,37 +136,82 @@ export async function stopWebApp(opts: {
   if (!status.running) {
     onProgress(`web app not running`);
     if (status.pid !== null && existsSync(opts.pidFile)) {
+      // Best-effort: an old pid file may still point at a defunct
+      // pnpm whose `next start` child outlived it (the bug fixed in
+      // VIBE-240). Try to clean up any group members that share the
+      // recorded pgid before we drop the file.
+      signalGroup(status.pid, "SIGKILL");
       await unlink(opts.pidFile).catch(() => undefined);
     }
     return;
   }
   const pid = status.pid;
-  onProgress(`SIGTERM -> ${pid}`);
-  try {
-    process.kill(pid, "SIGTERM");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") {
-      await unlink(opts.pidFile).catch(() => undefined);
-      return;
-    }
-    throw err;
+  // `startWebApp` spawns with detached:true, so `pid` is also the
+  // process group leader. Signalling the negative pid reaches every
+  // descendant (pnpm + `next start` node child) — sending it to the
+  // bare pid only killed pnpm and left the actual Next.js server
+  // running, which is why `vibe stop` / `vibe uninstall` looked like
+  // no-ops.
+  onProgress(`SIGTERM -> pgid ${pid}`);
+  if (!signalGroup(pid, "SIGTERM")) {
+    await unlink(opts.pidFile).catch(() => undefined);
+    return;
   }
 
   const deadline = Date.now() + (opts.timeoutMs ?? 10_000);
   while (Date.now() < deadline) {
-    if (!isProcessAlive(pid)) {
+    if (!isGroupAlive(pid)) {
       await unlink(opts.pidFile).catch(() => undefined);
       return;
     }
     await delay(200);
   }
   onProgress(`SIGTERM ignored — sending SIGKILL`);
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // already dead
-  }
+  signalGroup(pid, "SIGKILL");
   await unlink(opts.pidFile).catch(() => undefined);
+}
+
+/**
+ * Send `signal` to the process group whose PGID equals `pgid`. Returns
+ * false if the group is already gone. Falls back to signalling the
+ * lone pid if the kernel rejects the group form (e.g. the leader is
+ * gone but children remain — process.kill(-pgid) returns ESRCH then).
+ */
+function signalGroup(pgid: number, signal: NodeJS.Signals): boolean {
+  try {
+    process.kill(-pgid, signal);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") {
+      // The leader is dead. Try to reach any survivors by their pid
+      // directly — most of the time there are none, but if the user
+      // hit Ctrl-C on pnpm earlier we don't want to leak `next start`.
+      try {
+        process.kill(pgid, signal);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (code === "EPERM") {
+      // Group exists but we can't signal it; treat as alive so the
+      // caller doesn't silently claim success.
+      return true;
+    }
+    throw err;
+  }
+}
+
+function isGroupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EPERM") return true;
+    return false;
+  }
 }
 
 export async function getWebStatus(pidFile: string): Promise<WebStatus> {
