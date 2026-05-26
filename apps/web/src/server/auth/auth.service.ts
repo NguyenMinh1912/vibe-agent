@@ -85,6 +85,35 @@ async function createUserWithDefaultOrg(input: {
   });
 }
 
+// Recovery path for users whose default org row is missing — e.g. pre-VIBE-167
+// accounts that were never auto-provisioned, or accounts whose org was
+// deleted out from under them. Without this, the workspace onboarding step
+// bounces to /home, which bounces back to /onboarding/workspace, causing an
+// infinite browser redirect (VIBE-237).
+export async function provisionDefaultOrganization(input: {
+  userId: string;
+  name: string;
+}): Promise<string> {
+  return db.transaction(async (tx) => {
+    const [org] = await tx
+      .insert(organizations)
+      .values({
+        name: `${input.name}'s Workspace`,
+        slug: slugifyWorkspace(input.name),
+      })
+      .returning();
+    if (!org) throw new Error("Failed to insert organization");
+
+    await tx.insert(organizationMembers).values({
+      organizationId: org.id,
+      userId: input.userId,
+      role: "owner",
+    });
+
+    return org.id;
+  });
+}
+
 export async function registerUser(input: RegisterInput): Promise<Credentials> {
   const existing = await findUserByEmail(input.email);
   if (existing) {
