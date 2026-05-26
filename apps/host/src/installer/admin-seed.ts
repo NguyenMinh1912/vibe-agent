@@ -25,9 +25,11 @@ export type AdminSeedResult = {
 };
 
 /**
- * Idempotent admin-user insert. Mirrors the schema used by
- * `apps/web/scripts/seed/prod/master-admin-seed.ts` so the resulting
- * row is interchangeable with what the prod seed would create.
+ * Idempotent admin-user insert. The CLI operator is the system admin —
+ * provision their workspace and mark onboarding complete in the same
+ * transaction so login lands directly on /home instead of the onboarding
+ * wizard (which would otherwise have no org to bind to and loop on the
+ * workspace step).
  */
 export async function seedAdminUser(
   input: AdminSeedInput,
@@ -47,10 +49,32 @@ export async function seedAdminUser(
       return { created: false, email: input.email, password };
     }
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-    await sql`
-      INSERT INTO users (email, name, role, password_hash)
-      VALUES (${input.email}, ${name}, 'admin', ${passwordHash})
-    `;
+    const orgSlug = workspaceSlug(name);
+    const orgName = `${name}'s Workspace`;
+    await sql.begin(async (tx) => {
+      const [user] = await tx<{ id: string }[]>`
+        INSERT INTO users (
+          email, name, role, password_hash,
+          onboarding_step, onboarding_completed_at
+        )
+        VALUES (
+          ${input.email}, ${name}, 'admin', ${passwordHash},
+          'done', NOW()
+        )
+        RETURNING id
+      `;
+      if (!user) throw new Error("Failed to insert admin user");
+      const [org] = await tx<{ id: string }[]>`
+        INSERT INTO organizations (name, slug)
+        VALUES (${orgName}, ${orgSlug})
+        RETURNING id
+      `;
+      if (!org) throw new Error("Failed to insert admin organization");
+      await tx`
+        INSERT INTO organization_members (organization_id, user_id, role)
+        VALUES (${org.id}, ${user.id}, 'owner')
+      `;
+    });
     return { created: true, email: input.email, password };
   } finally {
     await sql.end({ timeout: 5 });
@@ -59,4 +83,21 @@ export async function seedAdminUser(
 
 function generatePassword(): string {
   return randomBytes(18).toString("base64url");
+}
+
+// Mirrors `slugifyWorkspace` in apps/web/src/server/auth/slug.ts. Kept
+// inline because apps/host can't import server-only modules from
+// apps/web and the function is tiny.
+function workspaceSlug(input: string): string {
+  const MAX_LEN = 40;
+  const stripped = input
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const base = stripped.length > 0 ? stripped.slice(0, MAX_LEN) : "workspace";
+  const suffix = randomBytes(3).toString("hex");
+  const room = Math.max(MAX_LEN - suffix.length - 1, 1);
+  return `${base.slice(0, room)}-${suffix}`;
 }
