@@ -5,6 +5,7 @@ import {
   parseLogsArgs,
   parseSubcommand,
   parseUninstallArgs,
+  parseUpdateArgs,
 } from "./installer/args";
 import { runInstall } from "./installer/commands/install";
 import { runStart } from "./installer/commands/start";
@@ -12,6 +13,7 @@ import { runStop } from "./installer/commands/stop";
 import { runStatus } from "./installer/commands/status";
 import { runLogs } from "./installer/commands/logs";
 import { runUninstall } from "./installer/commands/uninstall";
+import { runUpdate } from "./installer/commands/update";
 import { startHostService } from "./index";
 
 const USAGE = `
@@ -26,6 +28,7 @@ Commands:
   start                     Start the services this install owns.
   stop                      Stop the services this install owns.
   status                    Show what's running for this install.
+  update                    Pull latest code, run migrations, rebuild, restart.
   logs                      Show recent web + postgres log output.
   uninstall                 Stop services; optionally remove data dir.
   host                      Run as the host agent (legacy --api-key flow).
@@ -49,6 +52,14 @@ Common options:
   --skip-start              Provision DB only; don't start the web app.
   --non-interactive         Fail if any prompt would fire.
   --yes, -y                 Accept defaults for unanswered prompts.
+
+\`update\` flags:
+  --skip-pull               Skip \`git pull\` (rebuild from the current tree).
+  --skip-deps               Skip \`pnpm install\` even if the lockfile moved.
+  --skip-migrate            Skip running Drizzle migrations.
+  --skip-build              Skip the \`next build\` step.
+  --force-build             Force a rebuild even when nothing appears to have changed.
+  --no-restart              Don't restart the web app after rebuilding.
 
 \`logs\` flags:
   --service <web|postgres|all>
@@ -98,6 +109,9 @@ async function main(): Promise<void> {
         return;
       case "status":
         await runStatus(parseLifecycleArgs(rest));
+        return;
+      case "update":
+        await runUpdate(parseUpdateArgs(rest));
         return;
       case "logs":
         await runLogs(parseLogsArgs(rest));
