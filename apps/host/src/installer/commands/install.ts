@@ -27,6 +27,7 @@ import { runMigrations } from "../migrate";
 import { seedAdminUser } from "../admin-seed";
 import { startWebApp } from "../web-runner";
 import { ensureWebBuilt } from "../web-build";
+import { writeAutostartUnit, type AutostartPlan } from "../autostart";
 
 const DB_USER = "vibe";
 const DB_NAME = "vibe_agent";
@@ -176,6 +177,21 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     autostart: { enabled: answers.autostart, kind: null },
     telemetry: { enabled: false },
   };
+
+  let autostartPlan: AutostartPlan | null = null;
+  if (answers.autostart) {
+    autostartPlan = await reporter.step(
+      `Writing autostart unit (${process.platform === "darwin" ? "launchd" : "systemd"})`,
+      async () =>
+        await writeAutostartUnit({
+          paths,
+          nodePath: process.execPath,
+          cliPath: resolveSelfCliPath(),
+          dataDir: answers.dataDir,
+        }),
+    );
+    config.autostart.kind = autostartPlan.kind;
+  }
   await reporter.step(`Writing config.json`, async () => {
     await writeConfig(paths.configFile, config);
   });
@@ -224,7 +240,17 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     webPid,
     adminSeed: adminSeedResult,
     usingEmbedded,
+    autostartPlan,
   });
+}
+
+function resolveSelfCliPath(): string {
+  // process.argv[1] points at the JS that's running us. In an `npx
+  // vibe-agent` install that's `<npm cache>/.../dist/cli.js`. In dev
+  // (`node apps/host/dist/cli.js install`) it points at the
+  // already-correct path. Either way, the absolute path is safe to
+  // embed in the systemd ExecStart line.
+  return process.argv[1] ?? "vibe-agent";
 }
 
 async function ensureSkeleton(paths: DataPaths): Promise<void> {
@@ -243,8 +269,9 @@ function printSummary(args: {
   webPid: number | null;
   adminSeed: { created: boolean; email: string; password: string } | null;
   usingEmbedded: boolean;
+  autostartPlan: AutostartPlan | null;
 }): void {
-  const { paths, answers, webPid, adminSeed, usingEmbedded } = args;
+  const { paths, answers, webPid, adminSeed, usingEmbedded, autostartPlan } = args;
   process.stdout.write("\n");
   const header = webPid !== null
     ? pc.bold(pc.green("vibe-agent is running."))
@@ -283,10 +310,29 @@ function printSummary(args: {
     );
   }
 
+  if (autostartPlan) {
+    if (autostartPlan.installed) {
+      process.stdout.write(
+        `  ${pc.green("Autostart")} unit installed at ${pc.dim(autostartPlan.systemPath)}. ` +
+          `Activate it with:\n`,
+      );
+    } else {
+      process.stdout.write(
+        `  ${pc.yellow("Autostart")} unit prepared at ${pc.dim(autostartPlan.artifactPath)}. ` +
+          `Installing it requires elevated permissions — run:\n`,
+      );
+    }
+    for (const cmd of autostartPlan.installCommands) {
+      process.stdout.write(`    ${pc.cyan(cmd)}\n`);
+    }
+    process.stdout.write("\n");
+  }
+
   process.stdout.write(`  Manage:\n`);
   process.stdout.write(`    ${pc.cyan("npx vibe-agent status")}\n`);
   process.stdout.write(`    ${pc.cyan("npx vibe-agent stop")}\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent start")}\n\n`);
+  process.stdout.write(`    ${pc.cyan("npx vibe-agent start")}\n`);
+  process.stdout.write(`    ${pc.cyan("npx vibe-agent logs --follow")}\n\n`);
   process.stdout.write(
     `  Web app log: ${pc.dim(paths.web.log)}\n`,
   );

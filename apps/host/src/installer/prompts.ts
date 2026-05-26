@@ -32,6 +32,8 @@ export type InstallFlagOverrides = {
   adminEmail?: string;
   adminPassword?: string;
   noSystemd?: boolean;
+  /** Opt into the systemd / launchd unit non-interactively. */
+  autostart?: boolean;
   yes?: boolean;
   nonInteractive?: boolean;
   /** Skip the `next build` step. Use when the bundle is already built. */
@@ -208,6 +210,7 @@ async function resolveAutostart(args: {
   if (process.platform !== "linux" && process.platform !== "darwin") {
     return false;
   }
+  if (args.overrides.autostart === true) return true;
   if (args.ni) return false;
   return await confirm({
     message:

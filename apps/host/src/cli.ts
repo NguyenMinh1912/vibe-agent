@@ -1,12 +1,16 @@
 import {
   parseInstallArgs,
   parseLifecycleArgs,
+  parseLogsArgs,
   parseSubcommand,
+  parseUninstallArgs,
 } from "./installer/args";
 import { runInstall } from "./installer/commands/install";
 import { runStart } from "./installer/commands/start";
 import { runStop } from "./installer/commands/stop";
 import { runStatus } from "./installer/commands/status";
+import { runLogs } from "./installer/commands/logs";
+import { runUninstall } from "./installer/commands/uninstall";
 import { startHostService } from "./index";
 
 const USAGE = `
@@ -21,6 +25,8 @@ Commands:
   start                     Start the services this install owns.
   stop                      Stop the services this install owns.
   status                    Show what's running for this install.
+  logs                      Show recent web + postgres log output.
+  uninstall                 Stop services; optionally remove data dir.
   host                      Run as the host agent (legacy --api-key flow).
   -h, --help                Show this help.
   -v, --version             Print the host protocol version.
@@ -36,11 +42,21 @@ Common options:
   --db-url <url>            DATABASE_URL when --postgres external.
   --admin-email <e>
   --admin-password <p>
+  --autostart               Install OS service unit (systemd / launchd).
   --no-systemd              Skip OS service install.
   --skip-build              Skip \`next build\` (assume already built).
   --skip-start              Provision DB only; don't start the web app.
   --non-interactive         Fail if any prompt would fire.
   --yes, -y                 Accept defaults for unanswered prompts.
+
+\`logs\` flags:
+  --service <web|postgres|all>
+  --follow, -f              Tail after printing the existing log.
+  --tail, -n <n>            Number of lines (default 200).
+
+\`uninstall\` flags:
+  --purge                   After stopping, delete the data directory.
+  --yes, -y                 Skip the confirmation prompt.
 
 \`host\` flags (legacy, identical to the old top-level invocation):
   --api-key <key>           Per-host API key. Env fallback: VIBE_HOST_KEY.
@@ -81,6 +97,12 @@ async function main(): Promise<void> {
         return;
       case "status":
         await runStatus(parseLifecycleArgs(rest));
+        return;
+      case "logs":
+        await runLogs(parseLogsArgs(rest));
+        return;
+      case "uninstall":
+        await runUninstall(parseUninstallArgs(rest));
         return;
       case "host":
         await runLegacyHost(rest);

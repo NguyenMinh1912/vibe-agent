@@ -70,6 +70,9 @@ export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
       case "--no-systemd":
         out.noSystemd = true;
         break;
+      case "--autostart":
+        out.autostart = true;
+        break;
       case "--non-interactive":
         out.nonInteractive = true;
         break;
@@ -110,6 +113,89 @@ export function parseLifecycleArgs(argv: readonly string[]): CommonFlags {
       out.dataDir = next();
     } else {
       throw new Error(`unknown flag: ${arg}`);
+    }
+  }
+  return out;
+}
+
+export type LogsParsedArgs = CommonFlags & {
+  service?: "web" | "postgres" | "all";
+  follow?: boolean;
+  tail?: number;
+};
+
+export function parseLogsArgs(argv: readonly string[]): LogsParsedArgs {
+  const out: LogsParsedArgs = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const key = eq >= 0 ? arg.slice(0, eq) : arg;
+    const inlineVal = eq >= 0 ? arg.slice(eq + 1) : undefined;
+    const next = (): string => {
+      if (inlineVal !== undefined) return inlineVal;
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("-")) {
+        throw new Error(`missing value for ${key}`);
+      }
+      i++;
+      return v;
+    };
+    switch (key) {
+      case "--data-dir":
+        out.dataDir = next();
+        break;
+      case "--service":
+        out.service = parseEnum(key, next(), ["web", "postgres", "all"] as const);
+        break;
+      case "--follow":
+      case "-f":
+        out.follow = true;
+        break;
+      case "--tail":
+      case "-n":
+        out.tail = parseIntFlag(key, next());
+        break;
+      default:
+        throw new Error(`unknown flag: ${arg}`);
+    }
+  }
+  return out;
+}
+
+export type UninstallParsedArgs = CommonFlags & {
+  purge?: boolean;
+  yes?: boolean;
+};
+
+export function parseUninstallArgs(argv: readonly string[]): UninstallParsedArgs {
+  const out: UninstallParsedArgs = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const key = eq >= 0 ? arg.slice(0, eq) : arg;
+    const inlineVal = eq >= 0 ? arg.slice(eq + 1) : undefined;
+    const next = (): string => {
+      if (inlineVal !== undefined) return inlineVal;
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("-")) {
+        throw new Error(`missing value for ${key}`);
+      }
+      i++;
+      return v;
+    };
+    switch (key) {
+      case "--data-dir":
+        out.dataDir = next();
+        break;
+      case "--purge":
+        out.purge = true;
+        break;
+      case "--yes":
+      case "-y":
+        out.yes = true;
+        break;
+      default:
+        throw new Error(`unknown flag: ${arg}`);
     }
   }
   return out;
