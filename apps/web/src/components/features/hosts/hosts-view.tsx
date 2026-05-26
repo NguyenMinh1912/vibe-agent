@@ -66,6 +66,7 @@ export function HostsView({ hosts }: { hosts: HostDTO[] }) {
           onOpenChange={(next) => {
             if (!next) setCreated(null);
           }}
+          hostId={created.host.id}
           hostName={created.host.name}
           token={created.token}
         />

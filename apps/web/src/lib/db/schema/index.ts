@@ -1,5 +1,6 @@
 export * from "./users";
 export * from "./hosts";
+export * from "./install-jobs";
 export * from "./organizations";
 export * from "./organization-members";
 export * from "./projects";

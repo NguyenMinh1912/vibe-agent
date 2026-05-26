@@ -25,6 +25,18 @@ Mint the key in the web app's `/hosts` UI ("Add host"). The plaintext
 is shown exactly once at creation — copy it into your environment
 right away.
 
+### Install from the web UI
+
+The `/hosts` "Connect host" flow also offers an **Install on this
+server** wizard that spawns the agent on the same machine running the
+web app, with the freshly-minted key baked in (no copy/paste). v1
+implements the `process` method end-to-end (the agent runs as a child
+of the web process); `docker` and `service` (systemd/launchd) options
+appear in the picker and are wired up in the API but render as
+"not yet implemented" — manual install via the snippets in the key
+modal still works for those. Hide the wizard with
+`VIBE_ALLOW_LOCAL_INSTALL=false` (multi-tenant SaaS deployments).
+
 ## Prerequisites
 
 - Node.js 20+

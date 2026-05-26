@@ -449,6 +449,13 @@
       "when": 1779705885650,
       "tag": "0063_loving_rattler",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1779780993582,
+      "tag": "0064_freezing_silver_sable",
+      "breakpoints": true
     }
   ]
 }

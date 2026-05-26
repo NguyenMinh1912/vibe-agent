@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ServerCog } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -19,9 +19,12 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 
+import { InstallWizard } from "./install-wizard";
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  hostId: string;
   hostName: string;
   token: string;
   webOrigin?: string;
@@ -36,6 +39,7 @@ type Props = {
 export function HostKeyModal({
   open,
   onOpenChange,
+  hostId,
   hostName,
   token,
   webOrigin,
@@ -43,6 +47,7 @@ export function HostKeyModal({
   const [copiedToken, setCopiedToken] = useState(false);
   const [copiedDocker, setCopiedDocker] = useState(false);
   const [copiedPnpm, setCopiedPnpm] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   // Prefer wss/https; the host accepts either since it only swaps the
   // ws/wss prefix internally.
@@ -208,12 +213,29 @@ export function HostKeyModal({
           </Tabs>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="flex-row justify-between sm:justify-between">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setWizardOpen(true)}
+          >
+            <ServerCog className="size-4" />
+            Install on this server
+          </Button>
           <Button type="button" onClick={() => onOpenChange(false)}>
             I&apos;ve saved the key
           </Button>
         </DialogFooter>
       </DialogContent>
+      {wizardOpen ? (
+        <InstallWizard
+          open
+          onOpenChange={setWizardOpen}
+          hostId={hostId}
+          hostName={hostName}
+          hostKey={token}
+        />
+      ) : null}
     </Dialog>
   );
 }
