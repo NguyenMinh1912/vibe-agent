@@ -34,6 +34,10 @@ export type InstallFlagOverrides = {
   noSystemd?: boolean;
   yes?: boolean;
   nonInteractive?: boolean;
+  /** Skip the `next build` step. Use when the bundle is already built. */
+  skipBuild?: boolean;
+  /** Skip starting the web app at the end of install (DB + config only). */
+  skipStart?: boolean;
 };
 
 const DEFAULTS: {

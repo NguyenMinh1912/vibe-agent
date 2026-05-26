@@ -3,11 +3,7 @@ import { randomBytes } from "node:crypto";
 
 import pc from "picocolors";
 
-import {
-  buildPaths,
-  resolveDataDir,
-  type DataPaths,
-} from "../paths";
+import { buildPaths, resolveDataDir, type DataPaths } from "../paths";
 import {
   INSTALLER_CONFIG_VERSION,
   readConfig,
@@ -26,6 +22,11 @@ import {
 } from "../postgres/manager";
 import { ensureDatabase } from "../postgres/database";
 import { createReporter } from "../reporter";
+import { locateWeb } from "../web-locator";
+import { runMigrations } from "../migrate";
+import { seedAdminUser } from "../admin-seed";
+import { startWebApp } from "../web-runner";
+import { ensureWebBuilt } from "../web-build";
 
 const DB_USER = "vibe";
 const DB_NAME = "vibe_agent";
@@ -39,7 +40,15 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   const defaultDataDir = resolveDataDir(overrides.dataDir);
   const provisionalPaths = buildPaths(defaultDataDir);
 
-  const existing = await maybeReadExistingConfig(provisionalPaths.configFile);
+  const existing = await readConfig(provisionalPaths.configFile).catch(
+    (err) => {
+      throw new Error(
+        `failed to read existing config at ${provisionalPaths.configFile}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    },
+  );
   if (existing) {
     reporter.warn(
       `Existing install detected at ${provisionalPaths.root} (version ${existing.version}).`,
@@ -58,22 +67,23 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   const paths = buildPaths(answers.dataDir);
   await ensureSkeleton(paths);
 
-  // Embedded Postgres setup (skipped in custom/external mode).
+  // Resolve where the web app lives before we touch Postgres — if we
+  // can't find it, fail early before downloading 30 MB of binaries.
+  const web = locateWeb(answers.dataDir);
+  reporter.log(
+    pc.dim(`  Web app source: ${web.mode} (${web.appDir})`),
+  );
+
+  // 1) Embedded Postgres or external URL.
   let databaseUrl: string;
   let dbPassword: string | null = null;
-  if (
-    answers.deploymentMode === "custom" ||
-    (overrides.postgresMode === "external" && answers.externalDbUrl)
-  ) {
-    if (!answers.externalDbUrl) {
-      throw new Error("custom mode requires an external Postgres URL");
-    }
-    databaseUrl = answers.externalDbUrl;
-  } else {
+  const usingEmbedded = answers.deploymentMode !== "custom";
+
+  if (usingEmbedded) {
     const { password } = await reporter.step(
       `Setting up embedded Postgres on ${answers.dbListen}:${answers.dbPort}`,
-      async (note) => {
-        return await initAndStartPostgres({
+      async (note) =>
+        await initAndStartPostgres({
           binDir: paths.pg.bin,
           dataDir: paths.pg.data,
           port: answers.dbPort,
@@ -81,11 +91,10 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
           superuser: DB_USER,
           logFile: paths.pg.log,
           onProgress: note,
-        });
-      },
+        }),
     );
     dbPassword = password;
-    await reporter.step("Creating vibe_agent database", async () => {
+    await reporter.step(`Creating ${DB_NAME} database`, async () => {
       await ensureDatabase({
         host: answers.dbListen,
         port: answers.dbPort,
@@ -101,12 +110,16 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
       port: answers.dbPort,
       database: DB_NAME,
     });
+  } else {
+    if (!answers.externalDbUrl) {
+      throw new Error("custom mode requires an external Postgres URL");
+    }
+    databaseUrl = answers.externalDbUrl;
   }
 
-  // Generate web-app secrets.
+  // 2) Secrets.
   const authSecret = randomBytes(48).toString("base64");
   const mcpSecretKey = randomBytes(32).toString("base64");
-
   await reporter.step("Writing secrets.env (0600)", async () => {
     await writeSecretsEnv(paths.secretsFile, {
       DATABASE_URL: databaseUrl,
@@ -116,6 +129,34 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     });
   });
 
+  // 3) Run migrations.
+  await reporter.step("Running database migrations", async (note) => {
+    await runMigrations({
+      web,
+      databaseUrl,
+      onProgress: note,
+    });
+  });
+
+  // 4) Seed admin user (if the operator asked for one).
+  let adminSeedResult: {
+    created: boolean;
+    email: string;
+    password: string;
+  } | null = null;
+  if (answers.adminEmail) {
+    adminSeedResult = await reporter.step(
+      `Seeding admin user ${answers.adminEmail}`,
+      async () =>
+        await seedAdminUser({
+          databaseUrl,
+          email: answers.adminEmail!,
+          password: answers.adminPassword,
+        }),
+    );
+  }
+
+  // 5) Persist config now that the DB-side work succeeded.
   const config: InstallerConfig = {
     version: INSTALLER_CONFIG_VERSION,
     installedAt: new Date().toISOString(),
@@ -123,48 +164,67 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     deploymentMode: answers.deploymentMode,
     web: { port: answers.webPort, releaseTag: null },
     postgres: {
-      mode:
-        answers.deploymentMode === "custom" ? "external" : "embedded",
-      port:
-        answers.deploymentMode === "custom" ? null : answers.dbPort,
-      listen:
-        answers.deploymentMode === "custom" ? null : answers.dbListen,
-      externalConfigured: answers.deploymentMode === "custom",
+      mode: usingEmbedded ? "embedded" : "external",
+      port: usingEmbedded ? answers.dbPort : null,
+      listen: usingEmbedded ? answers.dbListen : null,
+      externalConfigured: !usingEmbedded,
     },
     admin: {
-      email: answers.adminEmail,
-      seeded: false,
+      email: adminSeedResult?.email ?? null,
+      seeded: adminSeedResult?.created ?? false,
     },
     autostart: { enabled: answers.autostart, kind: null },
     telemetry: { enabled: false },
   };
-
   await reporter.step(`Writing config.json`, async () => {
     await writeConfig(paths.configFile, config);
   });
+
+  // 6) Build the web app (workspace mode only — release tarballs are
+  //    pre-built). `--skip-build` short-circuits this when the operator
+  //    has already built outside the installer.
+  if (overrides.skipBuild) {
+    reporter.warn(
+      `Skipping ${pc.bold("build")} (per --skip-build). Make sure ` +
+        `${pc.bold(".next/BUILD_ID")} exists before starting.`,
+    );
+  } else {
+    await reporter.step("Building web app", async (note) => {
+      await ensureWebBuilt({ web, onProgress: note });
+    });
+  }
+
+  // 7) Start the web app (unless --skip-start).
+  let webPid: number | null = null;
+  if (overrides.skipStart) {
+    reporter.warn(
+      `Skipping web app start (per --skip-start). Run ` +
+        `${pc.bold("npx vibe-agent start")} when ready.`,
+    );
+  } else {
+    webPid = await reporter.step(
+      `Starting web app on port ${answers.webPort}`,
+      async () =>
+        await startWebApp({
+          web,
+          port: answers.webPort,
+          databaseUrl,
+          authSecret,
+          mcpSecretKey,
+          pidFile: paths.web.pidFile,
+          logFile: paths.web.log,
+        }),
+    );
+  }
 
   printSummary({
     paths,
     answers,
     config,
-    extras: {
-      hasEmbeddedPg: config.postgres.mode === "embedded",
-    },
+    webPid,
+    adminSeed: adminSeedResult,
+    usingEmbedded,
   });
-}
-
-async function maybeReadExistingConfig(
-  configFile: string,
-): Promise<InstallerConfig | null> {
-  try {
-    return await readConfig(configFile);
-  } catch (err) {
-    throw new Error(
-      `failed to read existing config at ${configFile}: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
-  }
 }
 
 async function ensureSkeleton(paths: DataPaths): Promise<void> {
@@ -180,15 +240,22 @@ function printSummary(args: {
   paths: DataPaths;
   answers: InstallAnswers;
   config: InstallerConfig;
-  extras: { hasEmbeddedPg: boolean };
+  webPid: number | null;
+  adminSeed: { created: boolean; email: string; password: string } | null;
+  usingEmbedded: boolean;
 }): void {
-  const { paths, answers, extras } = args;
+  const { paths, answers, webPid, adminSeed, usingEmbedded } = args;
   process.stdout.write("\n");
-  process.stdout.write(`  ${pc.bold(pc.green("vibe-agent is configured."))}\n\n`);
+  const header = webPid !== null
+    ? pc.bold(pc.green("vibe-agent is running."))
+    : pc.bold(pc.green("vibe-agent is configured."));
+  process.stdout.write(`  ${header}\n\n`);
   process.stdout.write(
-    `    ${pc.dim("web      ")}http://localhost:${answers.webPort}\n`,
+    webPid !== null
+      ? `    ${pc.dim("web      ")}http://localhost:${answers.webPort} ${pc.dim(`(pid ${webPid})`)}\n`
+      : `    ${pc.dim("web      ")}${pc.italic("not started")} (port ${answers.webPort})\n`,
   );
-  if (extras.hasEmbeddedPg) {
+  if (usingEmbedded) {
     process.stdout.write(
       `    ${pc.dim("postgres ")}${answers.dbListen}:${answers.dbPort} ${pc.dim("(embedded)")}\n`,
     );
@@ -198,13 +265,29 @@ function printSummary(args: {
     );
   }
   process.stdout.write(`    ${pc.dim("data     ")}${paths.root}\n\n`);
+
+  if (adminSeed && adminSeed.created) {
+    const banner = pc.yellow("─".repeat(60));
+    process.stdout.write(`  ${banner}\n`);
+    process.stdout.write(`  ${pc.bold(pc.yellow("Admin account created"))}\n`);
+    process.stdout.write(`  ${banner}\n`);
+    process.stdout.write(`    email     ${adminSeed.email}\n`);
+    process.stdout.write(`    password  ${pc.bold(adminSeed.password)}\n`);
+    process.stdout.write(
+      `  ${pc.dim("Save this password now — it is not stored anywhere else.")}\n`,
+    );
+    process.stdout.write(`  ${banner}\n\n`);
+  } else if (adminSeed) {
+    process.stdout.write(
+      pc.dim(`  Admin ${adminSeed.email} already existed — not modified.\n\n`),
+    );
+  }
+
   process.stdout.write(`  Manage:\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent start")}\n`);
   process.stdout.write(`    ${pc.cyan("npx vibe-agent status")}\n`);
-  process.stdout.write(`    ${pc.cyan("npx vibe-agent stop")}\n\n`);
+  process.stdout.write(`    ${pc.cyan("npx vibe-agent stop")}\n`);
+  process.stdout.write(`    ${pc.cyan("npx vibe-agent start")}\n\n`);
   process.stdout.write(
-    `  ${pc.yellow("Note:")} the web app bundle isn't fetched yet — that lands ` +
-      `in the next installer phase. The Postgres cluster you just provisioned is\n` +
-      `  fully usable: DATABASE_URL is in ${pc.bold(paths.secretsFile)}.\n`,
+    `  Web app log: ${pc.dim(paths.web.log)}\n`,
   );
 }

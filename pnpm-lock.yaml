@@ -26,6 +26,9 @@ importers:
       '@inquirer/prompts':
         specifier: ^8.5.0
         version: 8.5.0(@types/node@20.19.39)
+      bcryptjs:
+        specifier: ^3.0.3
+        version: 3.0.3
       better-sqlite3:
         specifier: ^12.4.1
         version: 12.9.0
@@ -48,6 +51,9 @@ importers:
         specifier: ^4.3.6
         version: 4.3.6
     devDependencies:
+      '@types/bcryptjs':
+        specifier: ^3.0.0
+        version: 3.0.0
       '@types/better-sqlite3':
         specifier: ^7.6.13
         version: 7.6.13

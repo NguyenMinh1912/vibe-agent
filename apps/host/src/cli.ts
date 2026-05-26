@@ -37,6 +37,8 @@ Common options:
   --admin-email <e>
   --admin-password <p>
   --no-systemd              Skip OS service install.
+  --skip-build              Skip \`next build\` (assume already built).
+  --skip-start              Provision DB only; don't start the web app.
   --non-interactive         Fail if any prompt would fire.
   --yes, -y                 Accept defaults for unanswered prompts.
 

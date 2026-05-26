@@ -73,6 +73,12 @@ export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
       case "--non-interactive":
         out.nonInteractive = true;
         break;
+      case "--skip-build":
+        out.skipBuild = true;
+        break;
+      case "--skip-start":
+        out.skipStart = true;
+        break;
       case "--yes":
       case "-y":
         out.yes = true;

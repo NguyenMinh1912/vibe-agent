@@ -9,6 +9,9 @@ import {
   readPidFile,
 } from "../postgres/manager";
 import { createReporter } from "../reporter";
+import { locateWeb } from "../web-locator";
+import { getWebStatus, startWebApp } from "../web-runner";
+import { ensureWebBuilt } from "../web-build";
 
 export async function runStart(overrides: {
   dataDir?: string;
@@ -24,8 +27,15 @@ export async function runStart(overrides: {
     process.exit(1);
   }
   const secrets = await readSecretsEnv(paths.secretsFile);
-  if (!secrets || !secrets.DATABASE_URL) {
-    reporter.fail(`secrets.env missing or DATABASE_URL not set`);
+  if (
+    !secrets ||
+    !secrets.DATABASE_URL ||
+    !secrets.AUTH_SECRET ||
+    !secrets.MCP_SECRET_KEY
+  ) {
+    reporter.fail(
+      `secrets.env missing or incomplete at ${paths.secretsFile}`,
+    );
     process.exit(1);
   }
 
@@ -58,9 +68,9 @@ export async function runStart(overrides: {
             listen: config.postgres.listen!,
             logFile: paths.pg.log,
             onProgress: note,
-            // Cluster is already initialised, so no password needed —
-            // initAndStartPostgres skips the init branch when it detects
-            // PG_VERSION already present.
+            // Cluster is already initialised — initAndStartPostgres
+            // skips the init branch when it sees PG_VERSION present, so
+            // the password value is unused.
             password: "ignored-existing-cluster",
           });
         },
@@ -68,9 +78,31 @@ export async function runStart(overrides: {
     }
   }
 
+  const webStatus = await getWebStatus(paths.web.pidFile);
+  if (webStatus.running) {
+    reporter.ok(`Web app already running (pid ${webStatus.pid})`);
+  } else {
+    const web = locateWeb(paths.root);
+    await reporter.step("Ensuring web app build is up to date", async (note) => {
+      await ensureWebBuilt({ web, onProgress: note });
+    });
+    const pid = await reporter.step(
+      `Starting web app on port ${config.web.port}`,
+      async () =>
+        await startWebApp({
+          web,
+          port: config.web.port,
+          databaseUrl: secrets.DATABASE_URL!,
+          authSecret: secrets.AUTH_SECRET!,
+          mcpSecretKey: secrets.MCP_SECRET_KEY!,
+          pidFile: paths.web.pidFile,
+          logFile: paths.web.log,
+        }),
+    );
+    reporter.ok(`Web app started (pid ${pid})`);
+  }
+
   reporter.log(
-    `\n  ${pc.bold("vibe-agent")} services started.\n` +
-      `  Web app boot is wired up in the next installer phase — for now ` +
-      `start it yourself:\n    DATABASE_URL=... pnpm --filter @vibe/web start\n`,
+    `\n  vibe-agent is up: ${pc.cyan(`http://localhost:${config.web.port}`)}\n`,
   );
 }

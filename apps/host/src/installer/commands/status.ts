@@ -4,6 +4,7 @@ import pc from "picocolors";
 import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig } from "../config-store";
 import { readPidFile } from "../postgres/manager";
+import { getWebStatus } from "../web-runner";
 
 export async function runStatus(overrides: {
   dataDir?: string;
@@ -22,9 +23,22 @@ export async function runStatus(overrides: {
   process.stdout.write(
     `  deployment mode  ${pc.cyan(config.deploymentMode)}\n`,
   );
-  process.stdout.write(
-    `  web port         ${pc.cyan(String(config.web.port))} ${pc.dim("(release: " + (config.web.releaseTag ?? "not fetched") + ")")}\n`,
-  );
+
+  const webStatus = await getWebStatus(paths.web.pidFile);
+  if (webStatus.running) {
+    process.stdout.write(
+      `  web              ${pc.green("running")} pid=${webStatus.pid} ` +
+        `${pc.cyan(`http://localhost:${config.web.port}`)}\n`,
+    );
+  } else if (webStatus.pid !== null) {
+    process.stdout.write(
+      `  web              ${pc.yellow("stale pid")} ${webStatus.pid} (was port ${config.web.port})\n`,
+    );
+  } else {
+    process.stdout.write(
+      `  web              ${pc.yellow("stopped")} (port ${config.web.port})\n`,
+    );
+  }
 
   if (config.postgres.mode === "embedded") {
     const pidFile = `${paths.pg.data}/postmaster.pid`;
@@ -47,7 +61,7 @@ export async function runStatus(overrides: {
   if (config.admin.email) {
     process.stdout.write(
       `  admin            ${config.admin.email} ` +
-        `${config.admin.seeded ? pc.green("(seeded)") : pc.yellow("(not yet seeded)")}\n`,
+        `${config.admin.seeded ? pc.green("(seeded)") : pc.yellow("(not seeded)")}\n`,
     );
   }
   process.stdout.write(`  autostart        ${config.autostart.enabled}\n`);
