@@ -91,48 +91,6 @@ export const CloneAgentSchema = z.object({
 });
 export type CloneAgentInput = z.infer<typeof CloneAgentSchema>;
 
-export const CreateAgentTemplateSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, { message: "Template name is required" })
-    .max(50)
-    .regex(/^[a-z0-9_-]+$/, {
-      message: "Template name must be lowercase letters, digits, hyphens, or underscores",
-    }),
-  promptTemplate: z
-    .string()
-    .trim()
-    .min(1, { message: "Prompt template is required" })
-    .max(10_000),
-});
-export type CreateAgentTemplateInput = z.infer<typeof CreateAgentTemplateSchema>;
-
-export const UpdateAgentTemplateSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1)
-      .max(50)
-      .regex(/^[a-z0-9_-]+$/)
-      .optional(),
-    promptTemplate: z.string().trim().min(1).max(10_000).optional(),
-  })
-  .refine((v) => Object.keys(v).length > 0, {
-    message: "At least one field is required",
-  });
-export type UpdateAgentTemplateInput = z.infer<typeof UpdateAgentTemplateSchema>;
-
-export type AgentTemplateDTO = {
-  id: string;
-  agentId: string;
-  name: string;
-  promptTemplate: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
 export type AgentMcpDTO = {
   enabled: boolean;
   allowedTools: string[];
@@ -150,7 +108,6 @@ export type AgentDTO = {
   cliPermissionMode: CliPermissionMode | null;
   promptTemplate: string;
   systemPromptTemplate: string | null;
-  templates: AgentTemplateDTO[];
   mcp: AgentMcpDTO;
   createdAt: string;
   updatedAt: string;
@@ -159,36 +116,6 @@ export type AgentDTO = {
 export type McpToolInfo = {
   name: string;
   description: string;
-};
-
-export const CreateAgentConfigTemplateSchema = z.object({
-  name: z.string().trim().min(1, { message: "Name is required" }).max(100),
-  promptTemplate: z.string().trim().max(10_000).default(""),
-  model: z.string().trim().min(1, { message: "Model is required" }).max(100),
-  mcpAllowedTools: McpAllowedToolsSchema.optional(),
-});
-export type CreateAgentConfigTemplateInput = z.infer<typeof CreateAgentConfigTemplateSchema>;
-
-export const UpdateAgentConfigTemplateSchema = z
-  .object({
-    name: z.string().trim().min(1).max(100).optional(),
-    promptTemplate: z.string().trim().max(10_000).optional(),
-    model: z.string().trim().min(1).max(100).optional(),
-    mcpAllowedTools: McpAllowedToolsSchema.optional(),
-  })
-  .refine((v) => Object.keys(v).length > 0, {
-    message: "At least one field is required",
-  });
-export type UpdateAgentConfigTemplateInput = z.infer<typeof UpdateAgentConfigTemplateSchema>;
-
-export type AgentConfigTemplateDTO = {
-  id: string;
-  name: string;
-  promptTemplate: string;
-  model: string;
-  mcpAllowedTools: string[];
-  createdAt: string;
-  updatedAt: string;
 };
 
 // Shape of the rendered mcp.json returned by GET /api/v1/agents/:id/mcp/config.

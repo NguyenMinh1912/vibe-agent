@@ -470,6 +470,13 @@
       "when": 1779868326654,
       "tag": "0066_demonic_senator_kelly",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1779875151917,
+      "tag": "0067_wonderful_scourge",
+      "breakpoints": true
     }
   ]
 }

@@ -74,9 +74,9 @@ export function CloneAgentDialog({
           <DialogHeader>
             <DialogTitle>Clone agent</DialogTitle>
             <DialogDescription>
-              Creates a new agent with the same provider, model, prompt, named
-              templates, and MCP allowlist. A fresh MCP token is minted if the
-              source has MCP installed.
+              Creates a new agent with the same provider, model, prompt, and
+              MCP allowlist. A fresh MCP token is minted if the source has MCP
+              installed.
             </DialogDescription>
           </DialogHeader>
 

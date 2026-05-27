@@ -70,36 +70,3 @@ export const agents = pgTable("agents", {
 
 export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
-
-export const agentTemplates = pgTable("agent_templates", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  agentId: uuid("agent_id")
-    .notNull()
-    .references(() => agents.id, { onDelete: "cascade" }),
-  // Slug-like keyword matched after @agent-name in comments (e.g. "build", "review").
-  name: text("name").notNull(),
-  promptTemplate: text("prompt_template").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
-
-export type AgentTemplate = typeof agentTemplates.$inferSelect;
-export type NewAgentTemplate = typeof agentTemplates.$inferInsert;
-
-// Predefined agent configuration templates that users can select when
-// creating a new agent to pre-fill name, model, prompt, and MCP tools.
-export const agentConfigTemplates = pgTable("agent_config_templates", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  promptTemplate: text("prompt_template").notNull().default(""),
-  model: text("model").notNull(),
-  mcpAllowedTools: text("mcp_allowed_tools")
-    .array()
-    .notNull()
-    .default(sql`'{}'::text[]`),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
-
-export type AgentConfigTemplate = typeof agentConfigTemplates.$inferSelect;
-export type NewAgentConfigTemplate = typeof agentConfigTemplates.$inferInsert;

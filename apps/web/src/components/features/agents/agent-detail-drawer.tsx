@@ -163,27 +163,6 @@ function DrawerBody({
         </dd>
       </dl>
 
-      {agent.templates.length > 0 ? (
-        <section className="space-y-2">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Named templates
-          </p>
-          <ul className="space-y-2">
-            {agent.templates.map((tpl) => (
-              <li
-                key={tpl.id}
-                className="rounded-md border border-border/60 bg-muted/30 p-3"
-              >
-                <p className="mb-1 font-mono text-xs font-medium">{tpl.name}</p>
-                <pre className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                  {tpl.promptTemplate}
-                </pre>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">

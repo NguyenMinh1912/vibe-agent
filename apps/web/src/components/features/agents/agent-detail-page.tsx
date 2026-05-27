@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Check,
-  Copy,
-  CopyPlus,
-  Pencil,
-  Plug,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Check, Copy, CopyPlus, Pencil, Plug, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 
@@ -18,28 +10,22 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ApiClientError,
-  createAgentTemplateRequest,
-  deleteAgentTemplateRequest,
   getAgentMcpConfigRequest,
   updateAgentRequest,
-  updateAgentTemplateRequest,
 } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/date-format";
 import {
-  CreateAgentTemplateSchema,
   UpdateAgentSchema,
   type AgentDTO,
   type AgentExecutionMode,
   type AgentRuntime,
   type CliPermissionMode,
-  type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
 
 import { AgentMcpDialog } from "./agent-mcp-dialog";
-import { AgentTemplateDialog } from "./agent-template-dialog";
 import { CloneAgentDialog } from "./clone-agent-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { AgentIconPicker, AgentIconDisplay } from "./agent-icon-picker";
@@ -65,24 +51,6 @@ const tokenFormat = new Intl.NumberFormat(undefined, {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-
-type LocalTemplate = {
-  key: string;
-  id?: string;
-  name: string;
-  promptTemplate: string;
-  deleted: boolean;
-};
-
-function initLocalTemplates(templates: AgentTemplateDTO[]): LocalTemplate[] {
-  return templates.map((t) => ({
-    key: t.id,
-    id: t.id,
-    name: t.name,
-    promptTemplate: t.promptTemplate,
-    deleted: false,
-  }));
-}
 
 export function AgentDetailPage({ agent, providers }: Props) {
   const router = useRouter();
@@ -259,27 +227,6 @@ function AgentView({
         </section>
       ) : null}
 
-      {agent.templates.length > 0 ? (
-        <section className="space-y-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Named templates
-          </p>
-          <ul className="space-y-2">
-            {agent.templates.map((tpl) => (
-              <li
-                key={tpl.id}
-                className="rounded-md border border-border/60 bg-muted/30 p-3"
-              >
-                <p className="mb-1 font-mono text-xs font-medium">{tpl.name}</p>
-                <pre className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                  {tpl.promptTemplate}
-                </pre>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -350,10 +297,6 @@ function AgentEditForm({
   const [systemPromptTemplate, setSystemPromptTemplate] = useState(
     agent.systemPromptTemplate ?? "",
   );
-  const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
-    initLocalTemplates(agent.templates),
-  );
-  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -365,56 +308,6 @@ function AgentEditForm({
     if (!nextModels.some((m) => m.name === model)) {
       setModel(nextModels[0]?.name ?? "");
     }
-  }
-
-  function updateLocalTemplate(
-    key: string,
-    field: "name" | "promptTemplate",
-    value: string,
-  ) {
-    setLocalTemplates((prev) =>
-      prev.map((t) => (t.key === key ? { ...t, [field]: value } : t)),
-    );
-  }
-
-  function removeLocalTemplate(key: string) {
-    setLocalTemplates((prev) =>
-      prev.map((t) => (t.key === key ? { ...t, deleted: true } : t)),
-    );
-  }
-
-  async function applyTemplateChanges(): Promise<void> {
-    const originalById = new Map(agent.templates.map((t) => [t.id, t]));
-
-    await Promise.all(
-      localTemplates.map(async (t) => {
-        if (t.deleted) {
-          if (t.id) await deleteAgentTemplateRequest(agent.id, t.id);
-          return;
-        }
-        const validated = CreateAgentTemplateSchema.safeParse({
-          name: t.name,
-          promptTemplate: t.promptTemplate,
-        });
-        if (!validated.success) return;
-        if (!t.id) {
-          await createAgentTemplateRequest(agent.id, validated.data);
-        } else {
-          const orig = originalById.get(t.id);
-          if (
-            orig &&
-            (orig.name !== t.name || orig.promptTemplate !== t.promptTemplate)
-          ) {
-            await updateAgentTemplateRequest(agent.id, t.id, {
-              ...(orig.name !== t.name ? { name: t.name } : {}),
-              ...(orig.promptTemplate !== t.promptTemplate
-                ? { promptTemplate: t.promptTemplate }
-                : {}),
-            });
-          }
-        }
-      }),
-    );
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -450,7 +343,6 @@ function AgentEditForm({
         }
         await updateAgentRequest(agent.id, parsed.data);
       }
-      await applyTemplateChanges();
       onSaved();
     } catch (err) {
       setError(
@@ -627,13 +519,6 @@ function AgentEditForm({
         </p>
       </div>
 
-      <EditNamedTemplatesSection
-        templates={localTemplates}
-        onAdd={() => setTemplateDialogOpen(true)}
-        onUpdate={updateLocalTemplate}
-        onRemove={removeLocalTemplate}
-      />
-
       <EditMcpSection
         agent={agent}
         onOpenDialog={() => setMcpDialogOpen(true)}
@@ -668,118 +553,7 @@ function AgentEditForm({
           onChanged={onSaved}
         />
       ) : null}
-
-      <AgentTemplateDialog
-        open={templateDialogOpen}
-        onOpenChange={setTemplateDialogOpen}
-        onSave={(tpl) =>
-          setLocalTemplates((prev) => [
-            ...prev,
-            {
-              key: `new-${Date.now()}`,
-              name: tpl.name,
-              promptTemplate: tpl.promptTemplate,
-              deleted: false,
-            },
-          ])
-        }
-      />
     </form>
-  );
-}
-
-function EditNamedTemplatesSection({
-  templates,
-  onAdd,
-  onUpdate,
-  onRemove,
-}: {
-  templates: LocalTemplate[];
-  onAdd: () => void;
-  onUpdate: (
-    key: string,
-    field: "name" | "promptTemplate",
-    value: string,
-  ) => void;
-  onRemove: (key: string) => void;
-}) {
-  const visible = templates.filter((t) => !t.deleted);
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <Label>Named templates</Label>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onAdd}
-          className="h-7 gap-1 text-xs"
-        >
-          <Plus className="size-3" />
-          Add template
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Use <code>@agent-name keyword</code> in comments to trigger a named
-        template instead of the default.
-      </p>
-      {visible.length === 0 ? (
-        <p className="text-xs italic text-muted-foreground">
-          No named templates — add one to enable keyword dispatch.
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {visible.map((t) => (
-            <div
-              key={t.key}
-              className="space-y-2 rounded-md border border-border/60 bg-muted/20 p-3"
-            >
-              <div className="flex items-center gap-2">
-                <div className="flex-1 space-y-1">
-                  <Label htmlFor={`tmpl-name-${t.key}`} className="text-xs">
-                    Keyword
-                  </Label>
-                  <Input
-                    id={`tmpl-name-${t.key}`}
-                    placeholder="build"
-                    value={t.name}
-                    onChange={(e) => onUpdate(t.key, "name", e.target.value)}
-                    maxLength={50}
-                    className="h-7 font-mono text-xs"
-                  />
-                </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="mt-5 size-7 shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => onRemove(t.key)}
-                  aria-label="Remove template"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor={`tmpl-body-${t.key}`} className="text-xs">
-                  Prompt
-                </Label>
-                <Textarea
-                  id={`tmpl-body-${t.key}`}
-                  placeholder={"Run the build and report any errors.\n\n{{title}}"}
-                  value={t.promptTemplate}
-                  onChange={(e) =>
-                    onUpdate(t.key, "promptTemplate", e.target.value)
-                  }
-                  maxLength={10_000}
-                  rows={3}
-                  className="text-xs"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

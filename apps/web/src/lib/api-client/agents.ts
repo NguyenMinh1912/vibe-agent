@@ -1,15 +1,12 @@
 import type {
   AgentDTO,
-  AgentTemplateDTO,
   CloneAgentInput,
   CreateAgentInput,
-  CreateAgentTemplateInput,
   ListAgentsQuery,
   McpInstallInput,
   McpToolInfo,
   RenderedMcpConfigDTO,
   UpdateAgentInput,
-  UpdateAgentTemplateInput,
 } from "@/lib/validations/agent-schema";
 
 import { apiFetch } from "./fetch";
@@ -97,43 +94,4 @@ export function getAgentMcpConfigRequest(
   return apiFetch<RenderedMcpConfigDTO>(`/api/v1/agents/${id}/mcp/config`, {
     method: "GET",
   });
-}
-
-export function listAgentTemplatesRequest(
-  agentId: string,
-): Promise<AgentTemplateDTO[]> {
-  return apiFetch<AgentTemplateDTO[]>(`/api/v1/agents/${agentId}/templates`, {
-    method: "GET",
-  });
-}
-
-export function createAgentTemplateRequest(
-  agentId: string,
-  input: CreateAgentTemplateInput,
-): Promise<AgentTemplateDTO> {
-  return apiFetch<AgentTemplateDTO>(`/api/v1/agents/${agentId}/templates`, {
-    method: "POST",
-    json: input,
-  });
-}
-
-export function updateAgentTemplateRequest(
-  agentId: string,
-  templateId: string,
-  input: UpdateAgentTemplateInput,
-): Promise<AgentTemplateDTO> {
-  return apiFetch<AgentTemplateDTO>(
-    `/api/v1/agents/${agentId}/templates/${templateId}`,
-    { method: "PATCH", json: input },
-  );
-}
-
-export function deleteAgentTemplateRequest(
-  agentId: string,
-  templateId: string,
-): Promise<void> {
-  return apiFetch<void>(
-    `/api/v1/agents/${agentId}/templates/${templateId}`,
-    { method: "DELETE" },
-  );
 }
