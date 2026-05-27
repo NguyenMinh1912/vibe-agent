@@ -50,7 +50,7 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "code patterns and conventions. Make the smallest change that fully " +
       "satisfies the requirements, and verify it builds before finishing.",
     // Reads context + any plan doc, asks when requirements are ambiguous,
-    // reports progress, and can split work into subtasks.
+    // reports progress, and can split work into sub-issues.
     mcpAllowedTools: [
       "get_current_session_context",
       "get_issue_comments",
@@ -58,8 +58,8 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "get_issue_doc",
       "add_issue_comment",
       "ask_user_question",
-      "create_subtask",
-      "list_subtasks",
+      "create_sub_issue",
+      "list_sub_issues",
     ],
   },
   {
@@ -106,7 +106,7 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "not write code — output a plan a reviewer can sign off on. Save the " +
       'plan as an issue doc titled "Plan".',
     // Writes the plan to a "Plan" issue doc, can break the work into
-    // subtasks, and reads existing context first.
+    // sub-issues, and reads existing context first.
     mcpAllowedTools: [
       "get_current_session_context",
       "get_issue_comments",
@@ -114,7 +114,7 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "get_issue_doc",
       "create_issue_doc",
       "update_issue_doc",
-      "create_subtask",
+      "create_sub_issue",
       "add_issue_comment",
       "ask_user_question",
     ],
