@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ApiClientError } from "@/lib/api-client/fetch";
 import { listIssuesRequest } from "@/lib/api-client/issues";
@@ -66,6 +73,12 @@ export function ProjectIssuesPanel({
   const [selectedViewId, setSelectedViewId] = useState<string>(ALL_VIEW_ID);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // The SSR-supplied `initialIssues` is always unfiltered (the server can't
+  // read the localStorage-persisted view/filter). When a filter is restored
+  // on mount, that list is stale and must not be shown — flip this false so a
+  // loading state renders until the first filtered fetch lands. Starts true so
+  // the no-filter case shows the SSR list immediately and hydration matches.
+  const [filteredListReady, setFilteredListReady] = useState(true);
   // Bumped to force a refetch of the first page — used when an issue
   // create/update fires while a JQL query is active and we can't tell
   // client-side whether the new shape matches the server filter.
@@ -78,34 +91,47 @@ export function ProjectIssuesPanel({
   const hasMore = issues.length < total;
   const filterSet = useMemo(() => new Set(statusFilter), [statusFilter]);
 
-  // Hydrate the persisted filter on mount, then keep localStorage in sync.
-  // parseStatusFilter returns the stable EMPTY_FILTER ref for "none stored"
-  // so this is a no-op when nothing is persisted.
-  useEffect(() => {
+  // Hydrate the persisted status filter and view selection (+ its JQL) on
+  // mount. Runs in a layout effect so the state lands before the browser
+  // paints the hydrated tree: if a filter is restored we swap to a loading
+  // state instead of flashing the unfiltered SSR list. parseStatusFilter
+  // returns the stable EMPTY_FILTER ref for "none stored", so applying it is
+  // a no-op that won't trigger an extra refetch.
+  useLayoutEffect(() => {
     if (typeof window === "undefined") return;
+
+    let nextStatus: IssueStatus[] = EMPTY_FILTER;
     try {
-      const stored = window.localStorage.getItem(STATUS_FILTER_STORAGE_KEY);
-      setStatusFilterState(parseStatusFilter(stored));
+      nextStatus = parseStatusFilter(
+        window.localStorage.getItem(STATUS_FILTER_STORAGE_KEY),
+      );
     } catch {
       // Ignore storage failures (private mode, quota, etc.).
     }
-  }, []);
 
-  // Hydrate the persisted view selection (and its JQL) per project.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
+    let nextJql = "";
     try {
       const raw = window.localStorage.getItem(
         `${VIEW_STORAGE_KEY}:${project.id}`,
       );
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<SelectedView> | null;
-      if (parsed && typeof parsed.id === "string") {
-        setSelectedViewId(parsed.id);
-        if (typeof parsed.jql === "string") setSearchQuery(parsed.jql);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SelectedView> | null;
+        if (parsed && typeof parsed.id === "string") {
+          setSelectedViewId(parsed.id);
+          if (typeof parsed.jql === "string") nextJql = parsed.jql;
+        }
       }
     } catch {
       // Ignore storage / JSON failures.
+    }
+
+    if (nextStatus.length > 0) setStatusFilterState(nextStatus);
+    if (nextJql.length > 0) setSearchQuery(nextJql);
+
+    // A restored filter means the SSR list is stale; hide it behind a loading
+    // state until the fetch the changes above trigger resolves.
+    if (nextStatus.length > 0 || nextJql.length > 0) {
+      setFilteredListReady(false);
     }
   }, [project.id]);
 
@@ -185,6 +211,9 @@ export function ProjectIssuesPanel({
       .finally(() => {
         if (seq !== fetchSeqRef.current) return;
         setRefreshing(false);
+        // The list now reflects the active filter — safe to reveal it (and to
+        // drop the initial loading state restored on mount).
+        setFilteredListReady(true);
       });
   }, [project.id, statusFilter, searchQuery, refreshTick]);
 
@@ -336,6 +365,7 @@ export function ProjectIssuesPanel({
         onSearchQueryChange={setSearchQuery}
         searchError={searchError}
         refreshing={refreshing}
+        initialLoading={!filteredListReady}
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
         selectedViewId={selectedViewId}

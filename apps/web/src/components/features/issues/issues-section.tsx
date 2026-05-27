@@ -39,6 +39,7 @@ export function IssuesSection({
   onSearchQueryChange,
   searchError = null,
   refreshing = false,
+  initialLoading = false,
   onLoadMore,
   onIssueCreated,
   selectedViewId = ALL_VIEW_ID,
@@ -59,6 +60,10 @@ export function IssuesSection({
   onSearchQueryChange: (next: string) => void;
   searchError?: string | null;
   refreshing?: boolean;
+  // True while a persisted filter is being applied on mount but the matching
+  // issues haven't loaded yet. Renders a skeleton instead of the stale,
+  // unfiltered SSR list so cached views don't flash every ticket first.
+  initialLoading?: boolean;
   onLoadMore?: () => void;
   onIssueCreated?: (issue: IssueDTO) => void;
   selectedViewId?: string;
@@ -171,7 +176,9 @@ export function IssuesSection({
         </div>
       </div>
 
-      {view === "kanban" ? (
+      {initialLoading ? (
+        <IssueListSkeleton />
+      ) : view === "kanban" ? (
         <IssueKanban issues={issues} />
       ) : (filterActive || searchActive) && issues.length === 0 && !refreshing ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
@@ -211,6 +218,30 @@ export function IssuesSection({
         </>
       )}
     </section>
+  );
+}
+
+function IssueListSkeleton() {
+  return (
+    <div className="space-y-2" aria-busy="true" aria-label="Loading issues">
+      <div className="flex h-7 items-center gap-2 px-2 sm:gap-3 sm:px-3">
+        <div className="size-4 shrink-0 animate-pulse rounded bg-muted" />
+        <div className="h-3 w-40 animate-pulse rounded bg-muted" />
+      </div>
+      <div className="overflow-hidden rounded-lg border border-border/60">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex animate-pulse items-center gap-3 border-b border-border/60 px-3 py-3 last:border-b-0"
+          >
+            <div className="size-4 shrink-0 rounded bg-muted" />
+            <div className="h-3.5 w-16 shrink-0 rounded bg-muted" />
+            <div className="h-3.5 min-w-0 flex-1 rounded bg-muted" />
+            <div className="h-3.5 w-14 shrink-0 rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
