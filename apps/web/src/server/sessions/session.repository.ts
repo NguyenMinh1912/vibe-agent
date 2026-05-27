@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { agents } from "@/lib/db/schema/agents";
 import { issues } from "@/lib/db/schema/issues";
 import {
   sessions,
@@ -10,12 +11,25 @@ import {
   type Session,
 } from "@/lib/db/schema/sessions";
 
+export type SessionWithAgent = {
+  session: Session;
+  agentName: string | null;
+  agentIcon: string | null;
+};
+
+// Joins the agents table so callers can label sessions with the backing
+// agent's name/icon (LEFT join — sessions without an agent come back null).
 export async function listSessionsByIssue(
   issueId: string,
-): Promise<Session[]> {
+): Promise<SessionWithAgent[]> {
   return db
-    .select()
+    .select({
+      session: sessions,
+      agentName: agents.name,
+      agentIcon: agents.icon,
+    })
     .from(sessions)
+    .leftJoin(agents, eq(sessions.agentId, agents.id))
     .where(eq(sessions.issueId, issueId))
     .orderBy(desc(sessions.createdAt));
 }

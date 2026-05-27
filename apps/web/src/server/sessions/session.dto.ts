@@ -9,7 +9,14 @@ import type {
   SessionKind,
 } from "@/lib/validations/session-schema";
 
-export function toSessionDTO(row: Session): SessionDTO {
+// `agent` carries the backing agent's display fields when the caller has
+// joined the agents table (e.g. the issue's session list that feeds the live
+// terminal card). Omitted everywhere the agent isn't needed — the fields
+// default to null.
+export function toSessionDTO(
+  row: Session,
+  agent?: { name: string | null; icon: string | null } | null,
+): SessionDTO {
   return {
     id: row.id,
     issueId: row.issueId,
@@ -25,6 +32,8 @@ export function toSessionDTO(row: Session): SessionDTO {
     agentRunStatus: row.agentRunStatus as AgentRunStatus,
     currentTask: row.currentTask,
     agentId: row.agentId,
+    agentName: agent?.name ?? null,
+    agentIcon: agent?.icon ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

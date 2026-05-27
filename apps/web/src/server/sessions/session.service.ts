@@ -53,7 +53,9 @@ export async function listSessionsByIssue(
   issueId: string,
 ): Promise<SessionDTO[]> {
   const rows = await listRows(issueId);
-  return rows.map(toSessionDTO);
+  return rows.map(({ session, agentName, agentIcon }) =>
+    toSessionDTO(session, { name: agentName, icon: agentIcon }),
+  );
 }
 
 export async function listAllSessions(): Promise<SessionWithIssueDTO[]> {

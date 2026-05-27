@@ -26,17 +26,22 @@ export function LiveAgentTerminalComment({
   onExpand,
 }: Props) {
   const subtitle = session.branchName ?? session.id.slice(0, 8);
+  const agentName = session.agentName ?? "Agent";
 
   return (
     <div className="flex gap-3">
       <Avatar className="size-7 shrink-0">
         <AvatarFallback className="bg-primary/10 text-primary">
-          <Bot className="size-4" />
+          {session.agentIcon ? (
+            <span className="text-base leading-none">{session.agentIcon}</span>
+          ) : (
+            <Bot className="size-4" />
+          )}
         </AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium">Agent</span>
+          <span className="text-sm font-medium">{agentName}</span>
           <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
             Agent
           </Badge>
