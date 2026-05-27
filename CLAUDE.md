@@ -185,3 +185,32 @@ To spike the SDK against a real worktree:
 ```bash
 pnpm --filter vibe-agent sdk-spike "summarize this repo"
 ```
+
+### Coding-agent runtime — `sdk` vs `cli` (VIBE-243)
+
+Each agent has a `runtime` column (`agents.runtime`, enum `agent_runtime` =
+`"sdk" | "cli"`, default `"sdk"`). It's snapshotted onto the session at
+creation (`sessions.agent_runtime`) so editing the agent never mutates a
+running session. Both runtimes are dispatched through the
+`CodingAgentRuntime` registry (`@vibe/host-protocol` interface; in-process
+impls under `apps/web/src/server/host/runtime/`).
+
+- **`sdk`** — the headless Agent SDK loop described above. Unchanged.
+- **`cli`** — the **interactive `claude` TUI runs as the session's PTY**
+  (not `claude -p`, not the SDK). `startSession` builds the invocation in
+  `cli-launch.ts` (`--session-id <uuid>`, `--model`, `--permission-mode`
+  from the execution mode, optional `--append-system-prompt`, inline
+  `--mcp-config` JSON) and launches it via `startSessionProcess` with the
+  provider's `CLAUDE_CONFIG_DIR` passed through the new `env` field on
+  `processStart`. The user sees and drives it in the browser terminal;
+  keystrokes and PTY resize flow over the existing WS actions.
+
+CLI event reconstruction (no hooks): `cli-transcript.ts` tails claude's
+session JSONL — located deterministically at
+`${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-with-non-alnum→->/<session-id>.jsonl`
+— maps `assistant`/`user` lines to the normal event store (which extracts
+`currentTask` from `TodoWrite`), and derives `agentRunStatus` from the
+assistant `stop_reason` (`running` mid-turn, `idle` on `end_turn`). It's
+**in-process only** today; paired-host reconstruction (host tailer →
+`event_outbox`) is a follow-up. Per-turn auto-commit/comment-reply is
+intentionally not wired for `cli` (interactive, user-driven).
