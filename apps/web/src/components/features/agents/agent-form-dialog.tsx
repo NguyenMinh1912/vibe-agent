@@ -33,6 +33,7 @@ import {
   type AgentDTO,
   type AgentExecutionMode,
   type AgentRuntime,
+  type CliPermissionMode,
   type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
@@ -43,6 +44,8 @@ import { AgentMcpDialog } from "./agent-mcp-dialog";
 import { AgentTemplateDialog } from "./agent-template-dialog";
 import { AgentIconPicker } from "./agent-icon-picker";
 import {
+  CLI_PERMISSION_MODE_LABEL,
+  CLI_PERMISSION_MODE_OPTIONS,
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
 } from "./agent-display";
@@ -134,6 +137,9 @@ export function AgentFormDialog({
   );
   const [runtime, setRuntime] = useState<AgentRuntime>(
     agent?.runtime ?? "sdk",
+  );
+  const [cliPermissionMode, setCliPermissionMode] = useState<CliPermissionMode | null>(
+    agent?.cliPermissionMode ?? null,
   );
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
     initLocalTemplates(agent?.templates ?? []),
@@ -262,6 +268,8 @@ export function AgentFormDialog({
         if (executionMode !== agent.executionMode)
           patch.executionMode = executionMode;
         if (runtime !== agent.runtime) patch.runtime = runtime;
+        if (cliPermissionMode !== (agent.cliPermissionMode ?? null))
+          patch.cliPermissionMode = cliPermissionMode;
         if (promptTemplate !== agent.promptTemplate)
           patch.promptTemplate = promptTemplate;
 
@@ -283,6 +291,7 @@ export function AgentFormDialog({
           model,
           executionMode,
           runtime,
+          cliPermissionMode: cliPermissionMode ?? undefined,
           ...(promptTemplate ? { promptTemplate } : {}),
           ...(pendingMcpTools.length > 0
             ? { mcpAllowedTools: pendingMcpTools }
@@ -448,6 +457,32 @@ export function AgentFormDialog({
                 : "Runs the headless Claude Agent SDK (default)."}
             </p>
           </div>
+
+          {runtime === "cli" ? (
+            <div className="space-y-2">
+              <Label htmlFor="agent-cli-permission-mode">Permission mode</Label>
+              <select
+                id="agent-cli-permission-mode"
+                className={selectClass}
+                value={cliPermissionMode ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCliPermissionMode(v ? (v as CliPermissionMode) : null);
+                }}
+              >
+                <option value="">— derive from execution mode —</option>
+                {CLI_PERMISSION_MODE_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {CLI_PERMISSION_MODE_LABEL[m]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Passed as <code>--permission-mode</code> to the Claude CLI. Leave unset
+                to derive from the execution mode above.
+              </p>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="agent-prompt-template">Prompt template</Label>

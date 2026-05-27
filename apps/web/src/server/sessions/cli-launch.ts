@@ -2,7 +2,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import type { AgentExecutionMode } from "@/lib/validations/agent-schema";
+import type {
+  AgentExecutionMode,
+  CliPermissionMode,
+} from "@/lib/validations/agent-schema";
 import type { RenderedMcpConfig } from "@/server/agents/mcp.service";
 
 import { shellQuote } from "./agent/shell-quote";
@@ -14,19 +17,20 @@ import { shellQuote } from "./agent/shell-quote";
  * interpolated value is single-quote escaped.
  *
  * Mirrors the auth/flags the headless SDK run uses: model, a
- * permission-mode derived from the agent's execution mode, an optional
- * appended system prompt, and an optional MCP config passed inline as a
- * JSON string (no temp file). A fixed `--session-id` is generated so the
- * caller can persist it for resume + transcript discovery.
+ * permission-mode derived from the agent's execution mode (or overridden
+ * via cliPermissionMode), an optional appended system prompt, and an
+ * optional MCP config passed inline as a JSON string (no temp file). A
+ * fixed `--session-id` is generated so the caller can persist it for
+ * resume + transcript discovery.
  */
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 
-// Interactive CLI permission modes (claude --permission-mode):
+// Fallback mapping when cliPermissionMode is not explicitly set:
 //   plan    → plan        (read-only planning)
 //   execute → acceptEdits (auto-accept file edits, still prompts for risky tools)
 //   ask     → default     (prompt in the TUI for approvals)
-const PERMISSION_MODE: Record<AgentExecutionMode, string> = {
+const EXECUTION_MODE_TO_PERMISSION: Record<AgentExecutionMode, CliPermissionMode> = {
   plan: "plan",
   execute: "acceptEdits",
   ask: "default",
@@ -44,12 +48,16 @@ export type CliLaunch = {
 export function buildCliSessionLaunch(args: {
   model: string;
   executionMode: AgentExecutionMode;
+  /** When set, overrides the permission mode derived from executionMode. */
+  cliPermissionMode?: CliPermissionMode | null;
   prompt: string;
   systemPrompt?: string | null;
   mcpConfig?: RenderedMcpConfig | null;
   claudeConfigDir?: string | null;
 }): CliLaunch {
   const claudeSessionId = randomUUID();
+  const permissionMode =
+    args.cliPermissionMode ?? EXECUTION_MODE_TO_PERMISSION[args.executionMode];
 
   const parts = [
     CLAUDE_BIN,
@@ -58,7 +66,7 @@ export function buildCliSessionLaunch(args: {
     "--model",
     shellQuote(args.model),
     "--permission-mode",
-    PERMISSION_MODE[args.executionMode],
+    permissionMode,
   ];
 
   const systemPrompt = args.systemPrompt?.trim();
