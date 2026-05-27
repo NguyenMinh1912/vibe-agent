@@ -63,7 +63,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Search Notion workspaces, read pages and databases, and append content.",
     category: "productivity",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/notion.svg",
     homepageUrl: "https://notion.com",
     docsUrl: "https://developers.notion.com/guides/mcp/get-started-with-mcp",
     transport: "streamable-http",
@@ -77,7 +77,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Read and update Jira issues, Confluence pages, and Compass components.",
     category: "productivity",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/atlassian.svg",
     homepageUrl: "https://atlassian.com",
     docsUrl:
       "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
@@ -92,7 +92,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Manage Asana tasks, projects and portfolios. Tokens are scoped to MCP only.",
     category: "productivity",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/asana.svg",
     homepageUrl: "https://asana.com",
     docsUrl: "https://developers.asana.com/docs/mcp-server",
     transport: "streamable-http",
@@ -106,7 +106,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Read Figma files and design tokens. Requires a client allow-listed by Figma.",
     category: "design",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/figma.svg",
     homepageUrl: "https://figma.com",
     docsUrl: "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/",
     transport: "streamable-http",
@@ -120,7 +120,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Create, edit and search Canva designs from within your agent.",
     category: "design",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/canva.svg",
     homepageUrl: "https://canva.com",
     docsUrl: "https://www.canva.dev/docs/mcp/",
     transport: "streamable-http",
@@ -134,7 +134,7 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     description:
       "Read and update Webflow sites, collections and CMS items via the Data API.",
     category: "design",
-    logoUrl: null,
+    logoUrl: "/mcp-logos/webflow.svg",
     homepageUrl: "https://webflow.com",
     docsUrl: "https://developers.webflow.com/mcp/reference/how-it-works",
     transport: "streamable-http",

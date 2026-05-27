@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Atlassian">
+  <defs>
+    <linearGradient id="atlassian-g" x1="11" y1="6.2" x2="4.6" y2="16.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0052CC"/>
+      <stop offset="0.92" stop-color="#2684FF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#atlassian-g)" d="M7.07 11.42c-.27-.3-.74-.27-.94.08L1.1 20.2a.52.52 0 0 0 .45.79h6.43a.48.48 0 0 0 .44-.27c1.4-2.9.55-7.32-1.35-9.3Z"/>
+  <path fill="#2684FF" d="M11.4 3.27c-1.95 3.05-2.04 6.78-.5 9.98l2.98 5.98c.09.18.27.29.46.29h6.43a.52.52 0 0 0 .45-.79S12.9 4.07 12.65 3.55c-.23-.47-.9-.5-1.25-.28Z"/>
+</svg>
