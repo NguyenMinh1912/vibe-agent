@@ -115,11 +115,17 @@ export {
   AgentLaunchResponseSchema,
   AgentModeSchema,
   AgentModelSchema,
+  AgentRuntimeSchema,
   type AgentLaunchRequest,
   type AgentLaunchResponse,
   type AgentMode,
   type AgentModel,
+  type AgentRuntimeId,
 } from "./schemas/agent";
+export type {
+  CodingAgentRuntime,
+  RuntimeCapabilities,
+} from "./agent-runtime-driver";
 export {
   AgentCleanupRequestSchema,
   type AgentCleanupRequest,

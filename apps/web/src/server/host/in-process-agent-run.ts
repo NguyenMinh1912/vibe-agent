@@ -5,18 +5,20 @@ import type {
   AgentRunChunk,
 } from "@vibe/host-protocol";
 
-import { inProcessStreamSdkRun } from "./in-process-sdk";
+import { getRuntime, runtimeForSession } from "./runtime/registry";
 
 /**
  * In-process equivalent of the host's `agent-events` WS subscription.
- * With the SDK as the only runtime (VIBE-178 Phase 4b) this is a thin
- * adapter that forwards to the SDK driver's async generator. Kept
- * separate from `in-process-agent-runtime.ts` because the HostClient
- * surface separates lifecycle (run/cancel/reattach) from streaming.
+ * Forwards to the async generator of whichever runtime owns the
+ * session's active run. Kept separate from `in-process-agent-runtime.ts`
+ * because the HostClient surface separates lifecycle (run/cancel/reattach)
+ * from streaming. Falls back to the default runtime when no run is
+ * registered yet, preserving the prior "throws if inactive" behavior.
  */
 export async function* inProcessStreamAgentRun(
   params: AgentEventStreamParams,
   signal: AbortSignal,
 ): AsyncGenerator<AgentRunChunk, void, unknown> {
-  yield* inProcessStreamSdkRun(params.sessionId, signal);
+  const runtime = runtimeForSession(params.sessionId) ?? getRuntime("sdk");
+  yield* runtime.stream(params.sessionId, signal);
 }
