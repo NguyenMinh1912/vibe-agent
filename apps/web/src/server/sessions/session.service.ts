@@ -21,6 +21,10 @@ import { findProjectById } from "@/server/projects/project.repository";
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
 import { buildCliSessionLaunch } from "./cli-launch";
+import {
+  startCliTranscriptWatcher,
+  stopCliTranscriptWatcher,
+} from "./cli-transcript";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import {
@@ -203,12 +207,30 @@ export async function startSession(
         }
       : {}),
     // For CLI sessions, persist the generated --session-id so resume-in-
-    // terminal and transcript discovery can find the claude session.
+    // terminal and transcript discovery can find the claude session, and
+    // mark the run "running" — the watcher below flips it to idle when the
+    // first turn ends.
     ...(cliClaudeSessionId
-      ? { agentClaudeSessionId: cliClaudeSessionId }
+      ? {
+          agentClaudeSessionId: cliClaudeSessionId,
+          agentRunStatus: "running" as const,
+        }
       : {}),
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
+
+  // Reconstruct the agent-event stream for CLI sessions by tailing claude's
+  // transcript. In-process only (ambientHostId == null) — when a separate
+  // host owns the PTY the transcript lives there; host-side reconstruction
+  // is a follow-up.
+  if (cliClaudeSessionId && ambientHostId == null) {
+    startCliTranscriptWatcher({
+      sessionId: created.id,
+      claudeSessionId: cliClaudeSessionId,
+      cwd: worktreePath,
+      configDir: agent?.provider?.claudeConfigDir ?? null,
+    });
+  }
 
   if (agent) {
     // Failures here don't fail the session creation — the row already has a
@@ -374,6 +396,11 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   // disabled. cancelAgentRun is a no-op when no run is registered for
   // this session, so it's safe to always call.
   await cancelAgentRun(id);
+
+  // CLI sessions reconstruct events by tailing claude's transcript; stop
+  // that poller so it doesn't keep reading after the PTY is gone. No-op
+  // for non-CLI sessions.
+  stopCliTranscriptWatcher(id);
 
   if (row.processName) {
     await getHostClient().processKill(row.processName);
