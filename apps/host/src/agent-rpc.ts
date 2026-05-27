@@ -129,6 +129,7 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
       name: input.name,
       cwd: input.cwd,
       command: input.command,
+      env: input.env,
       logPath: input.outputPath,
       mode: "pty",
     });

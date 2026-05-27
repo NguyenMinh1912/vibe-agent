@@ -73,6 +73,7 @@ export const inProcessHostClient: HostClient = {
       name: input.name,
       cwd: input.cwd,
       command: input.command,
+      env: input.env,
       logPath: input.outputPath,
       mode: "pty",
     });

@@ -21,6 +21,13 @@ export const ProcessStartRequestSchema = z.object({
   cwd: z.string().min(1),
   /** Command passed to `/bin/sh -c`. */
   command: z.string().min(1),
+  /**
+   * Extra environment variables merged onto the host's env for the spawned
+   * process. Used to pass an agent's credential env / CLAUDE_CONFIG_DIR to
+   * a PTY-launched `claude` CLI without leaking secrets into the command
+   * string or the tailed log. Omitted for plain shell sessions.
+   */
+  env: z.record(z.string(), z.string()).optional(),
   /** Optional initial input; bytes written to the PTY after spawn. */
   initialPrompt: z.string().default(""),
   /** Absolute path the process's stdout+stderr is appended to. */
