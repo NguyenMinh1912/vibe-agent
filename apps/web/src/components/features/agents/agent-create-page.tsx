@@ -19,6 +19,7 @@ import {
   CreateAgentTemplateSchema,
   type AgentConfigTemplateDTO,
   type AgentExecutionMode,
+  type AgentRuntime,
   type AgentTemplateDTO,
 } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
@@ -75,6 +76,7 @@ export function AgentCreatePage({ providers }: Props) {
   const [model, setModel] = useState(() => pickInitialModel(selectedProvider));
   const [executionMode, setExecutionMode] =
     useState<AgentExecutionMode>("execute");
+  const [runtime, setRuntime] = useState<AgentRuntime>("sdk");
   const [promptTemplate, setPromptTemplate] = useState("");
   const [systemPromptTemplate, setSystemPromptTemplate] = useState("");
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>([]);
@@ -164,6 +166,7 @@ export function AgentCreatePage({ providers }: Props) {
         aiProviderId,
         model,
         executionMode,
+        runtime,
         ...(promptTemplate ? { promptTemplate } : {}),
         ...(systemPromptTemplate
           ? { systemPromptTemplate }
@@ -298,6 +301,24 @@ export function AgentCreatePage({ providers }: Props) {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-runtime">Runtime</Label>
+        <select
+          id="agent-runtime"
+          className={selectClass}
+          value={runtime}
+          onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
+        >
+          <option value="sdk">Headless SDK</option>
+          <option value="cli">Interactive CLI</option>
+        </select>
+        <p className="text-xs text-muted-foreground">
+          {runtime === "cli"
+            ? "Runs the interactive `claude` CLI inside the session terminal."
+            : "Runs the headless Claude Agent SDK (default)."}
+        </p>
       </div>
 
       <div className="space-y-2">

@@ -30,6 +30,7 @@ import {
   UpdateAgentSchema,
   type AgentDTO,
   type AgentExecutionMode,
+  type AgentRuntime,
   type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
@@ -203,6 +204,8 @@ function AgentView({
         <dd className="font-mono text-xs">{modelLabel}</dd>
         <dt className="text-muted-foreground">Mode</dt>
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
+        <dt className="text-muted-foreground">Runtime</dt>
+        <dd>{agent.runtime === "cli" ? "Interactive CLI" : "Headless SDK"}</dd>
         <dt className="text-muted-foreground">MCP</dt>
         <dd>
           {agent.mcp.enabled ? (
@@ -330,6 +333,7 @@ function AgentEditForm({
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     agent.executionMode,
   );
+  const [runtime, setRuntime] = useState<AgentRuntime>(agent.runtime);
   const [promptTemplate, setPromptTemplate] = useState(agent.promptTemplate);
   const [systemPromptTemplate, setSystemPromptTemplate] = useState(
     agent.systemPromptTemplate ?? "",
@@ -414,6 +418,7 @@ function AgentEditForm({
       if (model !== agent.model) patch.model = model;
       if (executionMode !== agent.executionMode)
         patch.executionMode = executionMode;
+      if (runtime !== agent.runtime) patch.runtime = runtime;
       if (promptTemplate !== agent.promptTemplate)
         patch.promptTemplate = promptTemplate;
       const nextSystemPrompt = systemPromptTemplate.trim();
@@ -518,6 +523,24 @@ function AgentEditForm({
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-runtime">Runtime</Label>
+        <select
+          id="agent-runtime"
+          className={selectClass}
+          value={runtime}
+          onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
+        >
+          <option value="sdk">Headless SDK</option>
+          <option value="cli">Interactive CLI</option>
+        </select>
+        <p className="text-xs text-muted-foreground">
+          {runtime === "cli"
+            ? "Runs the interactive `claude` CLI inside the session terminal."
+            : "Runs the headless Claude Agent SDK (default)."}
+        </p>
       </div>
 
       <div className="space-y-2">
