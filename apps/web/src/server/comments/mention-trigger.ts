@@ -1,13 +1,9 @@
 import "server-only";
 
 import { parseMentions } from "@/lib/comments/mentions";
-import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
 import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
-import { findTemplateByAgentAndName } from "@/server/agents/agent-template.repository";
-import { findIssueById } from "@/server/issues/issue.repository";
 import { createLogger } from "@/server/log";
-import { findProjectById } from "@/server/projects/project.repository";
 import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
@@ -123,24 +119,6 @@ export async function triggerCommentMentions(
   });
 }
 
-// Extract the first word of message and check if it matches a named template.
-// Returns the template row and remaining message if matched, or null.
-async function resolveTemplateKeyword(
-  agentId: string,
-  message: string,
-): Promise<{ template: { name: string; promptTemplate: string }; rest: string } | null> {
-  if (!message) return null;
-  const spaceIdx = message.indexOf(" ");
-  const keyword = spaceIdx === -1 ? message : message.slice(0, spaceIdx);
-  if (!/^[a-z0-9_-]+$/.test(keyword)) return null;
-
-  const template = await findTemplateByAgentAndName(agentId, keyword);
-  if (!template) return null;
-
-  const rest = spaceIdx === -1 ? "" : message.slice(spaceIdx + 1).trim();
-  return { template, rest };
-}
-
 async function dispatchToAgent(args: {
   issueId: string;
   content: string;
@@ -152,25 +130,11 @@ async function dispatchToAgent(args: {
 
   const { contentWithoutMentions } = parseMentions(content);
 
-  // Check if the message starts with a named template keyword.
-  const templateMatch = await resolveTemplateKeyword(
-    agent.id,
-    contentWithoutMentions,
-  );
-
   const existing = await findLatestAgentSessionByAgent(issueId, agent.id);
 
   if (!existing) {
     // No session yet — start a new one.
-    if (templateMatch) {
-      const started = await startSession({
-        issueId,
-        kind: "agent",
-        agentId: agent.id,
-        promptTemplateOverride: templateMatch.template.promptTemplate,
-      });
-      await handlers.postAck(agent.id, started.id);
-    } else if (contentWithoutMentions) {
+    if (contentWithoutMentions) {
       const started = await startSession({
         issueId,
         kind: "agent",
@@ -196,29 +160,6 @@ async function dispatchToAgent(args: {
       agentId: agent.id,
       sessionId: existing.id,
     });
-    return;
-  }
-
-  if (templateMatch) {
-    const issue = await findIssueById(issueId);
-    const project = issue?.projectId
-      ? await findProjectById(issue.projectId)
-      : null;
-    const prompt = buildAgentPrompt(templateMatch.template.promptTemplate, {
-      issue_id: issue?.id ?? "",
-      issue_key: issue?.key ?? "",
-      title: issue?.title ?? "",
-      description: issue?.description ?? "",
-      user_message: templateMatch.rest,
-      project_id: project?.id ?? "",
-      project_name: project?.name ?? "",
-      agent_id: agent.id,
-      agent_name: agent.name,
-      agent_model: agent.model,
-      agent_execution_mode: agent.executionMode,
-    });
-    await sendAgentMessage(existing.id, { prompt });
-    await handlers.postAck(agent.id, existing.id);
     return;
   }
 

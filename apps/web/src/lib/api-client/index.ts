@@ -58,19 +58,15 @@ export {
 export {
   cloneAgentRequest,
   createAgentRequest,
-  createAgentTemplateRequest,
   deleteAgentRequest,
-  deleteAgentTemplateRequest,
   getAgentMcpConfigRequest,
   getAgentRequest,
   installAgentMcpRequest,
   listAgentsRequest,
-  listAgentTemplatesRequest,
   listMcpToolsRequest,
   uninstallAgentMcpRequest,
   updateAgentMcpRequest,
   updateAgentRequest,
-  updateAgentTemplateRequest,
 } from "./agents";
 export {
   createAiProviderRequest,
@@ -157,13 +153,6 @@ export {
   removeIssueFromCircleRequest,
   updateIssueCircleRequest,
 } from "./issue-circles";
-export {
-  createAgentConfigTemplateRequest,
-  deleteAgentConfigTemplateRequest,
-  getAgentConfigTemplateRequest,
-  listAgentConfigTemplatesRequest,
-  updateAgentConfigTemplateRequest,
-} from "./agent-config-templates";
 export {
   listNotificationsRequest,
   markAllNotificationsReadRequest,
