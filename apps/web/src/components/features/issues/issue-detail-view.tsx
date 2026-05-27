@@ -27,6 +27,7 @@ import {
 } from "./inline-issue-fields";
 import { useIssueDrawer } from "./issue-drawer";
 import { SubIssuesPanel } from "./sub-issues-panel";
+import { useMarkQuestionSeen } from "./use-mark-question-seen";
 import { useProjectIssueTypes } from "./use-project-issue-types";
 
 type Props = {
@@ -40,6 +41,10 @@ export function IssueDetailView({ issue: initial }: Props) {
 
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
   const drawer = useIssueDrawer();
+
+  // Viewing the session detail page clears the agent's pending-question dot
+  // (VIBE-281).
+  useMarkQuestionSeen(issue.id, issue.agent?.hasPendingQuestion ?? false);
   const issueTypes = useProjectIssueTypes(issue.projectId);
   const {
     sessions,

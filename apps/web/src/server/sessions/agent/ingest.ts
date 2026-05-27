@@ -17,6 +17,7 @@ import {
 } from "../agent.repository";
 
 import { deriveCliStatus, finalizeCliTurn } from "./cli-finalize";
+import { applyPendingQuestionForEvent } from "./pending-question";
 import { getAgentBus, getAgentStore } from "./singleton";
 import { updateSessionAndPublish } from "./session-state";
 
@@ -303,6 +304,14 @@ export async function ingestAgentEvents(
     const meta = sessionMeta.get(entry.sessionId);
     if (meta?.runtime === "cli") {
       const status = deriveCliStatus(safePayload);
+      // Mirror the in-process watcher: toggle the pending-question dot as
+      // the turn pauses on / resumes from an AskUserQuestion prompt.
+      await applyPendingQuestionForEvent({
+        sessionId: entry.sessionId,
+        issueId: meta.issueId,
+        event: safePayload,
+        status,
+      });
       if (status && status !== lastCliStatus.get(entry.sessionId)) {
         lastCliStatus.set(entry.sessionId, status);
         try {

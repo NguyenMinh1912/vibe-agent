@@ -4,6 +4,7 @@ import { commentEventBus } from "@/server/comments/comment.events";
 import { sessionEventBus } from "@/server/sessions/session.events";
 
 import { EventNotificationListener } from "../notification.listener";
+import { agentQuestionRule } from "./agent-question-rule";
 import { commentCreatedRule } from "./comment-rule";
 import { sessionRunFinishedRule } from "./session-rule";
 
@@ -18,7 +19,8 @@ export function ensureNotificationListenerWired(): EventNotificationListener {
   if (g.__vibeNotificationListener) return g.__vibeNotificationListener;
   const listener = new EventNotificationListener()
     .bind(commentEventBus, commentCreatedRule)
-    .bind(sessionEventBus, sessionRunFinishedRule);
+    .bind(sessionEventBus, sessionRunFinishedRule)
+    .bind(sessionEventBus, agentQuestionRule);
   g.__vibeNotificationListener = listener;
   return listener;
 }

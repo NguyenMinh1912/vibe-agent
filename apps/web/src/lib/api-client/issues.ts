@@ -96,6 +96,16 @@ export function deleteIssueRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/issues/${id}`, { method: "DELETE" });
 }
 
+// Clears the issue's pending-question dot — called when the user opens the
+// issue drawer or a session detail page (VIBE-281). Idempotent server-side.
+export function markIssueQuestionsSeenRequest(
+  id: string,
+): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>(`/api/v1/issues/${id}/questions/seen`, {
+    method: "POST",
+  });
+}
+
 export type CleanupIssueResponse = {
   removedSessions: number;
 };

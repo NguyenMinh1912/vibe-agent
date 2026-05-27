@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agents } from "@/lib/db/schema/agents";
@@ -32,6 +32,22 @@ export async function listSessionsByIssue(
     .leftJoin(agents, eq(sessions.agentId, agents.id))
     .where(eq(sessions.issueId, issueId))
     .orderBy(desc(sessions.createdAt));
+}
+
+// Sessions of an issue with an outstanding AskUserQuestion prompt. Used to
+// clear the pending-question dot when the user views the issue/session.
+export async function findSessionsWithPendingQuestionByIssue(
+  issueId: string,
+): Promise<Session[]> {
+  return db
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.issueId, issueId),
+        isNotNull(sessions.pendingQuestionAt),
+      ),
+    );
 }
 
 // Most recently updated agent session for the issue. Drives the agent

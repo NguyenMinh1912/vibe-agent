@@ -42,6 +42,7 @@ function sessionToAgentSnapshot(s: Session): IssueAgentSnapshot {
   return {
     status: s.agentRunStatus as AgentRunStatus,
     currentTask: s.currentTask,
+    hasPendingQuestion: s.pendingQuestionAt != null,
     updatedAt: s.updatedAt.toISOString(),
   };
 }

@@ -10,6 +10,7 @@ import type { CliTailStartRequest } from "@vibe/host-protocol";
 
 import { persistAndBroadcast } from "./agent";
 import { deriveCliStatus, finalizeCliTurn } from "./agent/cli-finalize";
+import { applyPendingQuestionForEvent } from "./agent/pending-question";
 import { updateSessionAndPublish } from "./agent/session-state";
 import { findSessionById } from "./session.repository";
 
@@ -121,6 +122,16 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
     }
 
     const status = deriveCliStatus(d);
+    // Toggle the "agent is waiting on you" dot when the turn pauses on /
+    // resumes from an AskUserQuestion prompt. Runs every line (not just on
+    // a status change) because the answer event clears it without moving
+    // the run status off "running".
+    await applyPendingQuestionForEvent({
+      sessionId: args.sessionId,
+      issueId: args.issueId,
+      event: d,
+      status,
+    });
     if (status && status !== lastStatus) {
       lastStatus = status;
       try {

@@ -19,6 +19,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "comment_mention",
   "session_succeeded",
   "session_failed",
+  "agent_question",
 ]);
 
 // What kind of actor caused the event. Lets the UI render an avatar even
