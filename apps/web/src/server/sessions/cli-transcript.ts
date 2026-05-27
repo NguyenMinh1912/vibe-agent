@@ -27,7 +27,8 @@ const POLL_MS = 400;
  * produces: each assistant/user line is persisted via the normal event
  * store (which also extracts `currentTask` from TodoWrite), and the
  * session's `agentRunStatus` is driven from the assistant `stop_reason`
- * (running mid-turn, idle once a turn ends).
+ * (running mid-turn, succeeded once a turn ends — matching the SDK
+ * runtime's terminal run status).
  *
  * In-process only: the transcript lives on whichever machine runs the PTY,
  * so this watcher is meaningful when the web process owns the session.
@@ -126,7 +127,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
         await updateSessionAndPublish(args.sessionId, {
           agentRunStatus: status,
           // A finished turn isn't actively working any todo.
-          ...(status === "idle" ? { currentTask: null } : {}),
+          ...(status === "succeeded" ? { currentTask: null } : {}),
         });
       } catch (err) {
         log.error("failed to update cli run status", err, {
@@ -135,7 +136,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       }
       // A turn that just ended is the CLI equivalent of a finished run:
       // post the agent's final message as a comment and auto-commit.
-      if (status === "idle") {
+      if (status === "succeeded") {
         await finalizeCliTurn(
           {
             sessionId: args.sessionId,
