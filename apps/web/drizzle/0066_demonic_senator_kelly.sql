@@ -1,0 +1,2 @@
+CREATE TYPE "public"."cli_permission_mode" AS ENUM('acceptEdits', 'auto', 'bypassPermissions', 'default', 'dontAsk', 'plan');--> statement-breakpoint
+ALTER TABLE "agents" ADD COLUMN "cli_permission_mode" "cli_permission_mode";

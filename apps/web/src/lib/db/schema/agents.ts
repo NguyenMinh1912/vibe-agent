@@ -16,6 +16,17 @@ export const agentExecutionModeEnum = pgEnum("agent_execution_mode", [
 // See docs Plan (VIBE-243). New values append here as more agents land.
 export const agentRuntimeEnum = pgEnum("agent_runtime", ["sdk", "cli"]);
 
+// The claude CLI --permission-mode values. Only meaningful for cli-runtime
+// agents; ignored by the SDK runtime.
+export const cliPermissionModeEnum = pgEnum("cli_permission_mode", [
+  "acceptEdits",
+  "auto",
+  "bypassPermissions",
+  "default",
+  "dontAsk",
+  "plan",
+]);
+
 export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -28,6 +39,9 @@ export const agents = pgTable("agents", {
   // Coding-agent runtime this agent runs under. Defaults to the headless
   // SDK so existing rows and the create flow keep today's behavior.
   runtime: agentRuntimeEnum("runtime").notNull().default("sdk"),
+  // The claude CLI --permission-mode passed at launch. Only used when
+  // runtime = "cli"; null falls back to the mode derived from executionMode.
+  cliPermissionMode: cliPermissionModeEnum("cli_permission_mode"),
   promptTemplate: text("prompt_template").notNull(),
   // Appended to Claude Code's default system prompt via
   // `--append-system-prompt`. Same `{{variable}}` substitution as

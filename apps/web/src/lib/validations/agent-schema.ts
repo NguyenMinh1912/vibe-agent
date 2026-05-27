@@ -10,6 +10,18 @@ export type AgentExecutionMode = z.infer<typeof AgentExecutionModeSchema>;
 export const AgentRuntimeSchema = z.enum(["sdk", "cli"]);
 export type AgentRuntime = z.infer<typeof AgentRuntimeSchema>;
 
+// The claude CLI --permission-mode values (VIBE-258). Only relevant for
+// cli-runtime agents; the SDK runtime ignores it.
+export const CliPermissionModeSchema = z.enum([
+  "acceptEdits",
+  "auto",
+  "bypassPermissions",
+  "default",
+  "dontAsk",
+  "plan",
+]);
+export type CliPermissionMode = z.infer<typeof CliPermissionModeSchema>;
+
 // Tool name as accepted on the wire. The server validates each entry
 // against the live MCP tool catalog; here we only enforce shape so a
 // stray empty string can't sneak through.
@@ -35,6 +47,8 @@ export const CreateAgentSchema = z.object({
   executionMode: AgentExecutionModeSchema,
   // Defaults to "sdk" server-side when omitted, preserving prior behavior.
   runtime: AgentRuntimeSchema.optional(),
+  // Only used when runtime = "cli". Null/absent means derive from executionMode.
+  cliPermissionMode: CliPermissionModeSchema.nullable().optional(),
   promptTemplate: z.string().trim().max(10_000).optional(),
   // Appended to Claude Code's default system prompt at session launch.
   // Supports the same `{{variable}}` substitution as promptTemplate.
@@ -54,6 +68,7 @@ export const UpdateAgentSchema = z
     model: z.string().trim().min(1).max(100).optional(),
     executionMode: AgentExecutionModeSchema.optional(),
     runtime: AgentRuntimeSchema.optional(),
+    cliPermissionMode: CliPermissionModeSchema.nullable().optional(),
     promptTemplate: z.string().trim().min(1).max(10_000).optional(),
     // Nullable so the UI can clear the field by sending null.
     systemPromptTemplate: z.string().trim().max(10_000).nullable().optional(),
@@ -132,6 +147,7 @@ export type AgentDTO = {
   model: string;
   executionMode: AgentExecutionMode;
   runtime: AgentRuntime;
+  cliPermissionMode: CliPermissionMode | null;
   promptTemplate: string;
   systemPromptTemplate: string | null;
   templates: AgentTemplateDTO[];

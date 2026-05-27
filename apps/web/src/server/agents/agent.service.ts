@@ -9,6 +9,7 @@ import { apiKeys } from "@/lib/db/schema/api-keys";
 import type {
   AgentDTO,
   AgentExecutionMode,
+  CliPermissionMode,
   AgentMcpDTO,
   AgentTemplateDTO,
   CloneAgentInput,
@@ -90,6 +91,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
     runtime: row.runtime,
+    cliPermissionMode: (row.cliPermissionMode as CliPermissionMode) ?? null,
     promptTemplate: row.promptTemplate,
     systemPromptTemplate: row.systemPromptTemplate ?? null,
     templates: templateRows.map(toAgentTemplateDTO),
@@ -149,6 +151,7 @@ export async function createAgent(
     model: input.model,
     executionMode: input.executionMode,
     runtime: input.runtime ?? "sdk",
+    cliPermissionMode: input.cliPermissionMode ?? null,
     promptTemplate: input.promptTemplate ?? "",
     systemPromptTemplate: input.systemPromptTemplate ?? null,
   });
@@ -208,6 +211,7 @@ export async function cloneAgent(
     model: source.model,
     executionMode: source.executionMode,
     runtime: source.runtime,
+    cliPermissionMode: source.cliPermissionMode,
     promptTemplate: source.promptTemplate,
     systemPromptTemplate: source.systemPromptTemplate,
   });

@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/date-format";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 
-import { EXECUTION_MODE_LABEL } from "./agent-display";
+import { CLI_PERMISSION_MODE_LABEL, EXECUTION_MODE_LABEL } from "./agent-display";
 
 type Props = {
   agent: AgentDTO | null;
@@ -131,6 +131,12 @@ function DrawerBody({
         <dd className="font-mono text-xs">{modelLabel}</dd>
         <dt className="text-muted-foreground">Mode</dt>
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
+        {agent.runtime === "cli" && agent.cliPermissionMode ? (
+          <>
+            <dt className="text-muted-foreground">Permission mode</dt>
+            <dd>{CLI_PERMISSION_MODE_LABEL[agent.cliPermissionMode]}</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">MCP</dt>
         <dd>
           {agent.mcp.enabled ? (

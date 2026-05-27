@@ -162,6 +162,7 @@ export async function startSession(
     const launch = buildCliSessionLaunch({
       model: agent.model,
       executionMode: agent.executionMode,
+      cliPermissionMode: agent.cliPermissionMode ?? null,
       prompt: agentPrompt,
       systemPrompt,
       mcpConfig,

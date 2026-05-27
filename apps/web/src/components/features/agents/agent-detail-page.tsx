@@ -31,6 +31,7 @@ import {
   type AgentDTO,
   type AgentExecutionMode,
   type AgentRuntime,
+  type CliPermissionMode,
   type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
@@ -43,6 +44,8 @@ import { CloneAgentDialog } from "./clone-agent-dialog";
 import { DeleteAgentDialog } from "./delete-agent-dialog";
 import { AgentIconPicker, AgentIconDisplay } from "./agent-icon-picker";
 import {
+  CLI_PERMISSION_MODE_LABEL,
+  CLI_PERMISSION_MODE_OPTIONS,
   EXECUTION_MODE_LABEL,
   EXECUTION_MODE_OPTIONS,
 } from "./agent-display";
@@ -206,6 +209,12 @@ function AgentView({
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
         <dt className="text-muted-foreground">Runtime</dt>
         <dd>{agent.runtime === "cli" ? "Interactive CLI" : "Headless SDK"}</dd>
+        {agent.runtime === "cli" && agent.cliPermissionMode ? (
+          <>
+            <dt className="text-muted-foreground">Permission mode</dt>
+            <dd>{CLI_PERMISSION_MODE_LABEL[agent.cliPermissionMode]}</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">MCP</dt>
         <dd>
           {agent.mcp.enabled ? (
@@ -334,6 +343,9 @@ function AgentEditForm({
     agent.executionMode,
   );
   const [runtime, setRuntime] = useState<AgentRuntime>(agent.runtime);
+  const [cliPermissionMode, setCliPermissionMode] = useState<CliPermissionMode | null>(
+    agent.cliPermissionMode ?? null,
+  );
   const [promptTemplate, setPromptTemplate] = useState(agent.promptTemplate);
   const [systemPromptTemplate, setSystemPromptTemplate] = useState(
     agent.systemPromptTemplate ?? "",
@@ -419,6 +431,8 @@ function AgentEditForm({
       if (executionMode !== agent.executionMode)
         patch.executionMode = executionMode;
       if (runtime !== agent.runtime) patch.runtime = runtime;
+      if (cliPermissionMode !== (agent.cliPermissionMode ?? null))
+        patch.cliPermissionMode = cliPermissionMode;
       if (promptTemplate !== agent.promptTemplate)
         patch.promptTemplate = promptTemplate;
       const nextSystemPrompt = systemPromptTemplate.trim();
@@ -542,6 +556,32 @@ function AgentEditForm({
             : "Runs the headless Claude Agent SDK (default)."}
         </p>
       </div>
+
+      {runtime === "cli" ? (
+        <div className="space-y-2">
+          <Label htmlFor="agent-cli-permission-mode">Permission mode</Label>
+          <select
+            id="agent-cli-permission-mode"
+            className={selectClass}
+            value={cliPermissionMode ?? ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCliPermissionMode(v ? (v as CliPermissionMode) : null);
+            }}
+          >
+            <option value="">— derive from execution mode —</option>
+            {CLI_PERMISSION_MODE_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {CLI_PERMISSION_MODE_LABEL[m]}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground">
+            Passed as <code>--permission-mode</code> to the Claude CLI. Leave unset
+            to derive from the execution mode above.
+          </p>
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <Label htmlFor="agent-prompt-template">Prompt template</Label>
