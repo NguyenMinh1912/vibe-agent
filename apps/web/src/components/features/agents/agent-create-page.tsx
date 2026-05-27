@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { AgentTemplate } from "@/lib/agent-catalog";
 import { ApiClientError, createAgentRequest } from "@/lib/api-client";
 import {
   CreateAgentSchema,
@@ -25,6 +26,10 @@ import {
 
 type Props = {
   providers: AiProviderDTO[];
+  // When present, the form starts pre-filled from this catalog template
+  // (see VIBE-278). The user still picks the provider and can edit
+  // everything before creating.
+  template?: AgentTemplate;
 };
 
 const selectClass = cn(
@@ -42,14 +47,21 @@ function pickInitialProviderId(providers: AiProviderDTO[]): string {
   return providers[0]?.id ?? "";
 }
 
-function pickInitialModel(provider: AiProviderDTO | undefined): string {
-  return provider?.models[0]?.name ?? "";
+function pickInitialModel(
+  provider: AiProviderDTO | undefined,
+  modelHint?: string,
+): string {
+  const models = provider?.models ?? [];
+  if (modelHint && models.some((m) => m.name === modelHint)) {
+    return modelHint;
+  }
+  return models[0]?.name ?? "";
 }
 
-export function AgentCreatePage({ providers }: Props) {
+export function AgentCreatePage({ providers, template }: Props) {
   const router = useRouter();
 
-  const [name, setName] = useState("");
+  const [name, setName] = useState(template?.name ?? "");
   const [aiProviderId, setAiProviderId] = useState(() =>
     pickInitialProviderId(providers),
   );
@@ -57,16 +69,27 @@ export function AgentCreatePage({ providers }: Props) {
     () => providers.find((p) => p.id === aiProviderId),
     [providers, aiProviderId],
   );
-  const [model, setModel] = useState(() => pickInitialModel(selectedProvider));
-  const [executionMode, setExecutionMode] =
-    useState<AgentExecutionMode>("execute");
-  const [runtime, setRuntime] = useState<AgentRuntime>("sdk");
-  const [promptTemplate, setPromptTemplate] = useState("");
-  const [systemPromptTemplate, setSystemPromptTemplate] = useState("");
+  const [model, setModel] = useState(() =>
+    pickInitialModel(selectedProvider, template?.modelHint),
+  );
+  const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
+    template?.executionMode ?? "execute",
+  );
+  const [runtime, setRuntime] = useState<AgentRuntime>(
+    template?.runtime ?? "sdk",
+  );
+  const [promptTemplate, setPromptTemplate] = useState(
+    template?.promptTemplate ?? "",
+  );
+  const [systemPromptTemplate, setSystemPromptTemplate] = useState(
+    template?.systemPromptTemplate ?? "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
-  const [pendingMcpTools, setPendingMcpTools] = useState<string[]>([]);
+  const [pendingMcpTools, setPendingMcpTools] = useState<string[]>(
+    template?.mcpAllowedTools ?? [],
+  );
 
   function handleProviderChange(nextId: string) {
     setAiProviderId(nextId);
@@ -89,6 +112,12 @@ export function AgentCreatePage({ providers }: Props) {
         model,
         executionMode,
         runtime,
+        // Carried from the template; the form has no icon input today.
+        ...(template?.icon ? { icon: template.icon } : {}),
+        // Only meaningful for cli runtime; the server ignores it for sdk.
+        ...(runtime === "cli" && template?.cliPermissionMode
+          ? { cliPermissionMode: template.cliPermissionMode }
+          : {}),
         ...(promptTemplate ? { promptTemplate } : {}),
         ...(systemPromptTemplate
           ? { systemPromptTemplate }
