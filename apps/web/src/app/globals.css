@@ -71,7 +71,7 @@
   --editor-statusbar-foreground: var(--primary-foreground);
   --editor-diff-added: oklch(0.94 0.06 145);
   --editor-diff-removed: oklch(0.93 0.06 25);
-  --editor-terminal-background: oklch(0.985 0.003 270);
+  --editor-terminal-background: oklch(0.961 0.002 270);
   --editor-terminal-foreground: var(--foreground);
   --editor-folder-icon: oklch(0.7 0.13 75);
 }
