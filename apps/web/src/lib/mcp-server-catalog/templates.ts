@@ -19,7 +19,9 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     homepageUrl: "https://linear.app",
     docsUrl: "https://linear.app/docs/mcp",
     transport: "streamable-http",
-    url: "https://mcp.linear.app/sse",
+    // Streamable HTTP endpoint. The legacy `/sse` path serves the SSE
+    // transport only and 404s on the POST `initialize` our client sends.
+    url: "https://mcp.linear.app/mcp",
     authOptions: [{ kind: "oauth" }],
     featured: true,
   },
