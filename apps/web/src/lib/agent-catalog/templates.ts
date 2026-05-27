@@ -22,6 +22,17 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "missed edge cases, and unclear logic. For each finding give the " +
       "file:line, why it matters, and a concrete fix. Do not edit code — " +
       "report your findings as a prioritized list.",
+    // Read-only context plus posting findings back as a comment. No
+    // issue/doc mutation — a reviewer reports, it doesn't change scope.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "get_issue_comments",
+      "get_issue_comment",
+      "list_issue_docs",
+      "get_issue_doc",
+      "add_issue_comment",
+      "ask_user_question",
+    ],
   },
   {
     id: "feature-builder",
@@ -38,6 +49,18 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "Implement this feature in {{project_name}}. Follow the existing " +
       "code patterns and conventions. Make the smallest change that fully " +
       "satisfies the requirements, and verify it builds before finishing.",
+    // Reads context + any plan doc, asks when requirements are ambiguous,
+    // reports progress, and can split work into subtasks.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "get_issue_comments",
+      "list_issue_docs",
+      "get_issue_doc",
+      "add_issue_comment",
+      "ask_user_question",
+      "create_subtask",
+      "list_subtasks",
+    ],
   },
   {
     id: "bug-fixer",
@@ -55,6 +78,17 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "changing anything. Apply the minimal fix that addresses the root " +
       "cause (not just the symptom) and confirm the original scenario now " +
       "works.",
+    // Reads the report + comment thread for repro details, asks for
+    // missing steps, and posts back what it found.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "get_issue_comments",
+      "get_issue_comment",
+      "list_issue_docs",
+      "get_issue_doc",
+      "add_issue_comment",
+      "ask_user_question",
+    ],
   },
   {
     id: "planner",
@@ -69,7 +103,21 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
       "Explore the codebase and produce a step-by-step implementation " +
       "plan: the files to touch, the approach, trade-offs, and risks. Do " +
-      "not write code — output a plan a reviewer can sign off on.",
+      "not write code — output a plan a reviewer can sign off on. Save the " +
+      'plan as an issue doc titled "Plan".',
+    // Writes the plan to a "Plan" issue doc, can break the work into
+    // subtasks, and reads existing context first.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "get_issue_comments",
+      "list_issue_docs",
+      "get_issue_doc",
+      "create_issue_doc",
+      "update_issue_doc",
+      "create_subtask",
+      "add_issue_comment",
+      "ask_user_question",
+    ],
   },
   {
     id: "test-writer",
@@ -85,5 +133,15 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "Add tests for the described behavior, covering the happy path and " +
       "the important edge cases. Match the project's existing test style " +
       "and framework, and make sure the suite passes.",
+    // Reads context + the behaviour spec docs, asks when the expected
+    // behaviour is unclear, and reports the coverage it added.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "get_issue_comments",
+      "list_issue_docs",
+      "get_issue_doc",
+      "add_issue_comment",
+      "ask_user_question",
+    ],
   },
 ];
