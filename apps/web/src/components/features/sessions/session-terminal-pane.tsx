@@ -34,6 +34,7 @@ import { resumeAgentInTerminalRequest } from "@/lib/api-client";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { AgentPanel } from "./agent-panel";
+import { SessionStatusLine } from "./session-status-line";
 import { statusBadgeVariant } from "./status";
 
 type Props = {
@@ -97,7 +98,7 @@ export function SessionTerminalPane({
       <Tabs
         value={tab}
         onValueChange={(v) => setTab(v as "agent" | "terminal")}
-        className="flex h-full min-h-0 flex-col"
+        className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background px-2 py-2 sm:gap-3 sm:px-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -193,6 +194,8 @@ export function SessionTerminalPane({
           </div>
         </TabsContent>
       </Tabs>
+
+      <SessionStatusLine session={session} />
 
       <Dialog
         open={confirmDeleteOpen}
