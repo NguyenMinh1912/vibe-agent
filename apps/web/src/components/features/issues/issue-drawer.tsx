@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { SessionsSection } from "@/components/features/sessions";
+import { useSessions } from "@/components/features/sessions/use-sessions";
 import { formatDateTime } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
@@ -304,6 +305,18 @@ function DrawerBody({
 }) {
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
   const drawer = useIssueDrawer();
+  const sessions = useSessions(issue.id);
+
+  // CLI-runtime sessions mid-turn render their interactive terminal inline as
+  // the last comment so the user can watch and approve tool prompts from the
+  // drawer too. The card vanishes when the turn ends (agentRunStatus leaves
+  // "running") and the agent's final comment takes its place.
+  const liveCliSessions = sessions.sessions.filter(
+    (s) =>
+      s.agentRuntime === "cli" &&
+      s.status === "running" &&
+      s.agentRunStatus === "running",
+  );
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
@@ -361,11 +374,18 @@ function DrawerBody({
       <IssuePrSection issue={issue} />
       <SessionsSection
         issue={issue}
+        controller={sessions}
         selectedSessionId={selectedSessionId}
         onSelectSession={onSelectSession}
       />
       <div className="border-t border-border/60 pt-5">
-        <CommentsSection issueId={issue.id} />
+        <CommentsSection
+          issueId={issue.id}
+          liveCliSessions={liveCliSessions}
+          sessionsBusy={sessions.busy}
+          onStopSession={(id) => void sessions.stop(id)}
+          onExpandSession={onSelectSession}
+        />
       </div>
       {error ? (
         <p className="text-sm text-destructive" role="alert">

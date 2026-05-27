@@ -7,16 +7,21 @@ import type { IssueDTO } from "@/lib/validations/issue-schema";
 import { SessionPaneDrawer } from "./session-pane-drawer";
 import { SessionsList } from "./sessions-list";
 import { StartBuildingDialog } from "./start-building-dialog";
-import { useSessions } from "./use-sessions";
+import type { SessionsController } from "./use-sessions";
 
 type Props = {
   issue: Pick<IssueDTO, "id" | "key" | "title" | "description">;
+  // Session state is owned by the parent so siblings (e.g. the comments
+  // section's live CLI terminal) can read the same list without a second
+  // fetch / WebSocket subscription.
+  controller: SessionsController;
   selectedSessionId?: string | null;
   onSelectSession?: (id: string | null) => void;
 };
 
 export function SessionsSection({
   issue,
+  controller,
   selectedSessionId: controlledSelectedId,
   onSelectSession,
 }: Props) {
@@ -30,7 +35,7 @@ export function SessionsSection({
     stop,
     remove,
     replaceSession,
-  } = useSessions(issue.id);
+  } = controller;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
     null,

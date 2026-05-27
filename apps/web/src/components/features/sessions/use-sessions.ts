@@ -179,3 +179,5 @@ export function useSessions(issueId: string) {
     remove,
   };
 }
+
+export type SessionsController = ReturnType<typeof useSessions>;
