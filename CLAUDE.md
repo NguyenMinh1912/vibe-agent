@@ -212,5 +212,10 @@ session JSONL — located deterministically at
 `currentTask` from `TodoWrite`), and derives `agentRunStatus` from the
 assistant `stop_reason` (`running` mid-turn, `idle` on `end_turn`). It's
 **in-process only** today; paired-host reconstruction (host tailer →
-`event_outbox`) is a follow-up. Per-turn auto-commit/comment-reply is
-intentionally not wired for `cli` (interactive, user-driven).
+`event_outbox`) is a follow-up. On each `end_turn` the watcher runs the
+same best-effort finalisation the SDK runner does per run (`finalizeCliTurn`
+in `cli-transcript.ts`): posts the agent's final message as an issue
+comment, auto-commits worktree changes (shared `agent/auto-commit.ts`), and
+bumps an `in_progress` issue to `in_review` (VIBE-246). Since the CLI loop
+is in-process, this only fires when the web process owns the PTY; paired-host
+finalisation rides on the host-tailer follow-up.

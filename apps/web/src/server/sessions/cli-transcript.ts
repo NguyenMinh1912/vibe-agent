@@ -6,8 +6,16 @@ import { join } from "node:path";
 
 import { createLogger } from "@/server/log";
 import type { AgentRunStatus } from "@/lib/validations/session-schema";
+import { createAgentIssueComment } from "@/server/comments";
+import {
+  findIssueById,
+  updateIssue as updateIssueRow,
+} from "@/server/issues/issue.repository";
+import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 
 import { persistAndBroadcast } from "./agent";
+import { autoCommitIssueChanges } from "./agent/auto-commit";
+import { extractAssistantText } from "./agent/finish-comment";
 import { updateSessionAndPublish } from "./agent/session-state";
 
 const log = createLogger("cli-transcript");
@@ -33,6 +41,10 @@ const POLL_MS = 400;
 
 type WatcherArgs = {
   sessionId: string;
+  /** Issue this session belongs to — target for the turn-end comment / commit. */
+  issueId: string;
+  /** Agent driving the session, or null — recorded on the finish comment. */
+  agentId: string | null;
   /** The `--session-id` UUID passed to claude — names the transcript file. */
   claudeSessionId: string;
   /** Worktree the CLI runs in — encodes the transcript's project directory. */
@@ -110,6 +122,41 @@ function deriveStatus(d: Record<string, unknown>): AgentRunStatus | null {
   return null;
 }
 
+// When an interactive CLI turn ends (assistant `end_turn`), run the same
+// best-effort finalisation the SDK runner does per headless run: post the
+// agent's final message as an issue comment, auto-commit any worktree
+// changes, and bump an in_progress issue to in_review. Each step is
+// independent and never throws — a turn-end shouldn't fail because a
+// comment or commit hiccupped.
+async function finalizeCliTurn(
+  args: WatcherArgs,
+  endTurnLine: Record<string, unknown>,
+): Promise<void> {
+  const { sessionId, issueId, agentId } = args;
+  const body = extractAssistantText(endTurnLine)?.trim();
+  if (body) {
+    try {
+      await createAgentIssueComment(issueId, agentId, sessionId, body);
+      // A finished turn that produced a comment is the "ready for review"
+      // signal — bump in_progress issues to in_review. Re-read first so a
+      // concurrent manual status change wins over the bump.
+      const issue = await findIssueById(issueId);
+      if (issue && issue.status === "in_progress") {
+        await updateIssueRow(issueId, { status: "in_review" });
+        await refreshIssueAgentSnapshot(issueId);
+      }
+    } catch (err) {
+      log.error("failed to post cli turn-end comment", err, { sessionId });
+    }
+  }
+
+  try {
+    await autoCommitIssueChanges(issueId);
+  } catch (err) {
+    log.error("failed to auto-commit cli turn-end changes", err, { sessionId });
+  }
+}
+
 export function startCliTranscriptWatcher(args: WatcherArgs): void {
   if (watchers.has(args.sessionId)) return;
   const filePath = transcriptPath(args);
@@ -155,6 +202,9 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
           sessionId: args.sessionId,
         });
       }
+      // A turn that just ended is the CLI equivalent of a finished run:
+      // post the agent's final message as a comment and auto-commit.
+      if (status === "idle") await finalizeCliTurn(args, d);
     }
   }
 
