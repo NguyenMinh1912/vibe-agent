@@ -32,6 +32,8 @@ export async function startSessionProcess(
     sessionId: string;
     cwd: string;
     command: string;
+    /** Extra env merged onto the host env (e.g. CLAUDE_CONFIG_DIR for cli). */
+    env?: Record<string, string>;
   },
 ): Promise<string> {
   const shortName = processName(args.issueKey, args.sessionId);
@@ -42,6 +44,7 @@ export async function startSessionProcess(
       name: preferred,
       cwd: args.cwd,
       command: args.command,
+      env: args.env,
       initialPrompt: "",
       outputPath: logPath(args.sessionId),
     });
@@ -54,6 +57,7 @@ export async function startSessionProcess(
       name: longName,
       cwd: args.cwd,
       command: args.command,
+      env: args.env,
       initialPrompt: "",
       outputPath: logPath(args.sessionId),
     });

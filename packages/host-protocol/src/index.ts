@@ -96,11 +96,13 @@ export {
   ProcessHasRequestSchema,
   ProcessHasResponseSchema,
   ProcessKillRequestSchema,
+  ProcessResizeRequestSchema,
   ProcessStartRequestSchema,
   ProcessWriteRequestSchema,
   type ProcessHasRequest,
   type ProcessHasResponse,
   type ProcessKillRequest,
+  type ProcessResizeRequest,
   type ProcessStartRequest,
   type ProcessWriteRequest,
 } from "./schemas/process";

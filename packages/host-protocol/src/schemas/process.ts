@@ -62,3 +62,13 @@ export const ProcessWriteRequestSchema = z.object({
   data: z.string(),
 });
 export type ProcessWriteRequest = z.infer<typeof ProcessWriteRequestSchema>;
+
+// ---- Resize ---------------------------------------------------------
+
+export const ProcessResizeRequestSchema = z.object({
+  name: z.string().min(1).max(128),
+  /** New PTY dimensions in character cells. No-op for batch processes. */
+  cols: z.number().int().min(1).max(2000),
+  rows: z.number().int().min(1).max(2000),
+});
+export type ProcessResizeRequest = z.infer<typeof ProcessResizeRequestSchema>;
