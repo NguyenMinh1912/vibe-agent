@@ -6,17 +6,12 @@ import { join } from "node:path";
 
 import { createLogger } from "@/server/log";
 import type { AgentRunStatus } from "@/lib/validations/session-schema";
-import { createAgentIssueComment } from "@/server/comments";
-import {
-  findIssueById,
-  updateIssue as updateIssueRow,
-} from "@/server/issues/issue.repository";
-import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
+import type { CliTailStartRequest } from "@vibe/host-protocol";
 
 import { persistAndBroadcast } from "./agent";
-import { autoCommitIssueChanges } from "./agent/auto-commit";
-import { extractAssistantText } from "./agent/finish-comment";
+import { deriveCliStatus, finalizeCliTurn } from "./agent/cli-finalize";
 import { updateSessionAndPublish } from "./agent/session-state";
+import { findSessionById } from "./session.repository";
 
 const log = createLogger("cli-transcript");
 
@@ -36,7 +31,9 @@ const POLL_MS = 400;
  *
  * In-process only: the transcript lives on whichever machine runs the PTY,
  * so this watcher is meaningful when the web process owns the session.
- * Paired-host reconstruction (host tailer → outbox) is a follow-up.
+ * When a separate host owns the PTY the equivalent tailer runs there
+ * (`apps/host/src/agent/cli-tailer.ts`) and ships events through the
+ * agent-events outbox; finalisation then happens in the web ingest path.
  */
 
 type WatcherArgs = {
@@ -91,72 +88,6 @@ function mapLine(d: Record<string, unknown>): StoredEvent | null {
   return null;
 }
 
-function isUserPrompt(message: unknown): boolean {
-  if (!message || typeof message !== "object") return false;
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") return content.trim().length > 0;
-  if (Array.isArray(content)) {
-    // A real user turn carries text; tool results carry tool_result blocks.
-    return content.some(
-      (b) =>
-        typeof b === "string" ||
-        (b && typeof b === "object" && (b as { type?: unknown }).type === "text"),
-    );
-  }
-  return false;
-}
-
-// Turn lifecycle derived from a transcript line:
-//   assistant + stop_reason end_turn/stop_sequence → turn finished (idle)
-//   assistant otherwise (tool_use, max_tokens, streaming) → running
-//   user prompt → running (a new turn just started)
-function deriveStatus(d: Record<string, unknown>): AgentRunStatus | null {
-  if (d.type === "assistant") {
-    const stopReason = (d.message as { stop_reason?: unknown } | undefined)
-      ?.stop_reason;
-    return stopReason === "end_turn" || stopReason === "stop_sequence"
-      ? "idle"
-      : "running";
-  }
-  if (d.type === "user" && isUserPrompt(d.message)) return "running";
-  return null;
-}
-
-// When an interactive CLI turn ends (assistant `end_turn`), run the same
-// best-effort finalisation the SDK runner does per headless run: post the
-// agent's final message as an issue comment, auto-commit any worktree
-// changes, and bump an in_progress issue to in_review. Each step is
-// independent and never throws — a turn-end shouldn't fail because a
-// comment or commit hiccupped.
-async function finalizeCliTurn(
-  args: WatcherArgs,
-  endTurnLine: Record<string, unknown>,
-): Promise<void> {
-  const { sessionId, issueId, agentId } = args;
-  const body = extractAssistantText(endTurnLine)?.trim();
-  if (body) {
-    try {
-      await createAgentIssueComment(issueId, agentId, sessionId, body);
-      // A finished turn that produced a comment is the "ready for review"
-      // signal — bump in_progress issues to in_review. Re-read first so a
-      // concurrent manual status change wins over the bump.
-      const issue = await findIssueById(issueId);
-      if (issue && issue.status === "in_progress") {
-        await updateIssueRow(issueId, { status: "in_review" });
-        await refreshIssueAgentSnapshot(issueId);
-      }
-    } catch (err) {
-      log.error("failed to post cli turn-end comment", err, { sessionId });
-    }
-  }
-
-  try {
-    await autoCommitIssueChanges(issueId);
-  } catch (err) {
-    log.error("failed to auto-commit cli turn-end changes", err, { sessionId });
-  }
-}
-
 export function startCliTranscriptWatcher(args: WatcherArgs): void {
   if (watchers.has(args.sessionId)) return;
   const filePath = transcriptPath(args);
@@ -188,7 +119,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       }
     }
 
-    const status = deriveStatus(d);
+    const status = deriveCliStatus(d);
     if (status && status !== lastStatus) {
       lastStatus = status;
       try {
@@ -204,7 +135,16 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       }
       // A turn that just ended is the CLI equivalent of a finished run:
       // post the agent's final message as a comment and auto-commit.
-      if (status === "idle") await finalizeCliTurn(args, d);
+      if (status === "idle") {
+        await finalizeCliTurn(
+          {
+            sessionId: args.sessionId,
+            issueId: args.issueId,
+            agentId: args.agentId,
+          },
+          d,
+        );
+      }
     }
   }
 
@@ -265,4 +205,27 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
 
 export function stopCliTranscriptWatcher(sessionId: string): void {
   watchers.get(sessionId)?.stop();
+}
+
+/**
+ * In-process implementation of `HostClient.startCliTranscriptTail`. The
+ * wire request carries only the transcript coordinates; the issue/agent
+ * needed for turn-end finalisation are looked up from the session row
+ * (the in-process watcher finalises inline, unlike the paired-host path
+ * which finalises in the web ingest endpoint). No-op if the session
+ * vanished between launch and this call.
+ */
+export async function startCliTranscriptTailInProcess(
+  req: CliTailStartRequest,
+): Promise<void> {
+  const row = await findSessionById(req.sessionId);
+  if (!row) return;
+  startCliTranscriptWatcher({
+    sessionId: req.sessionId,
+    issueId: row.issueId,
+    agentId: row.agentId ?? null,
+    claudeSessionId: req.claudeSessionId,
+    cwd: req.cwd,
+    configDir: req.configDir,
+  });
 }

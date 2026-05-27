@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createLogger } from "@/server/log";
-import { getHostClient } from "@/server/host";
+import type { HostClient } from "@/server/host";
 import { findIssueById } from "@/server/issues/issue.repository";
 
 const log = createLogger("agent-auto-commit");
@@ -9,9 +9,15 @@ const log = createLogger("agent-auto-commit");
 // On a finished turn/run, stage and commit any leftover changes in the
 // issue's worktree so the work doesn't sit dirty waiting on a manual
 // commit. No-op when the worktree is clean or doesn't exist yet. Shared
-// by the SDK runner (per-run) and the CLI transcript watcher (per-turn).
-export async function autoCommitIssueChanges(issueId: string): Promise<void> {
-  const host = getHostClient();
+// by the SDK runner (per-run) and the CLI finalizer (per-turn).
+//
+// The caller passes the host client that owns the issue's worktree
+// (resolve it with `getHostClientForSession`); the worktree lives on the
+// session's host, which is not necessarily the request's ambient host.
+export async function autoCommitIssueChanges(
+  issueId: string,
+  host: HostClient,
+): Promise<void> {
   const status = await host.getScmStatus(issueId).catch((err) => {
     log.error("auto-commit: failed to read scm status", err, { issueId });
     return null;

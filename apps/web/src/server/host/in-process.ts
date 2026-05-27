@@ -30,6 +30,7 @@ import {
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import { processHost } from "@/server/process";
 import * as agent from "@/server/sessions/agent";
+import * as cliTranscript from "@/server/sessions/cli-transcript";
 import * as sessionService from "@/server/sessions/session.service";
 import { ensureIssueWorktree } from "@/server/sessions/worktree";
 import {
@@ -113,6 +114,14 @@ export const inProcessHostClient: HostClient = {
   // the HostClient surface so older callers don't break; the
   // implementation is a no-op.
   cleanupAgent: async () => {},
+
+  // CLI transcript tail — in-process the PTY runs in this process, so we
+  // tail the transcript locally and finalise inline (the web ingest path
+  // is only used when a separate host owns the PTY).
+  startCliTranscriptTail: (input) =>
+    cliTranscript.startCliTranscriptTailInProcess(input),
+  stopCliTranscriptTail: async (sessionId) =>
+    cliTranscript.stopCliTranscriptWatcher(sessionId),
 
   // ---- Lifecycle ------------------------------------------------------
   health: async () => ({

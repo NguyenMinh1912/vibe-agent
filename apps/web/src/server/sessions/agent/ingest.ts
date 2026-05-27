@@ -9,13 +9,23 @@ import { sessions } from "@/lib/db/schema/sessions";
 import { findHostByTokenHash } from "@/server/host-agent/repository";
 import { hashHostKey } from "@/server/host-agent/token";
 
+import type { AgentRunStatus } from "@/lib/validations/session-schema";
+
 import {
   insertAgentEvent,
   nextAgentSeq,
 } from "../agent.repository";
 
+import { deriveCliStatus, finalizeCliTurn } from "./cli-finalize";
 import { getAgentBus, getAgentStore } from "./singleton";
 import { updateSessionAndPublish } from "./session-state";
+
+// Per-session last-known CLI run status, mirroring the in-process
+// watcher's `lastStatus`. Only the running→idle transition triggers
+// turn-end finalisation, so a redelivered (un-acked) event whose status
+// is already recorded won't double-post a comment. Module-level because
+// the web process is the single ingest consumer.
+const lastCliStatus = new Map<string, AgentRunStatus>();
 
 // Recursively replace U+0000 (NUL) inside any string value. Postgres
 // jsonb/text reject NUL bytes ("invalid byte sequence", SQLSTATE 22021)
@@ -160,9 +170,21 @@ export async function ingestAgentEvents(
   // they'll FK-fail on insert and get acked anyway (the host's outbox
   // is allowed to forget them).
   const uniqueSessionIds = Array.from(new Set(batch.map((e) => e.sessionId)));
+  // sessionId → metadata needed for CLI turn-end finalisation. Empty for
+  // unknown sessions (tolerated: their events FK-fail and get acked).
+  const sessionMeta = new Map<
+    string,
+    { issueId: string; agentId: string | null; runtime: string }
+  >();
   if (uniqueSessionIds.length > 0) {
     const owned = await db
-      .select({ id: sessions.id, hostId: sessions.hostId })
+      .select({
+        id: sessions.id,
+        hostId: sessions.hostId,
+        issueId: sessions.issueId,
+        agentId: sessions.agentId,
+        runtime: sessions.agentRuntime,
+      })
       .from(sessions)
       .where(inArray(sessions.id, uniqueSessionIds));
     const foreign = owned.filter(
@@ -172,6 +194,13 @@ export async function ingestAgentEvents(
       throw ApiError.forbidden(
         `host ${authHostId} cannot ingest events for sessions on another host`,
       );
+    }
+    for (const row of owned) {
+      sessionMeta.set(row.id, {
+        issueId: row.issueId,
+        agentId: row.agentId,
+        runtime: row.runtime,
+      });
     }
   }
   const bus = getAgentBus();
@@ -263,6 +292,40 @@ export async function ingestAgentEvents(
           "[ingest] failed to update session currentTask",
           err instanceof Error ? err.message : err,
         );
+      }
+    }
+
+    // Paired-host CLI sessions have no run_status channel (that's the SDK
+    // runtime's path) — instead we reconstruct turn lifecycle from the
+    // relayed transcript events here, mirroring the in-process watcher:
+    // drive agentRunStatus and, on a finished turn, run the same finalise
+    // (issue comment, auto-commit, in_review bump) the SDK runner does.
+    const meta = sessionMeta.get(entry.sessionId);
+    if (meta?.runtime === "cli") {
+      const status = deriveCliStatus(safePayload);
+      if (status && status !== lastCliStatus.get(entry.sessionId)) {
+        lastCliStatus.set(entry.sessionId, status);
+        try {
+          await updateSessionAndPublish(entry.sessionId, {
+            agentRunStatus: status,
+            ...(status === "idle" ? { currentTask: null } : {}),
+          });
+        } catch (err) {
+          console.error(
+            "[ingest] failed to update cli run status",
+            err instanceof Error ? err.message : err,
+          );
+        }
+        if (status === "idle") {
+          await finalizeCliTurn(
+            {
+              sessionId: entry.sessionId,
+              issueId: meta.issueId,
+              agentId: meta.agentId,
+            },
+            safePayload,
+          );
+        }
       }
     }
   }

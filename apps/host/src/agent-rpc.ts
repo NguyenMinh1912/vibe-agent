@@ -5,6 +5,8 @@ import {
   AgentReattachRequestSchema,
   AgentRunRequestSchema,
   BrowseFolderRequestSchema,
+  CliTailStartRequestSchema,
+  CliTailStopRequestSchema,
   CicdCancelRunRequestSchema,
   CicdRemoveWorktreeRequestSchema,
   CicdStartRunRequestSchema,
@@ -24,6 +26,7 @@ import {
   SearchProjectFilesRequestSchema,
 } from "@vibe/host-protocol";
 import type { z } from "zod";
+import { startCliTail, stopCliTail } from "./agent/cli-tailer";
 import {
   cancelAgentRun,
   getAgentContextUsage,
@@ -187,6 +190,17 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   // runtime owns no temp files. The wire stays so older clients still
   // work; the handler is intentionally trivial.
   defineMethod("agent.cleanup", AgentCleanupRequestSchema, async () => null),
+
+  // VIBE-246: tail an interactive cli-runtime session's transcript into
+  // the agent-events outbox so the web finalises it like an SDK run.
+  defineMethod("agent.cliTailStart", CliTailStartRequestSchema, (input) => {
+    startCliTail(input);
+    return null;
+  }),
+  defineMethod("agent.cliTailStop", CliTailStopRequestSchema, (input) => {
+    stopCliTail(input.sessionId);
+    return null;
+  }),
 
   // ---- CI/CD runtime -------------------------------------------------
   defineMethod("cicd.startRun", CicdStartRunRequestSchema, cicdRuntime.startRun),

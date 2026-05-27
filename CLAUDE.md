@@ -205,17 +205,25 @@ impls under `apps/web/src/server/host/runtime/`).
   `processStart`. The user sees and drives it in the browser terminal;
   keystrokes and PTY resize flow over the existing WS actions.
 
-CLI event reconstruction (no hooks): `cli-transcript.ts` tails claude's
-session JSONL — located deterministically at
+CLI event reconstruction (no hooks): a tailer reads claude's session JSONL
+— located deterministically at
 `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-with-non-alnum→->/<session-id>.jsonl`
-— maps `assistant`/`user` lines to the normal event store (which extracts
-`currentTask` from `TodoWrite`), and derives `agentRunStatus` from the
-assistant `stop_reason` (`running` mid-turn, `idle` on `end_turn`). It's
-**in-process only** today; paired-host reconstruction (host tailer →
-`event_outbox`) is a follow-up. On each `end_turn` the watcher runs the
-same best-effort finalisation the SDK runner does per run (`finalizeCliTurn`
-in `cli-transcript.ts`): posts the agent's final message as an issue
-comment, auto-commits worktree changes (shared `agent/auto-commit.ts`), and
-bumps an `in_progress` issue to `in_review` (VIBE-246). Since the CLI loop
-is in-process, this only fires when the web process owns the PTY; paired-host
-finalisation rides on the host-tailer follow-up.
+— and maps `assistant`/`user` lines to the normal event store (which extracts
+`currentTask` from `TodoWrite`). Run status derives from the assistant
+`stop_reason` (`running` mid-turn, `idle` on `end_turn`) via shared
+`deriveCliStatus`/`finalizeCliTurn` in `agent/cli-finalize.ts`. On each
+`end_turn` it runs the same best-effort finalisation the SDK runner does per
+run: posts the agent's final message as an issue comment, auto-commits
+worktree changes (shared `agent/auto-commit.ts`, routed to the session's host
+via `getHostClientForSession`), and bumps an `in_progress` issue to
+`in_review` (VIBE-246).
+
+The tailer runs wherever the PTY lives, dispatched through the
+`HostClient.startCliTranscriptTail`/`stopCliTranscriptTail` methods:
+- **in-process** (`cli-transcript.ts`): the web tails the local file and
+  finalises inline as it sees each `idle` transition.
+- **paired host** (`apps/host/src/agent/cli-tailer.ts`): the host tails the
+  file and appends each line to its `agent_events` + `event_outbox`; the
+  outbox relay ships them to `/agent-events/ingest`, which reconstructs run
+  status and finalises there (`ingest.ts`). No `run_status` flows over this
+  channel — turn lifecycle is derived from the relayed transcript events.
