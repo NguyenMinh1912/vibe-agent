@@ -69,6 +69,26 @@ export async function findSessionById(id: string): Promise<Session | null> {
   return row ?? null;
 }
 
+// Single session joined with its backing agent's display fields. Used by the
+// realtime publish paths so streamed `session.updated` events carry the
+// agent name/icon the live terminal card renders — otherwise the card falls
+// back to a generic "Agent"/bot avatar until the next full refetch.
+export async function findSessionWithAgentById(
+  id: string,
+): Promise<SessionWithAgent | null> {
+  const [row] = await db
+    .select({
+      session: sessions,
+      agentName: agents.name,
+      agentIcon: agents.icon,
+    })
+    .from(sessions)
+    .leftJoin(agents, eq(sessions.agentId, agents.id))
+    .where(eq(sessions.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
 // Most recent agent session on the given issue for the given agent. Used
 // by the comment @mention trigger to decide between resuming an existing
 // session and starting a fresh one.
