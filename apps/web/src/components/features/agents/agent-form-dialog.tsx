@@ -32,6 +32,7 @@ import {
   type AgentConfigTemplateDTO,
   type AgentDTO,
   type AgentExecutionMode,
+  type AgentRuntime,
   type AgentTemplateDTO,
   type UpdateAgentInput,
 } from "@/lib/validations/agent-schema";
@@ -130,6 +131,9 @@ export function AgentFormDialog({
   );
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     agent?.executionMode ?? "execute",
+  );
+  const [runtime, setRuntime] = useState<AgentRuntime>(
+    agent?.runtime ?? "sdk",
   );
   const [localTemplates, setLocalTemplates] = useState<LocalTemplate[]>(() =>
     initLocalTemplates(agent?.templates ?? []),
@@ -257,6 +261,7 @@ export function AgentFormDialog({
         if (model !== agent.model) patch.model = model;
         if (executionMode !== agent.executionMode)
           patch.executionMode = executionMode;
+        if (runtime !== agent.runtime) patch.runtime = runtime;
         if (promptTemplate !== agent.promptTemplate)
           patch.promptTemplate = promptTemplate;
 
@@ -277,6 +282,7 @@ export function AgentFormDialog({
           aiProviderId,
           model,
           executionMode,
+          runtime,
           ...(promptTemplate ? { promptTemplate } : {}),
           ...(pendingMcpTools.length > 0
             ? { mcpAllowedTools: pendingMcpTools }
@@ -423,6 +429,24 @@ export function AgentFormDialog({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="agent-runtime">Runtime</Label>
+            <select
+              id="agent-runtime"
+              className={selectClass}
+              value={runtime}
+              onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
+            >
+              <option value="sdk">Headless SDK</option>
+              <option value="cli">Interactive CLI</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {runtime === "cli"
+                ? "Runs the interactive `claude` CLI inside the session terminal."
+                : "Runs the headless Claude Agent SDK (default)."}
+            </p>
           </div>
 
           <div className="space-y-2">

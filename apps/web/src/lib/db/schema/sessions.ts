@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { agents } from "./agents";
+import { agents, agentRuntimeEnum } from "./agents";
 import { hosts } from "./hosts";
 import { issues } from "./issues";
 
@@ -45,6 +45,10 @@ export const sessions = pgTable("sessions", {
   agentClaudeSessionId: text("agent_claude_session_id"),
   agentModel: text("agent_model"),
   agentMode: text("agent_mode"),
+  // Snapshot of the chosen agent's `runtime` at session-creation time, so
+  // editing the agent later never mutates a running session. Mirrors the
+  // agentModel/agentMode snapshot pattern.
+  agentRuntime: agentRuntimeEnum("agent_runtime").notNull().default("sdk"),
   agentRunStatus: agentRunStatusEnum("agent_run_status")
     .notNull()
     .default("idle"),

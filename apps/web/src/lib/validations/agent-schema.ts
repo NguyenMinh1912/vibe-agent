@@ -5,6 +5,11 @@ import { PaginationSchema } from "./common";
 export const AgentExecutionModeSchema = z.enum(["plan", "execute", "ask"]);
 export type AgentExecutionMode = z.infer<typeof AgentExecutionModeSchema>;
 
+// Coding-agent runtime: "sdk" = headless Claude Agent SDK (default),
+// "cli" = interactive `claude` TUI in the session PTY. See VIBE-243.
+export const AgentRuntimeSchema = z.enum(["sdk", "cli"]);
+export type AgentRuntime = z.infer<typeof AgentRuntimeSchema>;
+
 // Tool name as accepted on the wire. The server validates each entry
 // against the live MCP tool catalog; here we only enforce shape so a
 // stray empty string can't sneak through.
@@ -28,6 +33,8 @@ export const CreateAgentSchema = z.object({
     .min(1, { message: "Model is required" })
     .max(100),
   executionMode: AgentExecutionModeSchema,
+  // Defaults to "sdk" server-side when omitted, preserving prior behavior.
+  runtime: AgentRuntimeSchema.optional(),
   promptTemplate: z.string().trim().max(10_000).optional(),
   // Appended to Claude Code's default system prompt at session launch.
   // Supports the same `{{variable}}` substitution as promptTemplate.
@@ -46,6 +53,7 @@ export const UpdateAgentSchema = z
     aiProviderId: z.string().uuid().optional(),
     model: z.string().trim().min(1).max(100).optional(),
     executionMode: AgentExecutionModeSchema.optional(),
+    runtime: AgentRuntimeSchema.optional(),
     promptTemplate: z.string().trim().min(1).max(10_000).optional(),
     // Nullable so the UI can clear the field by sending null.
     systemPromptTemplate: z.string().trim().max(10_000).nullable().optional(),
@@ -123,6 +131,7 @@ export type AgentDTO = {
   aiProviderId: string;
   model: string;
   executionMode: AgentExecutionMode;
+  runtime: AgentRuntime;
   promptTemplate: string;
   systemPromptTemplate: string | null;
   templates: AgentTemplateDTO[];

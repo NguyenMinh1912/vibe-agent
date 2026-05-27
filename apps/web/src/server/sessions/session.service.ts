@@ -129,7 +129,12 @@ export async function startSession(
     // can show it.
     try {
       const agent = await getAgentById(input.agentId);
-      await updateSession(created.id, { agentId: agent.id });
+      // Snapshot the agent's runtime onto the session so a later edit to the
+      // agent can't change how an already-running session behaves.
+      await updateSession(created.id, {
+        agentId: agent.id,
+        agentRuntime: agent.runtime,
+      });
       const template = input.promptTemplateOverride ?? agent.promptTemplate;
       const prompt = buildAgentPrompt(template, {
         issue_id: issue.id,
