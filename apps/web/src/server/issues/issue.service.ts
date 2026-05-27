@@ -229,12 +229,14 @@ export async function cleanupIssueResources(
   if (!issue) throw ApiError.notFound("Issue not found");
 
   const sessions = await listSessionsByIssue(id);
-  for (const s of sessions) {
-    if (s.processName) {
-      await getHostClient().processKill(s.processName).catch(() => undefined);
+  for (const { session } of sessions) {
+    if (session.processName) {
+      await getHostClient()
+        .processKill(session.processName)
+        .catch(() => undefined);
     }
-    await deleteSessionRow(s.id).catch(() => undefined);
-    publishSessionEvent(id, { type: "session.deleted", sessionId: s.id });
+    await deleteSessionRow(session.id).catch(() => undefined);
+    publishSessionEvent(id, { type: "session.deleted", sessionId: session.id });
   }
 
   const project = await findProjectById(issue.projectId);
@@ -255,9 +257,11 @@ export async function deleteIssue(id: string): Promise<void> {
   // Tear down anything still running on disk before removing the row. The
   // DB cascade will clean up session rows, agent events, and logs.
   const sessions = await listSessionsByIssue(id);
-  for (const s of sessions) {
-    if (s.processName) {
-      await getHostClient().processKill(s.processName).catch(() => undefined);
+  for (const { session } of sessions) {
+    if (session.processName) {
+      await getHostClient()
+        .processKill(session.processName)
+        .catch(() => undefined);
     }
   }
   const project = await findProjectById(issue.projectId);

@@ -78,6 +78,11 @@ export type SessionDTO = {
   // the run isn't actively working on a tracked task.
   currentTask: string | null;
   agentId: string | null;
+  // Display identity of the agent backing this session, resolved from the
+  // agents table. Null when the session has no agent (e.g. plain shell) or
+  // the agent has no custom icon. Used to label the live terminal card.
+  agentName: string | null;
+  agentIcon: string | null;
   createdAt: string;
   updatedAt: string;
 };
