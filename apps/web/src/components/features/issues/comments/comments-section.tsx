@@ -5,19 +5,34 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
+import type { SessionDTO } from "@/lib/validations/session-schema";
 
 import { CommentAgentDrawer } from "./comment-agent-drawer";
 import { CommentForm } from "./comment-form";
 import { CommentItem } from "./comment-item";
+import { LiveAgentTerminalComment } from "./live-agent-terminal-comment";
 import { useComments } from "./use-comments";
 
 const PAGE_SIZE = 4;
 
 type Props = {
   issueId: string;
+  // CLI-runtime sessions currently mid-turn on this issue. Each renders a
+  // live interactive terminal as the last thread item; the card disappears
+  // when the turn ends and the agent's final comment takes its place.
+  liveCliSessions?: SessionDTO[];
+  sessionsBusy?: boolean;
+  onStopSession?: (id: string) => void;
+  onExpandSession?: (id: string) => void;
 };
 
-export function CommentsSection({ issueId }: Props) {
+export function CommentsSection({
+  issueId,
+  liveCliSessions = [],
+  sessionsBusy = false,
+  onStopSession,
+  onExpandSession,
+}: Props) {
   const { user } = useAuth();
   const { comments, loading, error, busy, create, edit, remove } =
     useComments(issueId);
@@ -115,6 +130,22 @@ export function CommentsSection({ issueId }: Props) {
           </ul>
         </div>
       )}
+
+      {liveCliSessions.length > 0 ? (
+        <ul className="space-y-5">
+          {liveCliSessions.map((session) => (
+            <li key={session.id}>
+              <LiveAgentTerminalComment
+                session={session}
+                autoFocus={liveCliSessions.length === 1}
+                busy={sessionsBusy}
+                onStop={(id) => onStopSession?.(id)}
+                onExpand={(id) => onExpandSession?.(id)}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <CommentForm
         rows={3}

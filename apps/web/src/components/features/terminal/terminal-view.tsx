@@ -10,9 +10,14 @@ import { request, subscribe } from "@/lib/ws/client";
 
 type Props = {
   sessionId: string;
+  // Whether to grab keyboard focus when the terminal mounts. Defaults to
+  // true. Set false when several terminals share a screen (e.g. multiple
+  // live CLI cards) so they don't fight over the cursor — the user focuses
+  // one by clicking it.
+  autoFocus?: boolean;
 };
 
-export function TerminalView({ sessionId }: Props) {
+export function TerminalView({ sessionId, autoFocus = true }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<import("@xterm/xterm").Terminal | null>(null);
   const { resolvedTheme } = useTheme();
@@ -66,7 +71,7 @@ export function TerminalView({ sessionId }: Props) {
       } catch {
         // container may not have layout yet — handled by ResizeObserver below.
       }
-      term.focus();
+      if (autoFocus) term.focus();
 
       const resizeObs = new ResizeObserver(() => {
         try {
