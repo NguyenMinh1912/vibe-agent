@@ -18,6 +18,7 @@ import type {
   AgentRunRequest,
   AgentRunResponse,
   CicdStartRunRequest,
+  CliTailStartRequest,
   HealthResponse,
   ListRunningSessionsResponse,
   ProcessStartRequest,
@@ -125,6 +126,18 @@ export interface HostClient {
    * read stderr / extracted result text from the exit chunk.
    */
   cleanupAgent(input: AgentCleanupRequest): Promise<void>;
+
+  /**
+   * Start tailing an interactive `cli`-runtime session's claude
+   * transcript on the host that owns its PTY (VIBE-246). The host maps
+   * each assistant/user line into the agent-events store + outbox so the
+   * web reconstructs the timeline and finalises the turn (issue comment,
+   * auto-commit) the same way the SDK runtime does. The in-process impl
+   * runs the equivalent web-local watcher instead.
+   */
+  startCliTranscriptTail(input: CliTailStartRequest): Promise<void>;
+  /** Stop a tailer started by {@link startCliTranscriptTail}. No-op if none. */
+  stopCliTranscriptTail(sessionId: string): Promise<void>;
 
   // ---- Lifecycle -------------------------------------------------------
   /**

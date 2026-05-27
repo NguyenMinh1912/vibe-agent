@@ -239,6 +239,14 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     cleanupAgent: (input) =>
       rpc<null>("agent.cleanup", input).then(() => undefined),
 
+    // CLI transcript tail — the PTY runs on this host, so the tailer must
+    // too (the transcript file is local to it). Override the in-process
+    // default so we don't tail a non-existent file in the web process.
+    startCliTranscriptTail: (input) =>
+      rpc<null>("agent.cliTailStart", input).then(() => undefined),
+    stopCliTranscriptTail: (sessionId) =>
+      rpc<null>("agent.cliTailStop", { sessionId }).then(() => undefined),
+
     // ---- Filesystem ----------------------------------------------------
 
     browseFolder: (input) => {

@@ -173,6 +173,8 @@ export {
   AgentRunRequestSchema,
   AgentRunResponseSchema,
   AgentRunStatusChunkSchema,
+  CliTailStartRequestSchema,
+  CliTailStopRequestSchema,
   ListActiveAgentRunsResponseSchema,
   type ActiveAgentRun,
   type AgentCancelRequest,
@@ -188,6 +190,8 @@ export {
   type AgentRunRequest,
   type AgentRunResponse,
   type AgentRunStatusChunk,
+  type CliTailStartRequest,
+  type CliTailStopRequest,
   type ListActiveAgentRunsResponse,
 } from "./schemas/agent-runtime";
 export {

@@ -12,7 +12,7 @@ import { env } from "@/config/env";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
-import { getHostClient } from "@/server/host";
+import { getHostClient, getHostClientForSession } from "@/server/host";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
@@ -379,8 +379,13 @@ export class AgentRunner {
 
     if (status === "succeeded") {
       // Auto-commit is best-effort — never fail the run because of it.
-      await finalizeStep("auto-commit", ctx, () =>
-        autoCommitIssueChanges(issueId),
+      // The worktree lives on the session's host (not necessarily the
+      // ambient one), so resolve that host explicitly.
+      await finalizeStep("auto-commit", ctx, async () =>
+        autoCommitIssueChanges(
+          issueId,
+          await getHostClientForSession(sessionId),
+        ),
       );
     }
 

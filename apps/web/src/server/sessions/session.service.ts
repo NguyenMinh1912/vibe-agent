@@ -9,7 +9,11 @@ import type {
 } from "@/lib/validations/session-schema";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
-import { currentHostId, getHostClient } from "@/server/host";
+import {
+  currentHostId,
+  getHostClient,
+  getHostClientForSession,
+} from "@/server/host";
 import { env } from "@/config/env";
 import {
   findIssueById,
@@ -21,10 +25,6 @@ import { findProjectById } from "@/server/projects/project.repository";
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
 import { buildCliSessionLaunch } from "./cli-launch";
-import {
-  startCliTranscriptWatcher,
-  stopCliTranscriptWatcher,
-} from "./cli-transcript";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import {
@@ -220,18 +220,29 @@ export async function startSession(
   if (!updated) throw ApiError.internal("Failed to finalize session");
 
   // Reconstruct the agent-event stream for CLI sessions by tailing claude's
-  // transcript. In-process only (ambientHostId == null) — when a separate
-  // host owns the PTY the transcript lives there; host-side reconstruction
-  // is a follow-up.
-  if (cliClaudeSessionId && ambientHostId == null) {
-    startCliTranscriptWatcher({
-      sessionId: created.id,
-      issueId: issue.id,
-      agentId: agent?.id ?? null,
-      claudeSessionId: cliClaudeSessionId,
-      cwd: worktreePath,
-      configDir: agent?.provider?.claudeConfigDir ?? null,
-    });
+  // transcript. Routed through the host client so it runs wherever the PTY
+  // lives: in-process the web tails locally and finalises inline; on a
+  // paired host the host tails and ships events through the agent-events
+  // outbox, with finalisation happening in the web ingest path.
+  if (cliClaudeSessionId) {
+    try {
+      await host.startCliTranscriptTail({
+        sessionId: created.id,
+        claudeSessionId: cliClaudeSessionId,
+        cwd: worktreePath,
+        configDir: agent?.provider?.claudeConfigDir ?? null,
+      });
+    } catch (err) {
+      // Tailing is best-effort observability — never fail session creation
+      // because the transcript watcher couldn't start.
+      await persistAndBroadcast(created.id, {
+        type: "error",
+        message:
+          err instanceof Error
+            ? `Failed to start transcript tail: ${err.message}`
+            : "Failed to start transcript tail",
+      });
+    }
   }
 
   if (agent) {
@@ -400,9 +411,12 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   await cancelAgentRun(id);
 
   // CLI sessions reconstruct events by tailing claude's transcript; stop
-  // that poller so it doesn't keep reading after the PTY is gone. No-op
-  // for non-CLI sessions.
-  stopCliTranscriptWatcher(id);
+  // that poller (on whichever host owns the PTY) so it doesn't keep
+  // reading after the PTY is gone. No-op for non-CLI sessions / hosts
+  // with no tailer registered.
+  await (await getHostClientForSession(id))
+    .stopCliTranscriptTail(id)
+    .catch(() => undefined);
 
   if (row.processName) {
     await getHostClient().processKill(row.processName);

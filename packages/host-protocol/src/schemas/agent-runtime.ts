@@ -207,3 +207,33 @@ export const AgentEventIngestResponseSchema = z.object({
 export type AgentEventIngestResponse = z.infer<
   typeof AgentEventIngestResponseSchema
 >;
+
+// ---- CLI transcript tail (VIBE-246) -----------------------------------
+
+/**
+ * Start a host-side tailer for an interactive `cli`-runtime session.
+ * Unlike the SDK runtime (which the web drives via `agent.run` +
+ * `agent-events` stream), a CLI session is a plain PTY the host spawned
+ * via `process.start`; the host has no other handle on it. This tells
+ * the host where to find claude's JSONL transcript so it can tail it,
+ * map each assistant/user line into the `agent_events` store, and let
+ * the existing outbox relay ship them to the web ingest endpoint — the
+ * same durable path the SDK runtime uses. The web ingest side derives
+ * run status + finalisation (issue comment, auto-commit) from the
+ * relayed events, so no run_status flows over this channel.
+ */
+export const CliTailStartRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+  /** The `--session-id` UUID passed to claude — names the transcript file. */
+  claudeSessionId: z.string().min(1).max(128),
+  /** Worktree the CLI runs in — encodes the transcript's project directory. */
+  cwd: z.string().min(1),
+  /** Provider CLAUDE_CONFIG_DIR, or null to use ~/.claude. */
+  configDir: z.string().nullable().default(null),
+});
+export type CliTailStartRequest = z.infer<typeof CliTailStartRequestSchema>;
+
+export const CliTailStopRequestSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+});
+export type CliTailStopRequest = z.infer<typeof CliTailStopRequestSchema>;
