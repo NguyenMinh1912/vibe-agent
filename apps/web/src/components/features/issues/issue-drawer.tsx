@@ -29,6 +29,7 @@ import {
 import { SessionsSection } from "@/components/features/sessions";
 import { useSessions } from "@/components/features/sessions/use-sessions";
 import { formatDateTime } from "@/lib/date-format";
+import { cn } from "@/lib/utils";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { subscribe } from "@/lib/ws/client";
@@ -51,6 +52,7 @@ import { OpenInVSCodeButton } from "./open-in-vscode-button";
 import { OpenOnlineEditorButton } from "./open-online-editor-button";
 import { PreviewButton } from "./preview-button";
 import { SubIssuesPanel } from "./sub-issues-panel";
+import { useDrawerWidth } from "./use-drawer-width";
 
 type IssueDrawerControl = {
   openIssue: (issueId: string) => void;
@@ -164,6 +166,8 @@ export function IssueDrawer({
     [openIssue],
   );
 
+  const { width, resizing, startResize } = useDrawerWidth();
+
   const setSelectedSession = useCallback(
     (id: string | null) => {
       setSessionId(id);
@@ -208,8 +212,22 @@ export function IssueDrawer({
         <SheetContent
           side="right"
           className="flex flex-col p-0"
+          style={{ maxWidth: `${width}px` }}
           aria-describedby={undefined}
         >
+          {/* Drag handle pinned to the left edge to resize the drawer. Hidden
+              on touch/narrow viewports where the drawer fills the screen. */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize issue drawer"
+            onPointerDown={startResize}
+            className={cn(
+              "absolute inset-y-0 left-0 z-20 hidden w-1.5 -translate-x-1/2 cursor-col-resize touch-none sm:block",
+              "after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent after:transition-colors hover:after:bg-primary/60",
+              resizing && "after:bg-primary/60",
+            )}
+          />
           <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
             <p className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
               Issue
