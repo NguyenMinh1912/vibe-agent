@@ -226,6 +226,8 @@ export async function startSession(
   if (cliClaudeSessionId && ambientHostId == null) {
     startCliTranscriptWatcher({
       sessionId: created.id,
+      issueId: issue.id,
+      agentId: agent?.id ?? null,
       claudeSessionId: cliClaudeSessionId,
       cwd: worktreePath,
       configDir: agent?.provider?.claudeConfigDir ?? null,
