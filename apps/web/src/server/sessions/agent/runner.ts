@@ -30,6 +30,7 @@ import type {
   RunHandle,
 } from "./agent.types";
 import { autoCommitIssueChanges } from "./auto-commit";
+import { formatCliSubmit } from "./cli-input";
 import { extractRunMeta } from "./extract-meta";
 import {
   formatAgentFinishComment,
@@ -100,6 +101,17 @@ export class AgentRunner {
     if (!row.worktreePath) {
       throw ApiError.unprocessable("Session has no worktree");
     }
+
+    // CLI-runtime sessions ARE the interactive `claude` TUI running as the
+    // PTY — a follow-up message is delivered by typing it into that PTY's
+    // stdin, not by spawning a headless `runAgent` run (the SDK path below).
+    // The transcript tailer (cli-transcript.ts) reconstructs the user +
+    // assistant events and finalises the turn, so we don't append here.
+    if (row.agentRuntime === "cli") {
+      await this.sendCliMessage(sessionId, row.processName, input.prompt);
+      return;
+    }
+
     if (registry.isRunning(sessionId)) {
       throw ApiError.conflict("Agent is already running for this session");
     }
@@ -203,6 +215,26 @@ export class AgentRunner {
       agentId: row.agentId,
       fromOffset: 0,
     });
+  }
+
+  // Delivers a follow-up message to a cli-runtime session by typing it into
+  // the interactive `claude` TUI's PTY stdin. We mark the session "running"
+  // (so the UI shows busy and the mention "is running" gate holds until the
+  // turn ends) and route the write through the host that OWNS the PTY — the
+  // ambient host would be wrong for a session bound to a paired host. The
+  // user + assistant events and turn-end finalisation are reconstructed by
+  // the transcript tailer, so there's nothing to append or attach here.
+  private async sendCliMessage(
+    sessionId: string,
+    processName: string | null,
+    prompt: string,
+  ): Promise<void> {
+    if (!processName) {
+      throw ApiError.unprocessable("Session is not running");
+    }
+    await updateSessionAndPublish(sessionId, { agentRunStatus: "running" });
+    const host = await getHostClientForSession(sessionId);
+    await host.processWrite(processName, formatCliSubmit(prompt));
   }
 
   // Subscribes to the host's `agent-events` stream for a single run.
