@@ -41,8 +41,28 @@ export function TerminalView({ sessionId }: Props) {
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(container);
+
+      // Forward the fitted dimensions to the PTY so server-side programs
+      // (notably the interactive `claude` TUI) render at the right size.
+      // Deduped so we only send on an actual change.
+      let lastCols = 0;
+      let lastRows = 0;
+      const sendResize = () => {
+        const { cols, rows } = term;
+        if (cols < 1 || rows < 1) return;
+        if (cols === lastCols && rows === lastRows) return;
+        lastCols = cols;
+        lastRows = rows;
+        void request("session-terminal-resize", {
+          sessionId,
+          cols,
+          rows,
+        }).catch(() => undefined);
+      };
+
       try {
         fit.fit();
+        sendResize();
       } catch {
         // container may not have layout yet — handled by ResizeObserver below.
       }
@@ -51,6 +71,7 @@ export function TerminalView({ sessionId }: Props) {
       const resizeObs = new ResizeObserver(() => {
         try {
           fit.fit();
+          sendResize();
         } catch {
           // ignore, we'll retry on the next observation
         }

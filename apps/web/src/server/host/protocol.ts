@@ -75,6 +75,7 @@ export interface HostClient {
   processHas(name: string): Promise<boolean>;
   processKill(name: string): Promise<void>;
   processWrite(name: string, data: string): Promise<void>;
+  processResize(name: string, cols: number, rows: number): Promise<void>;
 
   /**
    * SSE-formatted ReadableStream of a process's output (`data:
@@ -179,6 +180,7 @@ export interface HostClient {
   findActivePreviewSession(issueId: string): Promise<SessionDTO | null>;
   stopSession(id: string): Promise<SessionDTO>;
   sendInput(id: string, data: string): Promise<void>;
+  resizeSession(id: string, cols: number, rows: number): Promise<void>;
   streamSessionOutput(
     id: string,
     signal: AbortSignal,

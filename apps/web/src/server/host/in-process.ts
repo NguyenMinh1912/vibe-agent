@@ -94,6 +94,10 @@ export const inProcessHostClient: HostClient = {
     const handle = processHost.get(name);
     if (handle) handle.write(data);
   },
+  processResize: async (name, cols, rows) => {
+    const handle = processHost.get(name);
+    if (handle) handle.resize(cols, rows);
+  },
   streamProcessOutput: async (name, outputPath, signal) =>
     inProcessStreamProcessOutput(name, outputPath, signal),
 
@@ -142,6 +146,8 @@ export const inProcessHostClient: HostClient = {
     sessionService.findActivePreviewSession(issueId),
   stopSession: (id) => sessionService.stopSession(id),
   sendInput: (id, data) => sessionService.sendInput(id, data),
+  resizeSession: (id, cols, rows) =>
+    sessionService.resizeSession(id, cols, rows),
   streamSessionOutput: (id, signal) =>
     sessionService.streamSessionOutput(id, signal),
 

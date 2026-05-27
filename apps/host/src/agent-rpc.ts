@@ -17,6 +17,7 @@ import {
   ProcessHasRequestSchema,
   ProcessKillRequestSchema,
   ProcessStartRequestSchema,
+  ProcessResizeRequestSchema,
   ProcessWriteRequestSchema,
   PROTOCOL_VERSION,
   RemoveIssueWorktreeRequestSchema,
@@ -153,6 +154,11 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   defineMethod("process.write", ProcessWriteRequestSchema, (input) => {
     const handle = processHost.get(input.name);
     if (handle) handle.write(input.data);
+    return null;
+  }),
+  defineMethod("process.resize", ProcessResizeRequestSchema, (input) => {
+    const handle = processHost.get(input.name);
+    if (handle) handle.resize(input.cols, input.rows);
     return null;
   }),
 

@@ -63,6 +63,7 @@ export type StreamParams = {
 
 export const ACTION_KINDS = [
   "session-terminal-input",
+  "session-terminal-resize",
   "global-terminal-input",
   "agent-send-message",
   "agent-cancel-run",
@@ -74,6 +75,11 @@ export const ActionParamsSchema = {
   "session-terminal-input": z.object({
     sessionId: z.string().min(1),
     data: z.string(),
+  }),
+  "session-terminal-resize": z.object({
+    sessionId: z.string().min(1),
+    cols: z.number().int().min(1).max(2000),
+    rows: z.number().int().min(1).max(2000),
   }),
   "global-terminal-input": z.object({
     terminalId: z.string().min(1),
