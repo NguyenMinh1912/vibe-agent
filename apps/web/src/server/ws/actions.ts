@@ -23,6 +23,14 @@ const handlers: {
     return null;
   },
 
+  "session-terminal-resize": async ({ sessionId, cols, rows }) => {
+    const ctx = await getHostContextForSession(sessionId);
+    await withHostContext(ctx, () =>
+      ctx.client.resizeSession(sessionId, cols, rows),
+    );
+    return null;
+  },
+
   "global-terminal-input": async ({ terminalId, data }, { session }) => {
     const ctx = await getHostContextForUser(session.user.id);
     await withHostContext(ctx, () =>

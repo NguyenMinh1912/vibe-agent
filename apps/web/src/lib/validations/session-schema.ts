@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { AgentRuntime } from "./agent-schema";
+
 export const SessionStatusSchema = z.enum([
   "pending",
   "running",
@@ -68,6 +70,9 @@ export type SessionDTO = {
   agentClaudeSessionId: string | null;
   agentModel: AgentModel | null;
   agentMode: AgentMode | null;
+  // Snapshot of the agent's runtime ("sdk" | "cli") captured at session
+  // creation. Defaults to "sdk" for sessions started without an agent.
+  agentRuntime: AgentRuntime;
   agentRunStatus: AgentRunStatus;
   // Latest in-progress todo from the agent's TodoWrite stream — null when
   // the run isn't actively working on a tracked task.

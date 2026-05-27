@@ -89,6 +89,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
     aiProviderId: row.aiProviderId,
     model: row.model,
     executionMode: row.executionMode as AgentExecutionMode,
+    runtime: row.runtime,
     promptTemplate: row.promptTemplate,
     systemPromptTemplate: row.systemPromptTemplate ?? null,
     templates: templateRows.map(toAgentTemplateDTO),
@@ -147,6 +148,7 @@ export async function createAgent(
     aiProviderId: input.aiProviderId,
     model: input.model,
     executionMode: input.executionMode,
+    runtime: input.runtime ?? "sdk",
     promptTemplate: input.promptTemplate ?? "",
     systemPromptTemplate: input.systemPromptTemplate ?? null,
   });
@@ -205,6 +207,7 @@ export async function cloneAgent(
     aiProviderId: source.aiProviderId,
     model: source.model,
     executionMode: source.executionMode,
+    runtime: source.runtime,
     promptTemplate: source.promptTemplate,
     systemPromptTemplate: source.systemPromptTemplate,
   });

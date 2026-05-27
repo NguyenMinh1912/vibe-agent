@@ -53,7 +53,11 @@ export function SessionTerminalPane({
   onSessionUpdate,
 }: Props) {
   const isPreview = session.kind === "preview";
-  const defaultTab = isPreview ? "terminal" : "agent";
+  // CLI-runtime agents drive their work in the PTY itself, so the terminal
+  // is the primary surface. Preview sessions are terminal-only too. SDK
+  // agents default to the headless agent panel.
+  const isCli = session.agentRuntime === "cli";
+  const defaultTab = isPreview || isCli ? "terminal" : "agent";
   const [tab, setTab] = useState<"agent" | "terminal">(defaultTab);
   const [prevSessionId, setPrevSessionId] = useState(session.id);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -97,7 +101,7 @@ export function SessionTerminalPane({
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background px-2 py-2 sm:gap-3 sm:px-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <TabsList>
-              {isPreview ? null : (
+              {isPreview || isCli ? null : (
                 <TabsTrigger value="agent">
                   <Bot className="size-3.5" />{" "}
                   <span className="hidden sm:inline">Headless agent</span>
@@ -168,7 +172,7 @@ export function SessionTerminalPane({
           </div>
         </div>
 
-        {isPreview ? null : (
+        {isPreview || isCli ? null : (
           <TabsContent value="agent" forceMount className="overflow-hidden">
             <AgentPanel
               session={session}

@@ -25,6 +25,7 @@ import {
   type OpenEditorRequest,
   type ProcessHasRequest,
   type ProcessKillRequest,
+  type ProcessResizeRequest,
   type ProcessStartRequest,
   type ProcessWriteRequest,
   type SearchProjectFilesRequest,
@@ -167,6 +168,8 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     rpc<null>("process.kill", body).then(() => undefined);
   const processWriteRpc = (body: ProcessWriteRequest) =>
     rpc<null>("process.write", body).then(() => undefined);
+  const processResizeRpc = (body: ProcessResizeRequest) =>
+    rpc<null>("process.resize", body).then(() => undefined);
 
   // Avoid colliding with an orphaned handle from a previous boot — same
   // logic the in-process impl uses.
@@ -193,6 +196,8 @@ export function createWsRpcHostClient(hostId: string): HostClient {
     processHas: async (name) => (await processHas({ name })).exists,
     processKill: (name) => processKill({ name }),
     processWrite: (name, data) => processWriteRpc({ name, data }),
+    processResize: (name, cols, rows) =>
+      processResizeRpc({ name, cols, rows }),
     streamProcessOutput: async (name, outputPath, signal) =>
       terminalOutputSseStream(name, outputPath, signal),
 

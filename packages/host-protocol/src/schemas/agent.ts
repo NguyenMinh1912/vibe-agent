@@ -10,7 +10,19 @@ export type AgentMode = z.infer<typeof AgentModeSchema>;
 export const AgentModelSchema = z.string().min(1).max(128);
 export type AgentModel = z.infer<typeof AgentModelSchema>;
 
+// Which coding-agent runtime executes the run. "sdk" = headless Claude
+// Agent SDK query() loop (default); "cli" = interactive `claude` TUI in
+// the session PTY (VIBE-243). New runtimes append here.
+export const AgentRuntimeSchema = z.enum(["sdk", "cli"]);
+export type AgentRuntimeId = z.infer<typeof AgentRuntimeSchema>;
+
 export const AgentLaunchRequestSchema = z.object({
+  /**
+   * Coding-agent runtime the run dispatches to. Optional on the wire so
+   * existing callers stay backward-compatible; the runtime registry treats
+   * an absent value as "sdk".
+   */
+  runtime: AgentRuntimeSchema.optional(),
   /** Used in tmux session naming + temp-file paths. Must be uniquely-shaped. */
   sessionId: z.string().min(1).max(128),
   /** Used in the tmux session name for at-a-glance identification in `tmux ls`. */

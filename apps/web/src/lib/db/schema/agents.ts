@@ -10,6 +10,12 @@ export const agentExecutionModeEnum = pgEnum("agent_execution_mode", [
   "ask",
 ]);
 
+// Which coding-agent runtime a session for this agent runs under:
+//   "sdk" — headless Claude Agent SDK query() loop (the default).
+//   "cli" — the interactive `claude` TUI inside the session's PTY.
+// See docs Plan (VIBE-243). New values append here as more agents land.
+export const agentRuntimeEnum = pgEnum("agent_runtime", ["sdk", "cli"]);
+
 export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -19,6 +25,9 @@ export const agents = pgTable("agents", {
     .references(() => aiProviders.id, { onDelete: "restrict" }),
   model: text("model").notNull(),
   executionMode: agentExecutionModeEnum("execution_mode").notNull(),
+  // Coding-agent runtime this agent runs under. Defaults to the headless
+  // SDK so existing rows and the create flow keep today's behavior.
+  runtime: agentRuntimeEnum("runtime").notNull().default("sdk"),
   promptTemplate: text("prompt_template").notNull(),
   // Appended to Claude Code's default system prompt via
   // `--append-system-prompt`. Same `{{variable}}` substitution as

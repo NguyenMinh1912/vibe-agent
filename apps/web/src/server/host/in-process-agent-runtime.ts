@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { SDKControlGetContextUsageResponse } from "@anthropic-ai/claude-agent-sdk";
 import type {
   ActiveAgentRun,
   AgentReattachRequest,
@@ -8,34 +7,30 @@ import type {
   AgentRunResponse,
 } from "@vibe/host-protocol";
 
-import {
-  cancelSdkRunInProcess,
-  getSdkContextUsageInProcess,
-  isSdkRunActiveInProcess,
-  listSdkRunsInProcess,
-  startSdkAgentRunInProcess,
-} from "./in-process-sdk";
+import { getRuntime, listAllActiveRuns, runtimeForSession } from "./runtime/registry";
 
 /**
- * In-process mirror of `apps/host/src/agent/runtime.ts`. With the SDK
- * runtime as the only path (VIBE-178 Phase 4b), this module is a thin
- * adapter over `in-process-sdk.ts`. It still exists separately because
- * `HostClient` and its in-process implementation talk in
- * `AgentRunRequest` / `AgentRunResponse` (the wire protocol) while
- * `in-process-sdk` works in domain types.
+ * In-process mirror of `apps/host/src/agent/runtime.ts`. Dispatches each
+ * lifecycle call to a `CodingAgentRuntime` resolved from the runtime
+ * registry — by `spec.runtime` for a fresh run, or by which runtime owns
+ * the session's active run for the session-scoped operations.
+ *
+ * It still exists separately from the runtimes themselves because
+ * `HostClient` talks in `AgentRunRequest` / `AgentRunResponse` (the wire
+ * protocol) while each runtime works in its own domain types.
  */
 
 export async function startAgentRunInProcess(
   spec: AgentRunRequest,
 ): Promise<AgentRunResponse> {
-  if (isSdkRunActiveInProcess(spec.sessionId)) {
+  if (runtimeForSession(spec.sessionId)) {
     throw new Error(`agent run already active for session ${spec.sessionId}`);
   }
-  return startSdkAgentRunInProcess(spec);
+  return getRuntime(spec.runtime).start(spec);
 }
 
 /**
- * Reattach is impossible for SDK runs — the runner lives in this
+ * Reattach is impossible for in-process runs — the runner lives in this
  * process and dies with it. The web reconciler marks orphaned rows as
  * failed at startup; nothing else calls this.
  */
@@ -46,28 +41,27 @@ export function reattachAgentRunInProcess(_req: AgentReattachRequest): void {
 export async function cancelAgentRunInProcess(
   sessionId: string,
 ): Promise<void> {
-  await cancelSdkRunInProcess(sessionId);
+  await runtimeForSession(sessionId)?.cancel(sessionId);
 }
 
 export function isAgentRunActiveInProcess(sessionId: string): boolean {
-  return isSdkRunActiveInProcess(sessionId);
+  return runtimeForSession(sessionId) !== undefined;
 }
 
 export function listActiveAgentRunsInProcess(): ActiveAgentRun[] {
-  return listSdkRunsInProcess().map((entry) => ({
-    sessionId: entry.sessionId,
-    processName: entry.processName,
-    startedAt: new Date(entry.startedAt).toISOString(),
-  }));
+  return listAllActiveRuns();
 }
 
 /**
  * Live `/context` breakdown for a session's running in-process agent.
- * Returns null when there's no active run (session stopped, never
- * started, or already finalized).
+ * Returns null when there's no active run, or when the owning runtime
+ * doesn't support context usage. Callers cast the opaque value to the
+ * concrete shape at the read site.
  */
 export async function getAgentContextUsageInProcess(
   sessionId: string,
-): Promise<SDKControlGetContextUsageResponse | null> {
-  return getSdkContextUsageInProcess(sessionId);
+): Promise<unknown | null> {
+  const runtime = runtimeForSession(sessionId);
+  if (!runtime) return null;
+  return runtime.getContextUsage(sessionId);
 }

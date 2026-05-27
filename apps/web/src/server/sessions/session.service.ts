@@ -7,8 +7,10 @@ import type {
   SessionKind,
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
-import { getAgentById } from "@/server/agents/agent.service";
+import { renderMcpConfig } from "@/server/agents";
+import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { currentHostId, getHostClient } from "@/server/host";
+import { env } from "@/config/env";
 import {
   findIssueById,
   updateIssue as updateIssueRow,
@@ -18,6 +20,11 @@ import { findProjectById } from "@/server/projects/project.repository";
 
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
+import { buildCliSessionLaunch } from "./cli-launch";
+import {
+  startCliTranscriptWatcher,
+  stopCliTranscriptWatcher,
+} from "./cli-transcript";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import {
@@ -96,6 +103,75 @@ export async function startSession(
   const worktreePath = issueWorktreePath(project.repoPath, issue.key);
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
+
+  // Resolve the agent (if any) up front — its runtime decides whether the
+  // session's PTY runs a plain shell (with a headless SDK run fired
+  // out-of-band) or the interactive `claude` CLI directly.
+  const agent = input.agentId
+    ? await findAgentWithProviderById(input.agentId)
+    : null;
+
+  // The opening prompt, shared by both runtimes (sent to the SDK run, or
+  // handed to the CLI as its first turn). Empty when there's no agent.
+  const agentPrompt = agent
+    ? buildAgentPrompt(input.promptTemplateOverride ?? agent.promptTemplate, {
+        issue_id: issue.id,
+        issue_key: issue.key,
+        title: issue.title,
+        description: issue.description ?? "",
+        user_message: "",
+        project_id: project.id,
+        project_name: project.name,
+        agent_id: agent.id,
+        agent_name: agent.name,
+        agent_model: agent.model,
+        agent_execution_mode: agent.executionMode,
+      })
+    : "";
+
+  // Pick the PTY command. A "cli" agent runs `claude` interactively; every
+  // other session gets a login shell.
+  let command = SHELL_COMMAND;
+  let launchEnv: Record<string, string> | undefined;
+  let cliClaudeSessionId: string | undefined;
+  if (agent && agent.runtime === "cli") {
+    const systemPromptTemplate = agent.systemPromptTemplate?.trim();
+    const systemPrompt = systemPromptTemplate
+      ? buildAgentPrompt(systemPromptTemplate, {
+          issue_id: issue.id,
+          issue_key: issue.key,
+          title: issue.title,
+          description: issue.description ?? "",
+          user_message: "",
+          project_id: project.id,
+          project_name: project.name,
+          agent_id: agent.id,
+          agent_name: agent.name,
+          agent_model: agent.model,
+          agent_execution_mode: agent.executionMode,
+        })
+      : null;
+    const mcpConfig =
+      agent.mcpToken && agent.mcpAllowedTools.length > 0
+        ? renderMcpConfig({
+            token: agent.mcpToken,
+            baseUrl: env.VIBE_WEB_URL,
+            sessionId: created.id,
+          })
+        : null;
+    const launch = buildCliSessionLaunch({
+      model: agent.model,
+      executionMode: agent.executionMode,
+      prompt: agentPrompt,
+      systemPrompt,
+      mcpConfig,
+      claudeConfigDir: agent.provider?.claudeConfigDir ?? null,
+    });
+    command = launch.command;
+    launchEnv = launch.env;
+    cliClaudeSessionId = launch.claudeSessionId;
+  }
+
   let name: string;
   try {
     await ensureIssueWorktree({
@@ -106,7 +182,8 @@ export async function startSession(
       issueKey: issue.key,
       sessionId: created.id,
       cwd: worktreePath,
-      command: SHELL_COMMAND,
+      command,
+      env: launchEnv,
     });
   } catch (err) {
     // Worktree is shared across sessions for this issue — leave it intact.
@@ -119,39 +196,58 @@ export async function startSession(
     branchName,
     processName: name,
     status: "running",
+    // Snapshot the agent's runtime + model/mode onto the session so a later
+    // edit to the agent can't change how an already-running session behaves.
+    ...(agent
+      ? {
+          agentId: agent.id,
+          agentRuntime: agent.runtime,
+          agentModel: agent.model,
+          agentMode: executionModeToAgentMode(agent.executionMode),
+        }
+      : {}),
+    // For CLI sessions, persist the generated --session-id so resume-in-
+    // terminal and transcript discovery can find the claude session, and
+    // mark the run "running" — the watcher below flips it to idle when the
+    // first turn ends.
+    ...(cliClaudeSessionId
+      ? {
+          agentClaudeSessionId: cliClaudeSessionId,
+          agentRunStatus: "running" as const,
+        }
+      : {}),
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
 
-  if (input.agentId) {
-    // Look up the agent and auto-fire the first headless message. Failures
-    // here don't fail the session creation — the row already has a worktree
-    // and a terminal; we just surface the error as an agent event so the UI
-    // can show it.
+  // Reconstruct the agent-event stream for CLI sessions by tailing claude's
+  // transcript. In-process only (ambientHostId == null) — when a separate
+  // host owns the PTY the transcript lives there; host-side reconstruction
+  // is a follow-up.
+  if (cliClaudeSessionId && ambientHostId == null) {
+    startCliTranscriptWatcher({
+      sessionId: created.id,
+      claudeSessionId: cliClaudeSessionId,
+      cwd: worktreePath,
+      configDir: agent?.provider?.claudeConfigDir ?? null,
+    });
+  }
+
+  if (agent) {
+    // Failures here don't fail the session creation — the row already has a
+    // worktree and a terminal; we just surface the error as an agent event.
     try {
-      const agent = await getAgentById(input.agentId);
-      await updateSession(created.id, { agentId: agent.id });
-      const template = input.promptTemplateOverride ?? agent.promptTemplate;
-      const prompt = buildAgentPrompt(template, {
-        issue_id: issue.id,
-        issue_key: issue.key,
-        title: issue.title,
-        description: issue.description ?? "",
-        user_message: "",
-        project_id: project.id,
-        project_name: project.name,
-        agent_id: agent.id,
-        agent_name: agent.name,
-        agent_model: agent.model,
-        agent_execution_mode: agent.executionMode,
-      });
-      await sendAgentMessage(created.id, {
-        prompt,
-        model: agent.model,
-        mode: executionModeToAgentMode(agent.executionMode),
-      });
-      // Picking an agent and dispatching the first run flips a fresh
-      // backlog issue into "in_progress". Other statuses are user-driven,
-      // so we leave them alone.
+      // SDK agents fire the first headless run out-of-band. CLI agents are
+      // already running `claude` with the prompt in their PTY, so there's
+      // nothing more to dispatch.
+      if (agent.runtime === "sdk") {
+        await sendAgentMessage(created.id, {
+          prompt: agentPrompt,
+          model: agent.model,
+          mode: executionModeToAgentMode(agent.executionMode),
+        });
+      }
+      // Picking an agent flips a fresh backlog issue into "in_progress".
+      // Other statuses are user-driven, so we leave them alone.
       if (issue.status === "backlog") {
         await updateIssueRow(issue.id, { status: "in_progress" });
         await refreshIssueAgentSnapshot(issue.id);
@@ -301,6 +397,11 @@ export async function stopSession(id: string): Promise<SessionDTO> {
   // this session, so it's safe to always call.
   await cancelAgentRun(id);
 
+  // CLI sessions reconstruct events by tailing claude's transcript; stop
+  // that poller so it doesn't keep reading after the PTY is gone. No-op
+  // for non-CLI sessions.
+  stopCliTranscriptWatcher(id);
+
   if (row.processName) {
     await getHostClient().processKill(row.processName);
   }
@@ -334,6 +435,19 @@ export async function sendInput(id: string, data: string): Promise<void> {
     throw ApiError.unprocessable("Session is not running");
   }
   await getHostClient().processWrite(row.processName, data);
+}
+
+export async function resizeSession(
+  id: string,
+  cols: number,
+  rows: number,
+): Promise<void> {
+  const row = await findSessionById(id);
+  if (!row) throw ApiError.notFound("Session not found");
+  if (!row.processName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+  await getHostClient().processResize(row.processName, cols, rows);
 }
 
 export async function streamSessionOutput(

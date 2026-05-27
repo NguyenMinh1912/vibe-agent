@@ -21,6 +21,7 @@ export function toSessionDTO(row: Session): SessionDTO {
     agentClaudeSessionId: row.agentClaudeSessionId,
     agentModel: (row.agentModel as AgentModel | null) ?? null,
     agentMode: (row.agentMode as AgentMode | null) ?? null,
+    agentRuntime: row.agentRuntime,
     agentRunStatus: row.agentRunStatus as AgentRunStatus,
     currentTask: row.currentTask,
     agentId: row.agentId,
