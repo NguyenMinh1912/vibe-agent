@@ -4,6 +4,7 @@ import { Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AgentPanel } from "@/components/features/sessions/agent-panel";
+import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ApiClientError, getSessionRequest } from "@/lib/api-client";
@@ -77,7 +78,15 @@ export function CommentAgentDrawer({ sessionId, onClose }: Props) {
         </div>
         <div className="min-h-0 flex-1">
           {session ? (
-            <AgentPanel session={session} onSessionUpdate={setSession} />
+            session.agentRuntime === "cli" ? (
+              // CLI agents drive their work in the PTY, so the interactive
+              // terminal is the right surface here — not the headless panel.
+              <div className="h-full min-h-0">
+                <TerminalView sessionId={session.id} />
+              </div>
+            ) : (
+              <AgentPanel session={session} onSessionUpdate={setSession} />
+            )
           ) : error ? (
             <p
               role="alert"

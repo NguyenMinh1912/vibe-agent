@@ -85,6 +85,17 @@ export function IssueDetailView({ issue: initial }: Props) {
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
     : null;
 
+  // CLI-runtime sessions mid-turn: their interactive terminal renders inline
+  // as the last comment so the user can watch and approve tool prompts. The
+  // card vanishes when the turn ends (agentRunStatus leaves "running") and the
+  // agent's final comment takes its place.
+  const liveCliSessions = sessions.filter(
+    (s) =>
+      s.agentRuntime === "cli" &&
+      s.status === "running" &&
+      s.agentRunStatus === "running",
+  );
+
   // The PreviewButton (sibling component) creates a session via its own API
   // call and then sets `?session=<id>`. When that id isn't in our cached list
   // yet, refetch so the new session shows up and the terminal pane opens.
@@ -210,7 +221,13 @@ export function IssueDetailView({ issue: initial }: Props) {
       />
 
       <div className="border-t border-border/60 p-4 sm:p-5">
-        <CommentsSection issueId={issue.id} />
+        <CommentsSection
+          issueId={issue.id}
+          liveCliSessions={liveCliSessions}
+          sessionsBusy={busy}
+          onStopSession={(id) => void stop(id)}
+          onExpandSession={setSelectedSession}
+        />
       </div>
 
       {error ? (
