@@ -33,10 +33,15 @@ function isUserPrompt(message: unknown): boolean {
 
 /**
  * Turn lifecycle derived from a stored CLI event (`{ type, message }`):
- *   assistant + stop_reason end_turn/stop_sequence → turn finished (idle)
+ *   assistant + stop_reason end_turn/stop_sequence → turn finished (succeeded)
  *   assistant otherwise (tool_use, max_tokens, streaming) → running
  *   user prompt → running (a new turn just started)
  *   anything else → null (no status signal)
+ *
+ * A finished interactive turn maps to "succeeded" (not "idle") so the CLI
+ * runtime reports the same terminal run status as the SDK runtime's
+ * end-of-run — the UI badge, mention gating, and issue-list status all
+ * treat a done CLI turn exactly like a done headless run (VIBE-253).
  *
  * Works on both the raw transcript line (web in-process watcher) and the
  * relayed stored event (paired-host ingest) — both carry `type` +
@@ -49,7 +54,7 @@ export function deriveCliStatus(event: unknown): AgentRunStatus | null {
     const stopReason = (d.message as { stop_reason?: unknown } | undefined)
       ?.stop_reason;
     return stopReason === "end_turn" || stopReason === "stop_sequence"
-      ? "idle"
+      ? "succeeded"
       : "running";
   }
   if (d.type === "user" && isUserPrompt(d.message)) return "running";

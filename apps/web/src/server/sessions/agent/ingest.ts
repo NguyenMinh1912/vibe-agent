@@ -21,7 +21,7 @@ import { getAgentBus, getAgentStore } from "./singleton";
 import { updateSessionAndPublish } from "./session-state";
 
 // Per-session last-known CLI run status, mirroring the in-process
-// watcher's `lastStatus`. Only the running→idle transition triggers
+// watcher's `lastStatus`. Only the running→succeeded transition triggers
 // turn-end finalisation, so a redelivered (un-acked) event whose status
 // is already recorded won't double-post a comment. Module-level because
 // the web process is the single ingest consumer.
@@ -308,7 +308,7 @@ export async function ingestAgentEvents(
         try {
           await updateSessionAndPublish(entry.sessionId, {
             agentRunStatus: status,
-            ...(status === "idle" ? { currentTask: null } : {}),
+            ...(status === "succeeded" ? { currentTask: null } : {}),
           });
         } catch (err) {
           console.error(
@@ -316,7 +316,7 @@ export async function ingestAgentEvents(
             err instanceof Error ? err.message : err,
           );
         }
-        if (status === "idle") {
+        if (status === "succeeded") {
           await finalizeCliTurn(
             {
               sessionId: entry.sessionId,

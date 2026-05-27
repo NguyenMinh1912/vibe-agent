@@ -210,7 +210,8 @@ CLI event reconstruction (no hooks): a tailer reads claude's session JSONL
 `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-with-non-alnum→->/<session-id>.jsonl`
 — and maps `assistant`/`user` lines to the normal event store (which extracts
 `currentTask` from `TodoWrite`). Run status derives from the assistant
-`stop_reason` (`running` mid-turn, `idle` on `end_turn`) via shared
+`stop_reason` (`running` mid-turn, `succeeded` on `end_turn` — the same
+terminal status the SDK runtime reports, VIBE-253) via shared
 `deriveCliStatus`/`finalizeCliTurn` in `agent/cli-finalize.ts`. On each
 `end_turn` it runs the same best-effort finalisation the SDK runner does per
 run: posts the agent's final message as an issue comment, auto-commits
@@ -221,7 +222,7 @@ via `getHostClientForSession`), and bumps an `in_progress` issue to
 The tailer runs wherever the PTY lives, dispatched through the
 `HostClient.startCliTranscriptTail`/`stopCliTranscriptTail` methods:
 - **in-process** (`cli-transcript.ts`): the web tails the local file and
-  finalises inline as it sees each `idle` transition.
+  finalises inline as it sees each `succeeded` (turn-end) transition.
 - **paired host** (`apps/host/src/agent/cli-tailer.ts`): the host tails the
   file and appends each line to its `agent_events` + `event_outbox`; the
   outbox relay ships them to `/agent-events/ingest`, which reconstructs run

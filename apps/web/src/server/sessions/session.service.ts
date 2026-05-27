@@ -208,8 +208,8 @@ export async function startSession(
       : {}),
     // For CLI sessions, persist the generated --session-id so resume-in-
     // terminal and transcript discovery can find the claude session, and
-    // mark the run "running" — the watcher below flips it to idle when the
-    // first turn ends.
+    // mark the run "running" — the watcher below flips it to succeeded when
+    // the first turn ends.
     ...(cliClaudeSessionId
       ? {
           agentClaudeSessionId: cliClaudeSessionId,
