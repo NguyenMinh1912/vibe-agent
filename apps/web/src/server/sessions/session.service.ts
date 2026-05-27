@@ -270,7 +270,13 @@ export async function startSession(
       }
       const reread = await findSessionById(created.id);
       if (reread) {
-        const dto = toSessionDTO(reread);
+        // Pass the agent's display fields so the streamed event (and the
+        // live terminal card it drives) shows the right avatar/name without
+        // waiting for a full session-list refetch.
+        const dto = toSessionDTO(reread, {
+          name: agent.name,
+          icon: agent.icon,
+        });
         publishSessionEvent(issue.id, { type: "session.created", session: dto });
         return dto;
       }
@@ -283,7 +289,10 @@ export async function startSession(
     }
   }
 
-  const dto = toSessionDTO(updated);
+  const dto = toSessionDTO(
+    updated,
+    agent ? { name: agent.name, icon: agent.icon } : null,
+  );
   publishSessionEvent(issue.id, { type: "session.created", session: dto });
   return dto;
 }

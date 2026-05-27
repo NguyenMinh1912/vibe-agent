@@ -5,7 +5,10 @@ import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 
 import { toSessionDTO } from "../session.dto";
 import { publishSessionEvent } from "../session.events";
-import { updateSession } from "../session.repository";
+import {
+  findSessionWithAgentById,
+  updateSession,
+} from "../session.repository";
 
 // Updates the session row and pushes a `session.updated` event to any
 // issue-scoped subscribers, so the sessions list can show run-status badges
@@ -18,9 +21,18 @@ export async function updateSessionAndPublish(
 ): Promise<void> {
   const updated = await updateSession(sessionId, patch);
   if (!updated) return;
+  // Re-read with the agent join so the streamed event keeps the agent's
+  // name/icon — without it the live terminal card would revert to a generic
+  // "Agent"/bot avatar on every mid-run status/task update.
+  const withAgent = await findSessionWithAgentById(sessionId);
   publishSessionEvent(updated.issueId, {
     type: "session.updated",
-    session: toSessionDTO(updated),
+    session: withAgent
+      ? toSessionDTO(withAgent.session, {
+          name: withAgent.agentName,
+          icon: withAgent.agentIcon,
+        })
+      : toSessionDTO(updated),
   });
   if (
     Object.prototype.hasOwnProperty.call(patch, "agentRunStatus") ||
