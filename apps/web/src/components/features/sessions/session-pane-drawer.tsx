@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 
+import { useDrawerWidth } from "@/components/features/issues/use-drawer-width";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
@@ -32,6 +33,11 @@ export function SessionPaneDrawer({
   // a loader until it's there — no extra fetch needed.
   const resolved = session;
 
+  // Match the issue drawer's persisted width so opening a session keeps the
+  // same panel size the user dragged the issue drawer to (shared localStorage
+  // key via useDrawerWidth).
+  const { width } = useDrawerWidth();
+
   return (
     <Sheet
       open={Boolean(sessionId)}
@@ -42,6 +48,7 @@ export function SessionPaneDrawer({
       <SheetContent
         side="right"
         className="flex flex-col p-0"
+        style={{ maxWidth: `${width}px` }}
         aria-describedby={undefined}
       >
         <SheetTitle className="sr-only">Session</SheetTitle>
