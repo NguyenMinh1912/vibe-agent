@@ -161,7 +161,7 @@ const updateIssueTool: ToolDefinition = {
   },
 };
 
-const CreateSubtaskArgs = z.object({
+const CreateSubIssueArgs = z.object({
   parentIssueId: z
     .string()
     .uuid({ message: "parentIssueId must be a UUID" }),
@@ -183,10 +183,10 @@ const CreateSubtaskArgs = z.object({
   typeId: z.string().uuid().optional(),
 });
 
-const createSubtaskTool: ToolDefinition = {
-  name: "create_subtask",
+const createSubIssueTool: ToolDefinition = {
+  name: "create_sub_issue",
   description:
-    "Create a child issue under an existing parent issue. The new subtask inherits the parent's project. Returns the created subtask.",
+    "Create a child issue (sub-issue) under an existing parent issue. The new sub-issue inherits the parent's project. Returns the created sub-issue.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -195,13 +195,13 @@ const createSubtaskTool: ToolDefinition = {
       parentIssueId: {
         type: "string",
         format: "uuid",
-        description: "ID of the parent issue. The subtask will be created in the parent's project.",
+        description: "ID of the parent issue. The sub-issue will be created in the parent's project.",
       },
       title: {
         type: "string",
         minLength: 1,
         maxLength: 200,
-        description: "Short, single-line title for the subtask.",
+        description: "Short, single-line title for the sub-issue.",
       },
       description: {
         type: "string",
@@ -227,7 +227,7 @@ const createSubtaskTool: ToolDefinition = {
     },
   },
   async handler(actor, rawArgs) {
-    const input = parseArgs("create_subtask", CreateSubtaskArgs, rawArgs);
+    const input = parseArgs("create_sub_issue", CreateSubIssueArgs, rawArgs);
     await assertCanAccessIssue(
       actor.user.id,
       actor.user.role,
@@ -255,7 +255,7 @@ const createSubtaskTool: ToolDefinition = {
   },
 };
 
-const ListSubtasksArgs = z.object({
+const ListSubIssuesArgs = z.object({
   parentIssueId: z
     .string()
     .uuid({ message: "parentIssueId must be a UUID" }),
@@ -263,10 +263,10 @@ const ListSubtasksArgs = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });
 
-const listSubtasksTool: ToolDefinition = {
-  name: "list_subtasks",
+const listSubIssuesTool: ToolDefinition = {
+  name: "list_sub_issues",
   description:
-    "List direct children (subtasks) of an issue. Paginated; defaults to page 1 with 20 items.",
+    "List direct children (sub-issues) of an issue. Paginated; defaults to page 1 with 20 items.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -275,7 +275,7 @@ const listSubtasksTool: ToolDefinition = {
       parentIssueId: {
         type: "string",
         format: "uuid",
-        description: "ID of the parent issue whose subtasks should be listed.",
+        description: "ID of the parent issue whose sub-issues should be listed.",
       },
       page: {
         type: "integer",
@@ -291,7 +291,7 @@ const listSubtasksTool: ToolDefinition = {
     },
   },
   async handler(actor, rawArgs) {
-    const input = parseArgs("list_subtasks", ListSubtasksArgs, rawArgs);
+    const input = parseArgs("list_sub_issues", ListSubIssuesArgs, rawArgs);
     await assertCanAccessIssue(
       actor.user.id,
       actor.user.role,
@@ -307,7 +307,7 @@ const listSubtasksTool: ToolDefinition = {
     });
     const summary =
       result.items.length === 0
-        ? "(no subtasks)"
+        ? "(no sub-issues)"
         : result.items
             .map(
               (i) =>
@@ -329,6 +329,6 @@ const listSubtasksTool: ToolDefinition = {
 export const issuesTools: ReadonlyArray<ToolDefinition> = [
   createIssueTool,
   updateIssueTool,
-  createSubtaskTool,
-  listSubtasksTool,
+  createSubIssueTool,
+  listSubIssuesTool,
 ];
