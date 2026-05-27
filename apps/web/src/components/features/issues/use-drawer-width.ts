@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+
+import { createSharedStore, useStore } from "@/hooks/use-shared-store";
+import { readLocalStorage, writeLocalStorage } from "@/lib/local-storage";
 
 const STORAGE_KEY = "vibe-agent:issue-drawer-width";
 const MIN_WIDTH = 360;
@@ -21,26 +24,22 @@ function clampWidth(width: number): number {
 }
 
 function readStoredWidth(): number {
-  if (typeof window === "undefined") return DEFAULT_WIDTH;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_WIDTH;
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isNaN(parsed)) return DEFAULT_WIDTH;
-    return clampWidth(parsed);
-  } catch {
-    return DEFAULT_WIDTH;
-  }
+  const raw = readLocalStorage(STORAGE_KEY);
+  if (!raw) return DEFAULT_WIDTH;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isNaN(parsed) ? DEFAULT_WIDTH : clampWidth(parsed);
 }
 
-function persistWidth(width: number) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, String(width));
-  } catch {
-    // Ignore storage failures (private mode, quota, etc.)
-  }
-}
+// Shared stores so every consumer of `useDrawerWidth` — the issue drawer that
+// owns the resize handle plus the session detail drawer that only mirrors the
+// width — reflects a single live value. Per-component `useState` read storage
+// once at mount and drifted: resizing the issue drawer left an already-mounted
+// session drawer on its stale width until it remounted. (VIBE-268)
+const widthStore = createSharedStore<number>({
+  serverValue: DEFAULT_WIDTH,
+  init: readStoredWidth,
+});
+const resizingStore = createSharedStore<boolean>({ serverValue: false });
 
 export type DrawerWidthControls = {
   /** Current cap to apply as the drawer's `max-width` (in px). */
@@ -53,20 +52,19 @@ export type DrawerWidthControls = {
 
 /**
  * Drag-to-resize width for the right-side issue drawer, persisted to
- * localStorage. The drawer keeps `w-full` and we only drive its `max-width`,
- * so the value still collapses to the viewport on narrow screens.
+ * localStorage and shared across every consumer via {@link createSharedStore}.
+ * The drawer keeps `w-full` and we only drive its `max-width`, so the value
+ * still collapses to the viewport on narrow screens.
  */
 export function useDrawerWidth(): DrawerWidthControls {
-  // The drawer subtree renders client-side (its parent reads
-  // `useSearchParams`), so a lazy initializer can safely read storage without
-  // risking a hydration mismatch on the server-rendered markup.
-  const [width, setWidth] = useState<number>(() => readStoredWidth());
-  const [resizing, setResizing] = useState(false);
+  const width = useStore(widthStore);
+  const resizing = useStore(resizingStore);
   const widthRef = useRef(width);
+  widthRef.current = width;
 
   const startResize = useCallback((event: React.PointerEvent) => {
     event.preventDefault();
-    setResizing(true);
+    resizingStore.set(true);
   }, []);
 
   useEffect(() => {
@@ -77,11 +75,11 @@ export function useDrawerWidth(): DrawerWidthControls {
       // moves left: width = viewport width − pointer x.
       const next = clampWidth(window.innerWidth - event.clientX);
       widthRef.current = next;
-      setWidth(next);
+      widthStore.set(next);
     };
     const stop = () => {
-      setResizing(false);
-      persistWidth(widthRef.current);
+      resizingStore.set(false);
+      writeLocalStorage(STORAGE_KEY, String(widthRef.current));
     };
 
     window.addEventListener("pointermove", handleMove);

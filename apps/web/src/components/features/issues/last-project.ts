@@ -1,19 +1,11 @@
+import { readLocalStorage, writeLocalStorage } from "@/lib/local-storage";
+
 const STORAGE_KEY = "vibe-agent:last-project-id";
 
 export function rememberLastProjectId(projectId: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, projectId);
-  } catch {
-    // Ignore storage failures (private mode, quota, etc.).
-  }
+  writeLocalStorage(STORAGE_KEY, projectId);
 }
 
 export function readLastProjectId(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return readLocalStorage(STORAGE_KEY);
 }
