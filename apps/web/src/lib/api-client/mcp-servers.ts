@@ -1,6 +1,9 @@
+import type { McpCatalogEntryDTO } from "@/lib/mcp-server-catalog";
 import type {
   AgentMcpServerDTO,
   CreateMcpServerInput,
+  InstallMcpServerInput,
+  InstallMcpServerResult,
   ListMcpServersQuery,
   McpServerDTO,
   McpServerToolInfo,
@@ -12,6 +15,21 @@ import type {
 } from "@/lib/validations/mcp-server-schema";
 
 import { apiFetch } from "./fetch";
+
+export function listMcpServerCatalogRequest(): Promise<McpCatalogEntryDTO[]> {
+  return apiFetch<McpCatalogEntryDTO[]>("/api/v1/mcp-servers/catalog", {
+    method: "GET",
+  });
+}
+
+export function installMcpServerRequest(
+  input: InstallMcpServerInput,
+): Promise<InstallMcpServerResult> {
+  return apiFetch<InstallMcpServerResult>("/api/v1/mcp-servers/install", {
+    method: "POST",
+    json: input,
+  });
+}
 
 export function listMcpServersRequest(
   query: Partial<ListMcpServersQuery> = {},

@@ -1,9 +1,15 @@
+import { McpServerCatalog } from "@/components/features/mcp-servers/mcp-server-catalog";
 import { McpServerList } from "@/components/features/mcp-servers/mcp-server-list";
 import { NewMcpServerButton } from "@/components/features/mcp-servers/new-mcp-server-button";
-import { listMcpServers } from "@/server/mcp-servers";
+import { getCurrentUser } from "@/server/auth";
+import { listMcpServerCatalog, listMcpServers } from "@/server/mcp-servers";
 
 export default async function McpServersPage() {
-  const { items, total } = await listMcpServers({ page: 1, pageSize: 50 });
+  const user = await getCurrentUser();
+  const [{ items, total }, catalog] = await Promise.all([
+    listMcpServers({ page: 1, pageSize: 50 }),
+    user ? listMcpServerCatalog(user.id) : Promise.resolve([]),
+  ]);
 
   return (
     <div className="space-y-6 p-6">
@@ -18,6 +24,8 @@ export default async function McpServersPage() {
         </div>
         <NewMcpServerButton size="sm" />
       </header>
+
+      <McpServerCatalog catalog={catalog} />
 
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/60 bg-muted/20 p-12 text-center">
