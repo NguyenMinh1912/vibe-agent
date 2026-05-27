@@ -6,6 +6,7 @@ import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 import { toSessionDTO } from "../session.dto";
 import { publishSessionEvent } from "../session.events";
 import {
+  findSessionsWithPendingQuestionByIssue,
   findSessionWithAgentById,
   updateSession,
 } from "../session.repository";
@@ -36,8 +37,21 @@ export async function updateSessionAndPublish(
   });
   if (
     Object.prototype.hasOwnProperty.call(patch, "agentRunStatus") ||
-    Object.prototype.hasOwnProperty.call(patch, "currentTask")
+    Object.prototype.hasOwnProperty.call(patch, "currentTask") ||
+    Object.prototype.hasOwnProperty.call(patch, "pendingQuestionAt")
   ) {
     await refreshIssueAgentSnapshot(updated.issueId);
+  }
+}
+
+// Clear the pending-question flag on every session of an issue that still
+// carries one — the "user has seen it" signal fired when the issue drawer
+// or session detail page opens. Each cleared session fans out a
+// `session.updated` and refreshes the issue snapshot (so the dot
+// disappears live). Idempotent: a no-op when nothing is pending.
+export async function markIssueQuestionsSeen(issueId: string): Promise<void> {
+  const pending = await findSessionsWithPendingQuestionByIssue(issueId);
+  for (const session of pending) {
+    await updateSessionAndPublish(session.id, { pendingQuestionAt: null });
   }
 }

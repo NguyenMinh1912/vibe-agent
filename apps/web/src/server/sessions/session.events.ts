@@ -19,6 +19,17 @@ export type SessionEvent =
       issueId: string;
       status: "succeeded" | "failed";
       commentBody: string | null;
+    }
+  // Fired once when an interactive turn pauses on an AskUserQuestion prompt
+  // (the null→pending transition), so the notification listener can alert
+  // issue participants. Re-emitting the same question or polling the
+  // transcript does not re-fire it. `questionSnippet` is the first
+  // question's text when extractable, for the notification body.
+  | {
+      type: "session.pending_question";
+      sessionId: string;
+      issueId: string;
+      questionSnippet: string | null;
     };
 
 export const sessionEventBus = createEventBus<SessionEvent>(

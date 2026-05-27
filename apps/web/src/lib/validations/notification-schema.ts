@@ -5,6 +5,9 @@ export const NOTIFICATION_TYPES = [
   "comment_mention",
   "session_succeeded",
   "session_failed",
+  // Agent paused on Claude's built-in AskUserQuestion prompt and is
+  // waiting for the user to answer in the session terminal (VIBE-281).
+  "agent_question",
 ] as const;
 export const NotificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;

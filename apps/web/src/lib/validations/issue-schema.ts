@@ -97,6 +97,10 @@ export type IssueParentRef = {
 export type IssueAgentSnapshot = {
   status: AgentRunStatus;
   currentTask: string | null;
+  // True when the agent's interactive turn is paused on an AskUserQuestion
+  // prompt waiting for the user — drives the pending-question dot on the
+  // issue row (VIBE-281). Cleared when the user views the issue/session.
+  hasPendingQuestion: boolean;
   updatedAt: string;
 };
 

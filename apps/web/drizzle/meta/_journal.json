@@ -477,6 +477,20 @@
       "when": 1779875151917,
       "tag": "0067_wonderful_scourge",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1779878830191,
+      "tag": "0068_slow_namorita",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1779879178445,
+      "tag": "0069_absent_living_lightning",
+      "breakpoints": true
     }
   ]
 }

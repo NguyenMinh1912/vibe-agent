@@ -56,6 +56,12 @@ export const sessions = pgTable("sessions", {
   // Refreshed by the event store as the run emits new TodoWrite calls and
   // cleared when the run finalises so the issue list shows live progress.
   currentTask: text("current_task"),
+  // Set when the agent's interactive turn pauses on Claude's built-in
+  // AskUserQuestion tool (detected from the CLI transcript) and cleared
+  // once the question is answered, the turn ends, or the user views the
+  // issue/session. Drives the "agent is waiting on you" dot on the issue
+  // list (VIBE-281). Null = no outstanding question.
+  pendingQuestionAt: timestamp("pending_question_at"),
   agentId: uuid("agent_id").references(() => agents.id, {
     onDelete: "set null",
   }),

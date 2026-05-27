@@ -39,6 +39,7 @@ import { CreatePrButton } from "./create-pr-button";
 import { DeleteIssueDialog } from "./delete-issue-dialog";
 import { IssueDocsSection } from "./docs";
 import { GitDiffButton } from "./git-diff/git-diff-button";
+import { useMarkQuestionSeen } from "./use-mark-question-seen";
 import {
   InlineDescription,
   InlinePriority,
@@ -125,6 +126,10 @@ export function IssueDrawer({
 
   const issue = issueId ? issues.find((i) => i.id === issueId) ?? null : null;
   const open = Boolean(issueId);
+
+  // Opening the drawer is the "user has seen the agent's question" signal —
+  // clear the pending-question dot (VIBE-281).
+  useMarkQuestionSeen(issueId, issue?.agent?.hasPendingQuestion ?? false);
 
   const syncUrl = useCallback(
     (next: { issue: string | null; session: string | null }) => {

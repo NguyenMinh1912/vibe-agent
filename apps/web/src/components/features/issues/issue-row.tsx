@@ -138,6 +138,18 @@ export function IssueRow({
         ) : null}
         {issue.title}
       </span>
+      {issue.agent?.hasPendingQuestion ? (
+        <span
+          title="Agent is waiting for your answer"
+          aria-label="Agent is waiting for your answer"
+          className="flex shrink-0 items-center"
+        >
+          <span
+            aria-hidden
+            className="size-2 animate-pulse rounded-full bg-amber-500"
+          />
+        </span>
+      ) : null}
       <AgentStatusIndicator
         agent={issue.agent}
         className="max-w-[6rem] sm:max-w-[16rem]"

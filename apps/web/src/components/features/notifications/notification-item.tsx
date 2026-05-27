@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   Bot,
   CheckCircle2,
+  HelpCircle,
   MessageSquare,
   XCircle,
   type LucideIcon,
@@ -24,6 +25,7 @@ const ICONS: Record<NotificationDTO["type"], LucideIcon> = {
   comment_mention: MessageSquare,
   session_succeeded: CheckCircle2,
   session_failed: XCircle,
+  agent_question: HelpCircle,
 };
 
 export function NotificationItem({ notification, onActivate }: Props) {
@@ -104,6 +106,8 @@ function formatTitle(n: NotificationDTO): string {
       return `Agent run finished on ${issueRef}`;
     case "session_failed":
       return `Agent run failed on ${issueRef}`;
+    case "agent_question":
+      return `Agent is waiting on you on ${issueRef}`;
     default:
       return `Update on ${issueRef}`;
   }
