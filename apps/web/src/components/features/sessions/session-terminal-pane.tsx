@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { TerminalQuickActions } from "@/components/features/terminal/terminal-quick-actions";
 import { TerminalView } from "@/components/features/terminal/terminal-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -182,9 +183,12 @@ export function SessionTerminalPane({
           </TabsContent>
         )}
         <TabsContent value="terminal" className="overflow-hidden">
-          <div className="relative h-full min-h-0 overflow-hidden">
-            <div className="absolute inset-0">
-              <TerminalView sessionId={session.id} />
+          <div className="flex h-full min-h-0 flex-col overflow-hidden">
+            <TerminalQuickActions sessionId={session.id} />
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <div className="absolute inset-0">
+                <TerminalView sessionId={session.id} />
+              </div>
             </div>
           </div>
         </TabsContent>
