@@ -410,11 +410,20 @@ export async function listMcpServerCatalog(
   );
   return templates.map((tpl) => {
     const row = byTemplate.get(tpl.id);
+    if (!row) return { ...tpl, installed: null };
+    const authKind = toAuthKind(row);
+    const connected =
+      authKind === "oauth"
+        ? isEncryptedHeaders(row.oauthTokensEncrypted)
+        : isEncryptedHeaders(row.headersEncrypted);
     return {
       ...tpl,
-      installed: row
-        ? { serverId: row.id, enabled: row.enabled }
-        : null,
+      installed: {
+        serverId: row.id,
+        enabled: row.enabled,
+        authKind,
+        connected,
+      },
     };
   });
 }

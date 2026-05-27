@@ -130,6 +130,10 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
   const [oauthError, setOauthError] = useState<string | null>(null);
 
   const popupRef = useRef<Window | null>(null);
+  // True once the OAuth popup posted a result, so the close-poller can
+  // tell a genuine abandon (closed, no message) from a normal finish.
+  const oauthSettledRef = useRef(false);
+  const oauthPollRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isEdit || !server?.hasHeaders) return;
@@ -267,6 +271,11 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
       if (event.origin !== window.location.origin) return;
       if (!isOAuthMessage(event.data)) return;
       if (event.data.serverId !== serverId) return;
+      oauthSettledRef.current = true;
+      if (oauthPollRef.current !== null) {
+        window.clearInterval(oauthPollRef.current);
+        oauthPollRef.current = null;
+      }
       setOauthBusy(false);
       if (event.data.status === "success") {
         setOauthError(null);
@@ -289,6 +298,10 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     window.addEventListener("message", onMessage);
     return () => {
       window.removeEventListener("message", onMessage);
+      if (oauthPollRef.current !== null) {
+        window.clearInterval(oauthPollRef.current);
+        oauthPollRef.current = null;
+      }
     };
   }, [open, router, server?.id]);
 
@@ -299,6 +312,7 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
     }
     setOauthError(null);
     setOauthBusy(true);
+    oauthSettledRef.current = false;
     try {
       // Open the popup synchronously so the browser treats it as a
       // user gesture; once the auth URL comes back from the server we
@@ -314,6 +328,25 @@ export function McpServerFormDialog({ open, onOpenChange, server }: Props) {
       });
       if (popup) {
         popup.location.href = authorizationUrl;
+        // Closing the popup without authorizing posts no message, so
+        // poll the handle to release the busy state in that case.
+        if (oauthPollRef.current !== null) {
+          window.clearInterval(oauthPollRef.current);
+        }
+        oauthPollRef.current = window.setInterval(() => {
+          if (oauthSettledRef.current) return;
+          if (popupRef.current && popupRef.current.closed) {
+            oauthSettledRef.current = true;
+            if (oauthPollRef.current !== null) {
+              window.clearInterval(oauthPollRef.current);
+              oauthPollRef.current = null;
+            }
+            setOauthBusy(false);
+            setOauthError(
+              "Authorization window closed before you finished connecting.",
+            );
+          }
+        }, 500);
       } else {
         // Popup blocked — fall back to a full-page navigation. We lose
         // the in-progress form values, but the connection still works.

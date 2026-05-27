@@ -88,13 +88,17 @@ export function McpTemplateInstallDialog({
   }
 
   // Listen for the OAuth callback once an install has created a row and
-  // we're waiting on the popup to finish the token exchange.
+  // we're waiting on the popup to finish the token exchange. Also poll
+  // the popup handle so that closing it without authorizing settles the
+  // dialog instead of leaving it stuck on "Connecting…".
   useEffect(() => {
     if (!pendingOAuthServerId) return;
+    let settled = false;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (!isOAuthMessage(event.data)) return;
       if (event.data.serverId !== pendingOAuthServerId) return;
+      settled = true;
       setSubmitting(false);
       setPendingOAuthServerId(null);
       if (event.data.status === "success") {
@@ -109,8 +113,29 @@ export function McpTemplateInstallDialog({
       }
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [pendingOAuthServerId, router, onOpenChange]);
+
+    // The callback page posts its result a beat before it calls
+    // window.close(), so a settled flow trips `closed` too — guard with
+    // `settled` so only a genuine abandon (closed, no message) surfaces.
+    const poll = window.setInterval(() => {
+      if (settled) return;
+      if (popupRef.current && popupRef.current.closed) {
+        settled = true;
+        setSubmitting(false);
+        setPendingOAuthServerId(null);
+        setError(
+          "Authorization window closed before you finished connecting. " +
+            `${template.name} was added but isn't connected — connect or remove it below.`,
+        );
+        router.refresh();
+      }
+    }, 500);
+
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearInterval(poll);
+    };
+  }, [pendingOAuthServerId, router, onOpenChange, template.name]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

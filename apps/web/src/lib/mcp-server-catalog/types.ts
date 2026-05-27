@@ -77,5 +77,13 @@ export type McpServerTemplate = {
 // Wire shape returned by GET /api/v1/mcp-servers/catalog. Extends
 // the static template with the per-user `installed` field.
 export type McpCatalogEntryDTO = McpServerTemplate & {
-  installed: { serverId: string; enabled: boolean } | null;
+  installed: {
+    serverId: string;
+    enabled: boolean;
+    authKind: "headers" | "oauth";
+    // Whether the install is usable: header rows present, or — for
+    // OAuth — a token bundle was actually exchanged. False marks an
+    // abandoned OAuth install (popup closed before authorizing).
+    connected: boolean;
+  } | null;
 };
