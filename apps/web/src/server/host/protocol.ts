@@ -241,6 +241,12 @@ export interface HostClient {
     userId: string,
     data: string,
   ): Promise<void>;
+  resizeGlobalTerminal(
+    id: string,
+    userId: string,
+    cols: number,
+    rows: number,
+  ): Promise<void>;
   streamGlobalTerminalOutput(
     id: string,
     userId: string,

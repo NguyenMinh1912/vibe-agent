@@ -447,6 +447,19 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       await processWriteRpc({ name: row.processName, data });
     },
 
+    resizeGlobalTerminal: async (id, userId, cols, rows) => {
+      const row = await db.query.globalTerminals.findFirst({
+        where: and(
+          eq(globalTerminals.id, id),
+          eq(globalTerminals.userId, userId),
+        ),
+      });
+      if (!row) throw ApiError.notFound("Terminal not found");
+      const { exists } = await processHas({ name: row.processName });
+      if (!exists) return;
+      await processResizeRpc({ name: row.processName, cols, rows });
+    },
+
     streamGlobalTerminalOutput: async (id, userId, signal) => {
       const row = await db.query.globalTerminals.findFirst({
         where: and(

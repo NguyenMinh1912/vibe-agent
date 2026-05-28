@@ -65,23 +65,35 @@ export function TerminalView({ sessionId, autoFocus = true }: Props) {
         }).catch(() => undefined);
       };
 
-      try {
-        fit.fit();
-        sendResize();
-      } catch {
-        // container may not have layout yet — handled by ResizeObserver below.
-      }
-      if (autoFocus) term.focus();
-
-      const resizeObs = new ResizeObserver(() => {
+      const refit = () => {
         try {
           fit.fit();
           sendResize();
         } catch {
-          // ignore, we'll retry on the next observation
+          // container may not have layout yet — ResizeObserver / IO retries.
+        }
+      };
+
+      refit();
+      if (autoFocus) term.focus();
+
+      const resizeObs = new ResizeObserver(() => refit());
+      resizeObs.observe(container);
+
+      // When the terminal becomes visible after being mounted in (or
+      // collapsed into) a hidden container — e.g. tab swap, drawer open,
+      // panel reopen — ResizeObserver may not fire reliably for the
+      // display:none → display:block transition. IntersectionObserver
+      // catches that case and forces a re-fit on the next frame so the
+      // PTY and renderer agree on the new size.
+      const intersectObs = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            requestAnimationFrame(refit);
+          }
         }
       });
-      resizeObs.observe(container);
+      intersectObs.observe(container);
 
       const decoder = new TextDecoder();
       const unsubscribe = subscribe(
@@ -131,6 +143,7 @@ export function TerminalView({ sessionId, autoFocus = true }: Props) {
         () => dataDisposable.dispose(),
         () => flushInput(),
         () => resizeObs.disconnect(),
+        () => intersectObs.disconnect(),
         () => unsubscribe(),
         () => {
           termRef.current = null;

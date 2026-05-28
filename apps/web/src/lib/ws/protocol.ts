@@ -65,6 +65,7 @@ export const ACTION_KINDS = [
   "session-terminal-input",
   "session-terminal-resize",
   "global-terminal-input",
+  "global-terminal-resize",
   "agent-send-message",
   "agent-cancel-run",
 ] as const;
@@ -84,6 +85,11 @@ export const ActionParamsSchema = {
   "global-terminal-input": z.object({
     terminalId: z.string().min(1),
     data: z.string(),
+  }),
+  "global-terminal-resize": z.object({
+    terminalId: z.string().min(1),
+    cols: z.number().int().min(1).max(2000),
+    rows: z.number().int().min(1).max(2000),
   }),
   "agent-send-message": z.object({
     sessionId: z.string().min(1),
