@@ -34,14 +34,7 @@ function writeMap(projectId: string, value: Record<string, boolean>) {
   }
 }
 
-// Cards default to expanded in 1- and 2-up grids; collapsed in 3-/4-up
-// and Auto (which often picks 3-4 on wide monitors) so the page stays
-// readable without forcing the user to manually collapse 12 cards.
-function defaultOpenForDensity(columns: StreamColumns): boolean {
-  return columns === "1" || columns === "2";
-}
-
-export function useCardOpenState(projectId: string, columns: StreamColumns) {
+export function useCardOpenState(projectId: string, _columns: StreamColumns) {
   // Lazy initializer — sessionStorage read happens once on mount and only
   // on the client (the parent component is `"use client"`). The hook
   // assumes projectId is stable per page navigation, which it is on the
@@ -50,28 +43,27 @@ export function useCardOpenState(projectId: string, columns: StreamColumns) {
     readMap(projectId),
   );
 
+  // All cards open by default across every density — only the user's
+  // explicit collapse persists in `overrides` (VIBE-288).
   const isOpen = useCallback(
     (issueId: string): boolean => {
       const override = overrides[issueId];
       if (override !== undefined) return override;
-      return defaultOpenForDensity(columns);
+      return true;
     },
-    [overrides, columns],
+    [overrides],
   );
 
   const toggle = useCallback(
     (issueId: string) => {
       setOverrides((prev) => {
-        const currentlyOpen =
-          prev[issueId] !== undefined
-            ? prev[issueId]
-            : defaultOpenForDensity(columns);
+        const currentlyOpen = prev[issueId] !== undefined ? prev[issueId] : true;
         const next = { ...prev, [issueId]: !currentlyOpen };
         writeMap(projectId, next);
         return next;
       });
     },
-    [projectId, columns],
+    [projectId],
   );
 
   return { isOpen, toggle };
