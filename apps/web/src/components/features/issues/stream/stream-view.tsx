@@ -57,6 +57,12 @@ export function StreamView({
     return <StreamEmpty filtered={filterActive} />;
   }
 
+  // In any multi-column layout the cards become a "grid" of equal-height
+  // tiles whose bodies scroll while the header (key + title + actions)
+  // stays pinned (VIBE-290). The single-column layout keeps the previous
+  // list-like flow, letting each card grow to its natural height.
+  const gridMode = columns !== "1";
+
   return (
     <div className="@container">
       <div className={cn("grid items-start gap-3", COLUMN_CLASS[columns])}>
@@ -72,6 +78,7 @@ export function StreamView({
               issue={issue}
               project={project}
               open={open}
+              gridMode={gridMode}
               onToggle={() => toggle(issue.id)}
               onIssueUpdate={onIssueUpdate}
             />
