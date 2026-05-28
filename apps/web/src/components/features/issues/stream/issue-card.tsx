@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import type { ProjectDTO } from "@/lib/validations/project-schema";
 
@@ -16,9 +15,6 @@ type Props = {
   onToggle: () => void;
   onIssueUpdate?: (next: IssueDTO) => void;
   onDeleted?: (deletedIds: string[]) => void;
-  // Set when this card should span all grid columns (the user-expanded
-  // card in a multi-column layout — see plan §3.3).
-  fullRow?: boolean;
 };
 
 export function IssueCard({
@@ -28,17 +24,13 @@ export function IssueCard({
   onToggle,
   onIssueUpdate,
   onDeleted,
-  fullRow,
 }: Props) {
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
   return (
     <article
       aria-labelledby={`card-${issue.id}-title`}
-      className={cn(
-        "flex flex-col rounded-lg border border-border/60 bg-card text-card-foreground shadow-sm",
-        fullRow && "col-span-full",
-      )}
+      className="flex flex-col rounded-lg border border-border/60 bg-card text-card-foreground shadow-sm"
     >
       <IssueCardHeader
         issue={issue}

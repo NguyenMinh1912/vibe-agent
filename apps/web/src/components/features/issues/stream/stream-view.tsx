@@ -39,14 +39,6 @@ const COLUMN_CLASS: Record<StreamColumns, string> = {
   auto: "grid-cols-[repeat(auto-fill,minmax(22rem,1fr))]",
 };
 
-const MULTI_COLUMN: Record<StreamColumns, boolean> = {
-  "1": false,
-  "2": true,
-  "3": true,
-  "4": true,
-  auto: true,
-};
-
 export function StreamView({
   project,
   issues,
@@ -65,23 +57,21 @@ export function StreamView({
     return <StreamEmpty filtered={filterActive} />;
   }
 
-  const multiColumn = MULTI_COLUMN[columns];
-
   return (
     <div className="@container">
-      <div className={cn("grid gap-3", COLUMN_CLASS[columns])}>
+      <div className={cn("grid items-start gap-3", COLUMN_CLASS[columns])}>
         {issues.map((issue) => {
           const open = isOpen(issue.id);
-          // In multi-column layouts an expanded card takes the full row so
-          // the comments + composer aren't squeezed into one column's worth
-          // of width (plan §3.3).
+          // Expanded cards stay in their column slot in multi-column grids
+          // (VIBE-288). Previous behaviour forced them to span the full row,
+          // which collapsed the grid to one column once every card was open
+          // by default.
           return (
             <IssueCard
               key={issue.id}
               issue={issue}
               project={project}
               open={open}
-              fullRow={open && multiColumn}
               onToggle={() => toggle(issue.id)}
               onIssueUpdate={onIssueUpdate}
             />
