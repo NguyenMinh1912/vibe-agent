@@ -1,10 +1,11 @@
 "use client";
 
-import { LayoutGrid, List as ListIcon, Loader2 } from "lucide-react";
+import { LayoutGrid, LayoutList, List as ListIcon, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { cn } from "@/lib/utils";
 
 import { IssueKanban } from "./issue-kanban";
@@ -17,17 +18,27 @@ import {
 } from "./issue-view-tabs";
 import { NewIssueButton } from "./new-issue-button";
 import { StatusFilter } from "./status-filter";
+import {
+  DEFAULT_STREAM_COLUMNS,
+  STREAM_COLUMNS_STORAGE_KEY,
+  StreamColumnsToggle,
+  parseStreamColumns,
+  type StreamColumns,
+} from "./stream/stream-columns-toggle";
+import { StreamView } from "./stream/stream-view";
 
-type ViewMode = "list" | "kanban";
+type ViewMode = "list" | "kanban" | "stream";
 
 const VIEW_STORAGE_KEY = "vibe-agent:issues-view-mode";
 
 function parseView(value: string | null): ViewMode {
-  return value === "kanban" ? "kanban" : "list";
+  if (value === "kanban") return "kanban";
+  if (value === "stream") return "stream";
+  return "list";
 }
 
 export function IssuesSection({
-  projectId,
+  project,
   issues,
   total,
   hasMore = false,
@@ -42,13 +53,14 @@ export function IssuesSection({
   initialLoading = false,
   onLoadMore,
   onIssueCreated,
+  onIssueUpdate,
   selectedViewId = ALL_VIEW_ID,
   onViewSelect,
   countLabelOverride,
   rowSecondaryAction,
   headerExtras,
 }: {
-  projectId: string;
+  project: ProjectDTO;
   issues: IssueDTO[];
   total: number;
   hasMore?: boolean;
@@ -66,6 +78,7 @@ export function IssuesSection({
   initialLoading?: boolean;
   onLoadMore?: () => void;
   onIssueCreated?: (issue: IssueDTO) => void;
+  onIssueUpdate?: (issue: IssueDTO) => void;
   selectedViewId?: string;
   onViewSelect?: (view: SelectedView) => void;
   // Replaces the default "N issues" label (e.g. circle pages prefer
@@ -83,12 +96,19 @@ export function IssuesSection({
   headerExtras?: React.ReactNode;
 }) {
   const [view, setViewState] = useState<ViewMode>("list");
+  const [streamColumns, setStreamColumnsState] = useState<StreamColumns>(
+    DEFAULT_STREAM_COLUMNS,
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
       setViewState(parseView(storedView));
+      const storedColumns = window.localStorage.getItem(
+        STREAM_COLUMNS_STORAGE_KEY,
+      );
+      setStreamColumnsState(parseStreamColumns(storedColumns));
     } catch {
       // Ignore storage failures (private mode, quota, etc.).
     }
@@ -102,6 +122,17 @@ export function IssuesSection({
       window.localStorage.setItem(VIEW_STORAGE_KEY, next);
     } catch {
       // Ignore storage failures (private mode, quota, etc.).
+    }
+  }
+
+  function setStreamColumns(next: StreamColumns) {
+    if (next === streamColumns) return;
+    setStreamColumnsState(next);
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(STREAM_COLUMNS_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures.
     }
   }
 
@@ -124,7 +155,7 @@ export function IssuesSection({
     >
       {onViewSelect ? (
         <IssueViewTabs
-          projectId={projectId}
+          projectId={project.id}
           selectedId={selectedViewId}
           onSelect={onViewSelect}
           currentJql={searchQuery}
@@ -166,10 +197,22 @@ export function IssuesSection({
               label="Kanban"
               icon={<LayoutGrid className="size-3.5" />}
             />
+            <ViewToggleButton
+              active={view === "stream"}
+              onClick={() => setView("stream")}
+              label="Stream"
+              icon={<LayoutList className="size-3.5" />}
+            />
           </div>
+          {view === "stream" ? (
+            <StreamColumnsToggle
+              value={streamColumns}
+              onChange={setStreamColumns}
+            />
+          ) : null}
           {headerExtras}
           <NewIssueButton
-            projectId={projectId}
+            projectId={project.id}
             size="sm"
             onCreated={onIssueCreated}
           />
@@ -180,6 +223,19 @@ export function IssuesSection({
         <IssueListSkeleton />
       ) : view === "kanban" ? (
         <IssueKanban issues={issues} />
+      ) : view === "stream" ? (
+        <StreamView
+          project={project}
+          issues={issues}
+          total={total}
+          columns={streamColumns}
+          filterActive={filterActive || searchActive}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={onLoadMore}
+          onIssueUpdate={onIssueUpdate}
+        />
       ) : (filterActive || searchActive) && issues.length === 0 && !refreshing ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
           No issues match the current filters.

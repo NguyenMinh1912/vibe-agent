@@ -255,7 +255,7 @@ export function CircleIssuesPanel({
         </p>
       ) : null}
       <IssuesSection
-        projectId={project.id}
+        project={project}
         issues={issues}
         total={total}
         hasMore={hasMore}
@@ -269,6 +269,7 @@ export function CircleIssuesPanel({
         refreshing={refreshing}
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
+        onIssueUpdate={handleIssueUpdate}
         countLabelOverride={`${total} ${
           total === 1 ? "issue" : "issues"
         } in circle`}
