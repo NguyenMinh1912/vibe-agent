@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,25 @@ import { LiveAgentTerminalComment } from "./live-agent-terminal-comment";
 import { useComments } from "./use-comments";
 
 const PAGE_SIZE = 4;
+
+// Walk up from `el` to the first ancestor that actually scrolls vertically.
+// Scoping scroll to that element (instead of `scrollIntoView`) prevents the
+// outer page/drawer from yanking when the card body is the real container.
+function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+  let cur: HTMLElement | null = el?.parentElement ?? null;
+  while (cur) {
+    const style = window.getComputedStyle(cur);
+    const oy = style.overflowY;
+    if (
+      (oy === "auto" || oy === "scroll") &&
+      cur.scrollHeight > cur.clientHeight
+    ) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
 
 type Props = {
   issueId: string;
@@ -39,6 +58,23 @@ export function CommentsSection({
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+
+  // Sentinel at the bottom of the thread — scrolled into view once, the
+  // first time we have something to show, so users land on the latest
+  // agent reply / live terminal instead of the issue description.
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const didAutoScrollRef = useRef(false);
+  const hasContent = comments.length > 0 || liveCliSessions.length > 0;
+
+  useEffect(() => {
+    if (loading || didAutoScrollRef.current || !hasContent) return;
+    const anchor = bottomRef.current;
+    if (!anchor) return;
+    const container = findScrollableAncestor(anchor);
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+    didAutoScrollRef.current = true;
+  }, [loading, hasContent]);
 
   const byId = useMemo(() => {
     const map = new Map<string, CommentDTO>();
@@ -146,6 +182,8 @@ export function CommentsSection({
           ))}
         </ul>
       ) : null}
+
+      <div ref={bottomRef} aria-hidden />
 
       <CommentForm
         rows={3}
