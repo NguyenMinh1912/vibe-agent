@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -69,6 +70,17 @@ export function CommentForm({
   const [draft, setDraft] = useState(initialValue);
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-grow the compact textarea: starts at one line and expands as the
+  // user adds newlines, capped so the form never crowds the card body.
+  useLayoutEffect(() => {
+    if (!compact) return;
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    const max = 160;
+    ta.style.height = `${Math.min(ta.scrollHeight, max)}px`;
+  }, [draft, compact]);
 
   const [mention, setMention] = useState<MentionState | null>(null);
   const [agents, setAgents] = useState<AgentDTO[] | null>(null);
@@ -197,32 +209,81 @@ export function CommentForm({
   const disabled = submitting || busy;
   const showPicker = mention !== null && !disabled;
 
+  const textarea = (
+    <Textarea
+      ref={textareaRef}
+      value={draft}
+      autoFocus={autoFocus}
+      disabled={disabled}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const cursor = e.target.selectionStart ?? e.target.value.length;
+        setMention(detectMention(e.target.value, cursor));
+      }}
+      onKeyUp={refreshMentionFromTextarea}
+      onClick={refreshMentionFromTextarea}
+      onBlur={() => {
+        // Defer so a click on a picker option still registers before
+        // the picker is unmounted.
+        setTimeout(() => setMention(null), 120);
+      }}
+      onKeyDown={onKeyDown}
+      rows={effectiveRows}
+      maxLength={5000}
+      placeholder={placeholder}
+      className={cn(
+        compact &&
+          "min-h-0 resize-none overflow-y-auto py-1.5 text-sm leading-5",
+      )}
+    />
+  );
+
+  if (compact) {
+    return (
+      <div className={cn("space-y-2", className)}>
+        <div className="flex items-end gap-2">
+          <div className="relative flex-1">
+            {textarea}
+            {showPicker ? (
+              <MentionPicker
+                agents={filtered}
+                loading={agents === null}
+                highlighted={effectiveHighlight}
+                onHighlight={setHighlighted}
+                onSelect={commitMention}
+              />
+            ) : null}
+          </div>
+          {onCancel ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={onCancel}
+              className="h-8 shrink-0 px-2 text-xs"
+            >
+              Cancel
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            disabled={disabled || draft.trim().length === 0}
+            onClick={() => void commit()}
+            className="h-8 shrink-0 px-3 text-xs"
+          >
+            {submitLabel}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={cn("space-y-2", className)}>
       <div className="relative">
-        <Textarea
-          ref={textareaRef}
-          value={draft}
-          autoFocus={autoFocus}
-          disabled={disabled}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const cursor = e.target.selectionStart ?? e.target.value.length;
-            setMention(detectMention(e.target.value, cursor));
-          }}
-          onKeyUp={refreshMentionFromTextarea}
-          onClick={refreshMentionFromTextarea}
-          onBlur={() => {
-            // Defer so a click on a picker option still registers before
-            // the picker is unmounted.
-            setTimeout(() => setMention(null), 120);
-          }}
-          onKeyDown={onKeyDown}
-          rows={effectiveRows}
-          maxLength={5000}
-          placeholder={placeholder}
-          className={cn(compact && "min-h-0 resize-none py-1.5 text-sm")}
-        />
+        {textarea}
         {showPicker ? (
           <MentionPicker
             agents={filtered}
@@ -234,12 +295,10 @@ export function CommentForm({
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
-        {compact ? null : (
-          <p className="text-xs text-muted-foreground">
-            ⌘/Ctrl+Enter to submit{onCancel ? " · Esc to cancel" : ""}
-          </p>
-        )}
-        <div className={cn("flex items-center gap-2", compact && "ml-auto")}>
+        <p className="text-xs text-muted-foreground">
+          ⌘/Ctrl+Enter to submit{onCancel ? " · Esc to cancel" : ""}
+        </p>
+        <div className="flex items-center gap-2">
           {onCancel ? (
             <Button
               type="button"
@@ -256,7 +315,6 @@ export function CommentForm({
             size="sm"
             disabled={disabled || draft.trim().length === 0}
             onClick={() => void commit()}
-            className={cn(compact && "h-7 px-3 text-xs")}
           >
             {submitLabel}
           </Button>
