@@ -14,8 +14,8 @@ type Props = {
   project: ProjectDTO;
   open: boolean;
   // True when cards live in a multi-column grid. Caps the card height and
-  // makes the body scroll while the header (key + title + actions) stays
-  // pinned (VIBE-290).
+  // makes the body scroll while the header (title row) stays pinned
+  // (VIBE-290 / VIBE-292).
   gridMode?: boolean;
   onToggle: () => void;
   onIssueUpdate?: (next: IssueDTO) => void;
@@ -34,6 +34,11 @@ export function IssueCard({
   const { issue, error, save, cleanupDialog } = useInlineIssue(initial);
 
   const constrainHeight = gridMode && open;
+  const handleSave = async (patch: Parameters<typeof save>[0]) => {
+    const ok = await save(patch);
+    if (ok) onIssueUpdate?.({ ...issue, ...patch } as IssueDTO);
+    return ok;
+  };
 
   return (
     <article
@@ -45,23 +50,22 @@ export function IssueCard({
     >
       <IssueCardHeader
         issue={issue}
-        project={project}
         open={open}
         onToggle={onToggle}
-        onSave={async (patch) => {
-          const ok = await save(patch);
-          if (ok) onIssueUpdate?.({ ...issue, ...patch } as IssueDTO);
-          return ok;
-        }}
-        onIssueUpdate={onIssueUpdate}
-        onDeleted={onDeleted}
+        onSave={handleSave}
       />
       {open ? (
         <div
           id={`card-${issue.id}-body`}
           className={cn(constrainHeight && "min-h-0 flex-1 overflow-y-auto")}
         >
-          <IssueCardBody issue={issue} onSave={save} />
+          <IssueCardBody
+            issue={issue}
+            project={project}
+            onSave={handleSave}
+            onIssueUpdate={onIssueUpdate}
+            onDeleted={onDeleted}
+          />
         </div>
       ) : null}
       {error ? (

@@ -1,25 +1,54 @@
 "use client";
 
+import { useState } from "react";
+
 import { SessionsSection } from "@/components/features/sessions";
 import { useSessions } from "@/components/features/sessions/use-sessions";
+import { Button } from "@/components/ui/button";
+import { formatDateShort } from "@/lib/date-format";
+import { cn } from "@/lib/utils";
 import type { IssueDTO, UpdateIssueInput } from "@/lib/validations/issue-schema";
+import type { ProjectDTO } from "@/lib/validations/project-schema";
 
 import { CommentsSection } from "../comments/comments-section";
+import { CreatePrButton } from "../create-pr-button";
+import { DeleteIssueDialog } from "../delete-issue-dialog";
 import { IssueDocsSection } from "../docs";
-import { InlineDescription } from "../inline-issue-fields";
+import { GitDiffButton } from "../git-diff/git-diff-button";
+import {
+  InlineDescription,
+  InlinePriority,
+  InlineType,
+} from "../inline-issue-fields";
 import { IssuePrSection } from "../issue-pr-section";
+import { OpenInTerminalButton } from "../open-in-terminal-button";
+import { OpenInVSCodeButton } from "../open-in-vscode-button";
+import { OpenOnlineEditorButton } from "../open-online-editor-button";
+import { PreviewButton } from "../preview-button";
 import { SubIssuesPanel } from "../sub-issues-panel";
+import { useProjectIssueTypes } from "../use-project-issue-types";
 
 type Props = {
   issue: IssueDTO;
+  project: ProjectDTO;
   onSave: (patch: UpdateIssueInput) => Promise<boolean> | void;
+  onIssueUpdate?: (next: IssueDTO) => void;
+  onDeleted?: (deletedIds: string[]) => void;
 };
 
 // Mounted only when the parent card is open. Spinning the sessions /
 // comments hooks up only on demand keeps a grid of collapsed cards
 // cheap — see plan §8.
-export function IssueCardBody({ issue, onSave }: Props) {
+export function IssueCardBody({
+  issue,
+  project,
+  onSave,
+  onIssueUpdate,
+  onDeleted,
+}: Props) {
   const sessions = useSessions(issue.id);
+  const issueTypes = useProjectIssueTypes(issue.projectId);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   // CLI-runtime sessions mid-turn render their interactive terminal inline
   // as the last comment — same behaviour as the drawer. The card disappears
@@ -33,6 +62,53 @@ export function IssueCardBody({ issue, onSave }: Props) {
 
   return (
     <div className="space-y-5 px-4 py-4">
+      {/* VIBE-292: secondary metadata + action toolbar — moved out of the
+          sticky header so the card's first line stays a single row. */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <InlinePriority
+            value={issue.priority}
+            onSave={async (priority) => Boolean(await onSave({ priority }))}
+          />
+          <InlineType
+            value={issue.typeId}
+            issueTypes={issueTypes}
+            onSave={async (typeId) => Boolean(await onSave({ typeId }))}
+          />
+          <span className="ml-auto shrink-0 whitespace-nowrap">
+            Updated {formatDateShort(issue.updatedAt)}
+          </span>
+        </div>
+        <div className="-mr-1 flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <PreviewButton issueId={issue.id} project={project} />
+          <GitDiffButton issueId={issue.id} />
+          <CreatePrButton
+            issueId={issue.id}
+            projectId={project.id}
+            defaultTitle={issue.title}
+            defaultBody={issue.description ?? ""}
+            existingPrUrl={issue.prUrl}
+            prCreationStatus={issue.prCreationStatus}
+            prCreationError={issue.prCreationError}
+            onCreated={(url) => onIssueUpdate?.({ ...issue, prUrl: url })}
+          />
+          <OpenOnlineEditorButton projectId={project.id} issueId={issue.id} />
+          <OpenInVSCodeButton issueId={issue.id} />
+          <OpenInTerminalButton issueId={issue.id} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "ml-auto h-7 text-xs text-muted-foreground hover:text-destructive",
+            )}
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete
+          </Button>
+        </div>
+      </div>
+
       <div className="space-y-1">
         <p className="text-xs uppercase tracking-wide text-muted-foreground">
           Description
@@ -54,9 +130,21 @@ export function IssueCardBody({ issue, onSave }: Props) {
           issueId={issue.id}
           liveCliSessions={liveCliSessions}
           sessionsBusy={sessions.busy}
+          stickyCompactForm
           onStopSession={(id) => void sessions.stop(id)}
         />
       </div>
+
+      <DeleteIssueDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        issueIds={[issue.id]}
+        issueTitle={issue.title}
+        onDeleted={(ids) => {
+          setDeleteOpen(false);
+          onDeleted?.(ids);
+        }}
+      />
     </div>
   );
 }

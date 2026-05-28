@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
@@ -41,6 +42,10 @@ type Props = {
   // when the turn ends and the agent's final comment takes its place.
   liveCliSessions?: SessionDTO[];
   sessionsBusy?: boolean;
+  // Pin the comment form to the bottom of the scrollable ancestor and
+  // render it compact. Used by the stream issue card (VIBE-292) so the
+  // input stays in view without users scrolling to the bottom.
+  stickyCompactForm?: boolean;
   onStopSession?: (id: string) => void;
   onExpandSession?: (id: string) => void;
 };
@@ -49,6 +54,7 @@ export function CommentsSection({
   issueId,
   liveCliSessions = [],
   sessionsBusy = false,
+  stickyCompactForm = false,
   onStopSession,
   onExpandSession,
 }: Props) {
@@ -185,21 +191,30 @@ export function CommentsSection({
 
       <div ref={bottomRef} aria-hidden />
 
-      <CommentForm
-        rows={3}
-        busy={busy}
-        onSubmit={async (content) => {
-          const created = await create({ content });
-          if (created && /(?:^|\s)@[A-Za-z0-9_.-]+/.test(content)) {
-            window.dispatchEvent(
-              new CustomEvent("vibe:session-loading", {
-                detail: { issueId },
-              }),
-            );
-          }
-          return Boolean(created);
-        }}
-      />
+      <div
+        className={cn(
+          stickyCompactForm &&
+            // Negative margins pull the bar to the body's edges and erase
+            // the trailing padding so it hugs the card bottom (VIBE-292).
+            "sticky bottom-0 -mx-4 -mb-4 border-t border-border/60 bg-card px-4 pb-2 pt-2",
+        )}
+      >
+        <CommentForm
+          compact={stickyCompactForm}
+          busy={busy}
+          onSubmit={async (content) => {
+            const created = await create({ content });
+            if (created && /(?:^|\s)@[A-Za-z0-9_.-]+/.test(content)) {
+              window.dispatchEvent(
+                new CustomEvent("vibe:session-loading", {
+                  detail: { issueId },
+                }),
+              );
+            }
+            return Boolean(created);
+          }}
+        />
+      </div>
 
       {error ? (
         <p className="text-sm text-destructive" role="alert">
