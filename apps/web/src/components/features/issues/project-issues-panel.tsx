@@ -353,7 +353,7 @@ export function ProjectIssuesPanel({
       onIssueUpdate={handleIssueUpdate}
     >
       <IssuesSection
-        projectId={project.id}
+        project={project}
         issues={issues}
         total={total}
         hasMore={hasMore}
@@ -368,6 +368,7 @@ export function ProjectIssuesPanel({
         initialLoading={!filteredListReady}
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
+        onIssueUpdate={handleIssueUpdate}
         selectedViewId={selectedViewId}
         onViewSelect={handleViewSelect}
       />
