@@ -40,19 +40,27 @@ export default async function AgentsPage() {
         </div>
       ) : null}
 
-      <AgentTemplateGallery templates={AGENT_TEMPLATES} disabled={noProviders} />
-
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/60 bg-muted/20 p-12 text-center">
-          <p className="text-sm text-muted-foreground">
-            Agents are reusable templates with a provider, model, execution
-            mode, and prompt.
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight">Your Agents</h2>
+          <p className="text-xs text-muted-foreground">
+            Agents you&apos;ve created — reusable templates with a provider,
+            model, execution mode, and prompt.
           </p>
-          <NewAgentButton size="sm" label="Create your first agent" />
         </div>
-      ) : (
-        <AgentList agents={items} providers={providers} />
-      )}
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/60 bg-muted/20 p-12 text-center">
+            <p className="text-sm text-muted-foreground">
+              You don&apos;t have any agents yet.
+            </p>
+            <NewAgentButton size="sm" label="Create your first agent" />
+          </div>
+        ) : (
+          <AgentList agents={items} providers={providers} />
+        )}
+      </section>
+
+      <AgentTemplateGallery templates={AGENT_TEMPLATES} disabled={noProviders} />
     </div>
   );
 }

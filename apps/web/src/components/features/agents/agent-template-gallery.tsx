@@ -31,9 +31,7 @@ export function AgentTemplateGallery({ templates, disabled }: Props) {
   return (
     <section className="space-y-3">
       <div>
-        <h2 className="text-sm font-semibold tracking-tight">
-          Start from a template
-        </h2>
+        <h2 className="text-sm font-semibold tracking-tight">Templates</h2>
         <p className="text-xs text-muted-foreground">
           Pick a starting point — we&apos;ll pre-fill the create form with a
           prompt, execution mode, and model so you can tweak and go.
