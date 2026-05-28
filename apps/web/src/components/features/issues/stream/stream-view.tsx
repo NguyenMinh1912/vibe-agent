@@ -27,11 +27,15 @@ type Props = {
 
 // Tailwind class maps for the responsive column counts. Listed verbatim
 // here (rather than computed) so the JIT compiler picks them up.
+// Breakpoints are container-query based (@container on the wrapper) so the
+// user's explicit choice tracks the grid's actual width rather than the
+// viewport — viewport-based `xl:` never fired once the sidebar narrowed the
+// content area below 1280px (VIBE-288).
 const COLUMN_CLASS: Record<StreamColumns, string> = {
   "1": "grid-cols-1",
-  "2": "grid-cols-1 md:grid-cols-2",
-  "3": "grid-cols-1 md:grid-cols-2 lg:grid-cols-3",
-  "4": "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+  "2": "grid-cols-1 @md:grid-cols-2",
+  "3": "grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3",
+  "4": "grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4",
   auto: "grid-cols-[repeat(auto-fill,minmax(22rem,1fr))]",
 };
 
@@ -64,7 +68,7 @@ export function StreamView({
   const multiColumn = MULTI_COLUMN[columns];
 
   return (
-    <>
+    <div className="@container">
       <div className={cn("grid gap-3", COLUMN_CLASS[columns])}>
         {issues.map((issue) => {
           const open = isOpen(issue.id);
@@ -109,6 +113,6 @@ export function StreamView({
           ) : null}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
