@@ -62,23 +62,11 @@ export function IssueCardBody({
 
   return (
     <div className="space-y-5 px-4 py-4">
-      {/* VIBE-292: secondary metadata + action toolbar — moved out of the
-          sticky header so the card's first line stays a single row. */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <InlinePriority
-            value={issue.priority}
-            onSave={async (priority) => Boolean(await onSave({ priority }))}
-          />
-          <InlineType
-            value={issue.typeId}
-            issueTypes={issueTypes}
-            onSave={async (typeId) => Boolean(await onSave({ typeId }))}
-          />
-          <span className="ml-auto shrink-0 whitespace-nowrap">
-            Updated {formatDateShort(issue.updatedAt)}
-          </span>
-        </div>
+      {/* VIBE-292: quick-action toolbar pinned to the top of the scrollable
+          body so Diff / Create PR / open-in-editor stay one click away no
+          matter how far the user has scrolled. Negative margins pull it
+          flush with the card edges; bg-card masks content sliding under. */}
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 border-b border-border/60 bg-card px-4 py-2">
         <div className="-mr-1 flex min-w-0 items-center gap-1 overflow-x-auto pl-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <PreviewButton issueId={issue.id} project={project} />
           <GitDiffButton issueId={issue.id} />
@@ -107,6 +95,21 @@ export function IssueCardBody({
             Delete
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <InlinePriority
+          value={issue.priority}
+          onSave={async (priority) => Boolean(await onSave({ priority }))}
+        />
+        <InlineType
+          value={issue.typeId}
+          issueTypes={issueTypes}
+          onSave={async (typeId) => Boolean(await onSave({ typeId }))}
+        />
+        <span className="ml-auto shrink-0 whitespace-nowrap">
+          Updated {formatDateShort(issue.updatedAt)}
+        </span>
       </div>
 
       <div className="space-y-1">
