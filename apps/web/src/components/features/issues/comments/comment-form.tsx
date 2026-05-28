@@ -23,6 +23,10 @@ type Props = {
   autoFocus?: boolean;
   rows?: number;
   busy?: boolean;
+  // Tight layout for places like the stream card's bottom-pinned bar,
+  // where vertical room is at a premium. Hides the keyboard-hint line
+  // and shrinks the textarea (VIBE-292).
+  compact?: boolean;
   onSubmit: (content: string) => Promise<boolean | void> | boolean | void;
   onCancel?: () => void;
   className?: string;
@@ -54,12 +58,14 @@ export function CommentForm({
   placeholder = "Write a comment… mention an agent with @name",
   submitLabel = "Comment",
   autoFocus = false,
-  rows = 3,
+  rows,
   busy = false,
+  compact = false,
   onSubmit,
   onCancel,
   className,
 }: Props) {
+  const effectiveRows = rows ?? (compact ? 1 : 3);
   const [draft, setDraft] = useState(initialValue);
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -212,9 +218,10 @@ export function CommentForm({
             setTimeout(() => setMention(null), 120);
           }}
           onKeyDown={onKeyDown}
-          rows={rows}
+          rows={effectiveRows}
           maxLength={5000}
           placeholder={placeholder}
+          className={cn(compact && "min-h-0 resize-none py-1.5 text-sm")}
         />
         {showPicker ? (
           <MentionPicker
@@ -226,11 +233,13 @@ export function CommentForm({
           />
         ) : null}
       </div>
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          ⌘/Ctrl+Enter to submit{onCancel ? " · Esc to cancel" : ""}
-        </p>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        {compact ? null : (
+          <p className="text-xs text-muted-foreground">
+            ⌘/Ctrl+Enter to submit{onCancel ? " · Esc to cancel" : ""}
+          </p>
+        )}
+        <div className={cn("flex items-center gap-2", compact && "ml-auto")}>
           {onCancel ? (
             <Button
               type="button"
@@ -247,6 +256,7 @@ export function CommentForm({
             size="sm"
             disabled={disabled || draft.trim().length === 0}
             onClick={() => void commit()}
+            className={cn(compact && "h-7 px-3 text-xs")}
           >
             {submitLabel}
           </Button>
