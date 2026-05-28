@@ -41,21 +41,56 @@ export function GlobalTerminalView({ terminalId }: Props) {
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(container);
-      try {
-        fit.fit();
-      } catch {
-        // container may not have layout yet — ResizeObserver retries below.
-      }
-      term.focus();
 
-      const resizeObs = new ResizeObserver(() => {
+      // Forward the fitted dimensions to the PTY so server-side programs
+      // (shells, full-screen TUIs) render at the right size. Without this
+      // the PTY stays at its 80x24 default while xterm renders at the
+      // actual container size, breaking line wrapping. Deduped so we only
+      // ship updates on an actual change.
+      let lastCols = 0;
+      let lastRows = 0;
+      const sendResize = () => {
+        const { cols, rows } = term;
+        if (cols < 1 || rows < 1) return;
+        if (cols === lastCols && rows === lastRows) return;
+        lastCols = cols;
+        lastRows = rows;
+        void request("global-terminal-resize", {
+          terminalId,
+          cols,
+          rows,
+        }).catch(() => undefined);
+      };
+
+      const refit = () => {
         try {
           fit.fit();
+          sendResize();
         } catch {
-          // ignore — retry on next observation
+          // container may not have layout yet — ResizeObserver / IO retries.
+        }
+      };
+
+      refit();
+      term.focus();
+
+      const resizeObs = new ResizeObserver(() => refit());
+      resizeObs.observe(container);
+
+      // When the terminal becomes visible after being mounted in (or
+      // collapsed into) a hidden container — e.g. a tab swap, drawer
+      // open, panel reopen — ResizeObserver may not fire reliably for
+      // the display:none → display:block transition. IntersectionObserver
+      // catches that case and forces a re-fit on the next frame so the
+      // shell and renderer agree on the new size.
+      const intersectObs = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            requestAnimationFrame(refit);
+          }
         }
       });
-      resizeObs.observe(container);
+      intersectObs.observe(container);
 
       const decoder = new TextDecoder();
       const unsubscribe = subscribe(
@@ -105,6 +140,7 @@ export function GlobalTerminalView({ terminalId }: Props) {
         () => dataDisposable.dispose(),
         () => flushInput(),
         () => resizeObs.disconnect(),
+        () => intersectObs.disconnect(),
         () => unsubscribe(),
         () => {
           termRef.current = null;

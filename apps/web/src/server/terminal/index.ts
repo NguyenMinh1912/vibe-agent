@@ -3,6 +3,7 @@ export {
   deleteGlobalTerminal,
   listGlobalTerminals,
   renameGlobalTerminal,
+  resizeGlobalTerminal,
   sendGlobalTerminalInput,
   streamGlobalTerminalOutput,
   type GlobalTerminalDTO,

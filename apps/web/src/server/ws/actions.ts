@@ -39,6 +39,17 @@ const handlers: {
     return null;
   },
 
+  "global-terminal-resize": async (
+    { terminalId, cols, rows },
+    { session },
+  ) => {
+    const ctx = await getHostContextForUser(session.user.id);
+    await withHostContext(ctx, () =>
+      ctx.client.resizeGlobalTerminal(terminalId, session.user.id, cols, rows),
+    );
+    return null;
+  },
+
   "agent-send-message": async ({ sessionId, prompt, model, mode }) => {
     const ctx = await getHostContextForSession(sessionId);
     await withHostContext(ctx, () =>

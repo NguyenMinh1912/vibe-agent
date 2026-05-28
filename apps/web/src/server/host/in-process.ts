@@ -38,6 +38,7 @@ import {
   deleteGlobalTerminal,
   listGlobalTerminals,
   renameGlobalTerminal,
+  resizeGlobalTerminal,
   sendGlobalTerminalInput,
   streamGlobalTerminalOutput,
 } from "@/server/terminal";
@@ -188,6 +189,7 @@ export const inProcessHostClient: HostClient = {
   renameGlobalTerminal,
   deleteGlobalTerminal,
   sendGlobalTerminalInput,
+  resizeGlobalTerminal,
   streamGlobalTerminalOutput,
 
   // ---- Issues / git ---------------------------------------------------

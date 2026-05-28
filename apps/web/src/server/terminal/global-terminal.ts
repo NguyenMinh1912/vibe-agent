@@ -217,6 +217,19 @@ export async function sendGlobalTerminalInput(
   handle.write(data);
 }
 
+export async function resizeGlobalTerminal(
+  id: string,
+  userId: string,
+  cols: number,
+  rows: number,
+): Promise<void> {
+  const term = await loadTerminal(id, userId);
+  await ensureProcess(term);
+  const handle = processHost.get(term.processName);
+  if (!handle) return;
+  handle.resize(cols, rows);
+}
+
 export async function streamGlobalTerminalOutput(
   id: string,
   userId: string,
