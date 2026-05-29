@@ -61,45 +61,135 @@ export function deriveCliStatus(event: unknown): AgentRunStatus | null {
   return null;
 }
 
-/**
- * Run the same best-effort finalisation the SDK runner does per headless
- * run, but for one interactive CLI turn that just ended (assistant
- * `end_turn`): post the agent's final message as an issue comment,
- * auto-commit any worktree changes, and bump an in_progress issue to
- * in_review. Each step is independent and never throws — a turn-end
- * shouldn't fail because a comment or commit hiccupped.
- *
- * `endTurnEvent` is the assistant transcript line / stored event that
- * ended the turn; its text is what we comment.
- */
-export async function finalizeCliTurn(
-  args: { sessionId: string; issueId: string; agentId: string | null },
-  endTurnEvent: unknown,
-): Promise<void> {
-  const { sessionId, issueId, agentId } = args;
-  const body = extractAssistantText(endTurnEvent)?.trim();
-  if (body) {
-    try {
-      await createAgentIssueComment(issueId, agentId, sessionId, body);
-      // A finished turn that produced a comment is the "ready for review"
-      // signal — bump in_progress issues to in_review. Re-read first so a
-      // concurrent manual status change wins over the bump.
-      const issue = await findIssueById(issueId);
-      if (issue && issue.status === "in_progress") {
-        await updateIssueRow(issueId, { status: "in_review" });
-        await refreshIssueAgentSnapshot(issueId);
-      }
-    } catch (err) {
-      log.error("failed to post cli turn-end comment", err, { sessionId });
-    }
-  }
+// ---------------------------------------------------------------------------
+// Final-message accumulation (VIBE-298)
+//
+// claude writes each content block of a single assistant response as its
+// OWN transcript line, and every one of those lines carries the same
+// `stop_reason`. So an `end_turn` response shaped `[thinking, text]` is
+// emitted as TWO `end_turn` lines: the thinking block first (no visible
+// text), the text block second. Deriving "succeeded" off the first line and
+// commenting its text right there posts nothing — the real final message is
+// on the *next* line, which a naive `status !== lastStatus` guard then skips
+// because the status is already "succeeded". That dropped the finish comment
+// whenever the final turn happened to think before answering.
+//
+// Fix: accumulate the text of every `end_turn` line into a per-session
+// buffer and post once, after the turn's lines have drained (a quiet poll
+// tick for the in-process watcher, the end of the batch for ingest), or when
+// a new turn starts over a still-pending one.
+// ---------------------------------------------------------------------------
 
+type CliTurnAccum = { parts: string[]; pending: boolean };
+
+const turnAccums = new Map<string, CliTurnAccum>();
+
+function getAccum(sessionId: string): CliTurnAccum {
+  let a = turnAccums.get(sessionId);
+  if (!a) {
+    a = { parts: [], pending: false };
+    turnAccums.set(sessionId, a);
+  }
+  return a;
+}
+
+// Drain the buffer: join the accumulated end_turn text and reset the
+// accumulator. Returns the comment body, or null when nothing usable was
+// collected (a turn that ended with only thinking / tool output).
+function drainAccum(a: CliTurnAccum): string | null {
+  const text = a.parts.join("\n").trim();
+  a.parts = [];
+  a.pending = false;
+  return text || null;
+}
+
+/**
+ * Feed one CLI transcript event into the session's turn accumulator.
+ *
+ * Returns a comment body to post IMMEDIATELY only when this event begins a
+ * new turn (a `running` event) while a previous end-of-turn was still
+ * buffered — i.e. the user replied before the quiet-tick / end-of-batch
+ * flush ran. In the common case it returns null and the caller flushes via
+ * {@link takeCliTurnComment} once the turn's lines have drained.
+ */
+export function recordCliTurnEvent(
+  sessionId: string,
+  event: unknown,
+): string | null {
+  const status = deriveCliStatus(event);
+  if (status === "succeeded") {
+    const a = getAccum(sessionId);
+    a.pending = true;
+    const txt = extractAssistantText(event)?.trim();
+    if (txt) a.parts.push(txt);
+    return null;
+  }
+  if (status === "running") {
+    const a = turnAccums.get(sessionId);
+    // A new turn started over a buffered (but unflushed) end-of-turn: flush
+    // it now so its comment isn't clobbered by the incoming turn. Also clears
+    // a stale text-less pending turn so it can't bleed into the new one.
+    if (a?.pending) return drainAccum(a);
+  }
+  return null;
+}
+
+/**
+ * Flush the session's buffered end-of-turn comment, if the turn has drained
+ * (we've seen at least one text block). Returns the comment body or null.
+ * Idempotent — a second call after a flush returns null.
+ */
+export function takeCliTurnComment(sessionId: string): string | null {
+  const a = turnAccums.get(sessionId);
+  if (!a || !a.pending || a.parts.length === 0) return null;
+  return drainAccum(a);
+}
+
+/** Drop a session's accumulator (call when its watcher stops). */
+export function clearCliTurn(sessionId: string): void {
+  turnAccums.delete(sessionId);
+}
+
+/**
+ * Auto-commit any worktree changes left by a finished CLI turn. Best-effort
+ * — a turn-end shouldn't fail because a commit hiccupped — and routed to the
+ * host that OWNS the session's worktree (not the request's ambient host).
+ */
+export async function autoCommitCliTurn(
+  sessionId: string,
+  issueId: string,
+): Promise<void> {
   try {
-    // The worktree lives on the session's host, not necessarily the
-    // request's ambient host — resolve the owning host explicitly.
     const host = await getHostClientForSession(sessionId);
     await autoCommitIssueChanges(issueId, host);
   } catch (err) {
     log.error("failed to auto-commit cli turn-end changes", err, { sessionId });
+  }
+}
+
+/**
+ * Post the agent's final message for a finished CLI turn as an issue comment
+ * and, on success, bump an in_progress issue to in_review (the "ready for
+ * review" signal). Best-effort and never throws. `body` is the accumulated
+ * end-of-turn text from {@link recordCliTurnEvent}/{@link takeCliTurnComment};
+ * an empty body is a no-op.
+ */
+export async function postCliTurnComment(
+  args: { sessionId: string; issueId: string; agentId: string | null },
+  body: string,
+): Promise<void> {
+  const { sessionId, issueId, agentId } = args;
+  const text = body.trim();
+  if (!text) return;
+  try {
+    await createAgentIssueComment(issueId, agentId, sessionId, text);
+    // Re-read first so a concurrent manual status change wins over the bump.
+    const issue = await findIssueById(issueId);
+    if (issue && issue.status === "in_progress") {
+      await updateIssueRow(issueId, { status: "in_review" });
+      await refreshIssueAgentSnapshot(issueId);
+    }
+  } catch (err) {
+    log.error("failed to post cli turn-end comment", err, { sessionId });
   }
 }

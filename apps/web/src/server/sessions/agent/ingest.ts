@@ -16,7 +16,13 @@ import {
   nextAgentSeq,
 } from "../agent.repository";
 
-import { deriveCliStatus, finalizeCliTurn } from "./cli-finalize";
+import {
+  autoCommitCliTurn,
+  deriveCliStatus,
+  postCliTurnComment,
+  recordCliTurnEvent,
+  takeCliTurnComment,
+} from "./cli-finalize";
 import { applyPendingQuestionForEvent } from "./pending-question";
 import { getAgentBus, getAgentStore } from "./singleton";
 import { updateSessionAndPublish } from "./session-state";
@@ -213,6 +219,13 @@ export async function ingestAgentEvents(
 
   const accepted: string[] = [];
 
+  // CLI sessions touched this batch → metadata for the end-of-batch
+  // turn-comment flush below.
+  const touchedCli = new Map<
+    string,
+    { issueId: string; agentId: string | null; runtime: string }
+  >();
+
   // Process serially so per-session side-effects (currentTask refresh,
   // bus broadcast order) match arrival order. The host's outbox sends
   // batches that are already seq-ordered.
@@ -325,17 +338,41 @@ export async function ingestAgentEvents(
             err instanceof Error ? err.message : err,
           );
         }
+        // Auto-commit on the turn-end transition (deduped by the status
+        // guard). The final-message comment is accumulated below and posted
+        // once the end_turn group has drained — see the end-of-batch flush.
         if (status === "succeeded") {
-          await finalizeCliTurn(
-            {
-              sessionId: entry.sessionId,
-              issueId: meta.issueId,
-              agentId: meta.agentId,
-            },
-            safePayload,
-          );
+          await autoCommitCliTurn(entry.sessionId, meta.issueId);
         }
       }
+      // Accumulate the turn's final message across its multi-line end_turn
+      // group. If a new turn started over a still-buffered end-of-turn, post
+      // that previous turn's comment before moving on.
+      const carried = recordCliTurnEvent(entry.sessionId, safePayload);
+      if (carried) {
+        await postCliTurnComment(
+          {
+            sessionId: entry.sessionId,
+            issueId: meta.issueId,
+            agentId: meta.agentId,
+          },
+          carried,
+        );
+      }
+      touchedCli.set(entry.sessionId, meta);
+    }
+  }
+
+  // Flush any buffered end-of-turn comments now the batch has drained. A
+  // finished turn's text block can trail its first end_turn line by one or
+  // more events; deferring to here lets the whole group land before we post.
+  for (const [sessionId, meta] of touchedCli) {
+    const body = takeCliTurnComment(sessionId);
+    if (body) {
+      await postCliTurnComment(
+        { sessionId, issueId: meta.issueId, agentId: meta.agentId },
+        body,
+      );
     }
   }
 
