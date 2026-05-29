@@ -61,6 +61,7 @@ async function runCreatePullRequestJob(
     const worktreePath = await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
+      baseBranch: project.worktreeBaseBranch ?? undefined,
     });
     const branchName = issueBranchName(issue.key);
 

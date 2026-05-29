@@ -52,6 +52,12 @@ export {
   type RemoveIssueWorktreeResponse,
 } from "./schemas/worktree";
 export {
+  ListBranchesRequestSchema,
+  ListBranchesResponseSchema,
+  type ListBranchesRequest,
+  type ListBranchesResponse,
+} from "./schemas/branches";
+export {
   CommitSchema,
   DiffFileSchema,
   DiffFileStatusSchema,

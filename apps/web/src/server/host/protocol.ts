@@ -20,6 +20,7 @@ import type {
   CicdStartRunRequest,
   CliTailStartRequest,
   HealthResponse,
+  ListBranchesResponse,
   ListRunningSessionsResponse,
   ProcessStartRequest,
 } from "@vibe/host-protocol";
@@ -165,7 +166,11 @@ export interface HostClient {
   ensureIssueWorktree(input: {
     repoPath: string;
     issueKey: string;
+    baseBranch?: string;
   }): Promise<string>;
+
+  /** List a repo's branches for the worktree base-branch picker. */
+  listRepoBranches(input: { repoPath: string }): Promise<ListBranchesResponse>;
 
   // ---- Worktree file editor -------------------------------------------
   listWorktreeTree(input: {

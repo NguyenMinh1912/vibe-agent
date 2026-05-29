@@ -33,7 +33,12 @@ export async function ensureIssueWorktree(
 ): Promise<EnsureIssueWorktreeResponse> {
   const worktreePath = issueWorktreePath(input.repoPath, input.issueKey);
   const branchName = issueBranchName(input.issueKey);
-  await ensureWorktree({ repoPath: input.repoPath, worktreePath, branchName });
+  await ensureWorktree({
+    repoPath: input.repoPath,
+    worktreePath,
+    branchName,
+    baseBranch: input.baseBranch,
+  });
   return { worktreePath };
 }
 
@@ -51,36 +56,58 @@ async function createWorktree({
   repoPath,
   worktreePath,
   branchName,
+  baseBranch,
 }: {
   repoPath: string;
   worktreePath: string;
   branchName: string;
+  baseBranch?: string;
 }): Promise<void> {
   const git = createGit(repoPath);
-  try {
-    await git.raw(["worktree", "add", worktreePath, "-b", branchName]);
-  } catch (err) {
-    const msg = err instanceof GitError ? err.message : String(err);
-    if (msg.includes("already exists") || msg.includes("a branch named")) {
-      try {
-        await git.raw(["worktree", "add", worktreePath, branchName]);
-        return;
-      } catch (err2) {
-        throw gitWorktreeError(err2);
+  // Candidate start points for the fresh issue branch. With a configured
+  // base we prefer the freshly-fetched remote ref, then the local ref;
+  // with no base we branch from the repo's current HEAD (start point
+  // omitted).
+  const startPoints: (string | undefined)[] = baseBranch
+    ? [`origin/${baseBranch}`, baseBranch]
+    : [undefined];
+
+  let lastErr: unknown;
+  for (const startPoint of startPoints) {
+    const args = ["worktree", "add", worktreePath, "-b", branchName];
+    if (startPoint) args.push(startPoint);
+    try {
+      await git.raw(args);
+      return;
+    } catch (err) {
+      const msg = err instanceof GitError ? err.message : String(err);
+      // The issue branch already exists — reuse it regardless of base.
+      if (msg.includes("already exists") || msg.includes("a branch named")) {
+        try {
+          await git.raw(["worktree", "add", worktreePath, branchName]);
+          return;
+        } catch (err2) {
+          throw gitWorktreeError(err2);
+        }
       }
+      // Otherwise (e.g. the origin ref doesn't exist) try the next
+      // candidate start point before giving up.
+      lastErr ??= err;
     }
-    throw gitWorktreeError(err);
   }
+  throw gitWorktreeError(lastErr);
 }
 
 async function ensureWorktree({
   repoPath,
   worktreePath,
   branchName,
+  baseBranch,
 }: {
   repoPath: string;
   worktreePath: string;
   branchName: string;
+  baseBranch?: string;
 }): Promise<void> {
   try {
     const { stat } = await import("node:fs/promises");
@@ -90,15 +117,26 @@ async function ensureWorktree({
     // Path is gone — fall through to recreate.
   }
   const git = createGit(repoPath);
-  // Pull latest code so the new worktree starts from an up-to-date base.
-  await git.raw(["pull", "--ff-only"]).catch((err) => {
-    log.warn("git pull failed, proceeding anyway", {
-      message: err instanceof GitError ? err.message : String(err),
+  if (baseBranch) {
+    // Fetch the configured base so the worktree starts from an up-to-date
+    // ref. Best-effort — offline / no-remote repos branch from the local
+    // ref in createWorktree instead.
+    await git.fetch("origin", baseBranch).catch((err) => {
+      log.warn("git fetch failed, branching from local ref", {
+        message: err instanceof GitError ? err.message : String(err),
+      });
     });
-  });
+  } else {
+    // No configured base — refresh the current HEAD and branch from it.
+    await git.raw(["pull", "--ff-only"]).catch((err) => {
+      log.warn("git pull failed, proceeding anyway", {
+        message: err instanceof GitError ? err.message : String(err),
+      });
+    });
+  }
   // Drop any stale worktree registration before re-adding the path.
   await git.raw(["worktree", "prune"]).catch(() => undefined);
-  await createWorktree({ repoPath, worktreePath, branchName });
+  await createWorktree({ repoPath, worktreePath, branchName, baseBranch });
 }
 
 async function removeWorktree({

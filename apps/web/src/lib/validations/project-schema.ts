@@ -24,6 +24,20 @@ const VscodeSshHostField = z
       "SSH host may only contain letters, numbers, '.', '_', '-', '@', ':'",
   });
 
+// Base branch new issue worktrees are created from. A git branch name —
+// reject whitespace and the characters git itself forbids in refs so it
+// can't be smuggled into a `git worktree add` invocation. Empty → null
+// (fall back to the repo's current HEAD).
+const WorktreeBaseBranchField = z
+  .string()
+  .trim()
+  .max(255)
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || /^[^\s~^:?*[\\]+$/.test(v), {
+    message: "Invalid git branch name",
+  });
+
 // Jira-style project key: 2-10 chars, must start with a letter, then
 // uppercase letters or digits (e.g. "ABC", "PROJ", "WEB2"). Server
 // uppercases and validates again before insert.
@@ -46,6 +60,7 @@ export const CreateProjectSchema = z.object({
     .trim()
     .min(1, { message: "Repo path is required" })
     .max(1024),
+  worktreeBaseBranch: WorktreeBaseBranchField.optional(),
   previewScript: PreviewScriptField.optional(),
   vscodeSshHost: VscodeSshHostField.optional(),
   // Issue types to create for the project. Defaults to DEFAULT_ISSUE_TYPES when omitted.
@@ -57,6 +72,7 @@ export const UpdateProjectSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
     repoPath: z.string().trim().min(1).max(1024).optional(),
+    worktreeBaseBranch: WorktreeBaseBranchField.optional(),
     previewScript: PreviewScriptField.optional(),
     vscodeSshHost: VscodeSshHostField.optional(),
   })
@@ -86,6 +102,7 @@ export type ProjectDTO = {
   name: string;
   key: string;
   repoPath: string;
+  worktreeBaseBranch: string | null;
   previewScript: string | null;
   vscodeSshHost: string | null;
   github: GithubConnectionDTO;

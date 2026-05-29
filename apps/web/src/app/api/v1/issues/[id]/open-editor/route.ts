@@ -21,6 +21,7 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
   const pathToOpen = await host.ensureIssueWorktree({
     repoPath: project.repoPath,
     issueKey: issue.key,
+    baseBranch: project.worktreeBaseBranch ?? undefined,
   });
 
   // When the project has an SSH host configured (typical for VPS deploys),

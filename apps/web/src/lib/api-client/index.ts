@@ -16,6 +16,7 @@ export {
   disconnectProjectGithubRequest,
   getActiveProjectPreviewRequest,
   getProjectRequest,
+  listProjectBranchesRequest,
   listProjectPullRequestsRequest,
   listProjectsRequest,
   startProjectPreviewRequest,
