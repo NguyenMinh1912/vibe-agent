@@ -9,7 +9,14 @@ import type { AgentRunStatus } from "@/lib/validations/session-schema";
 import type { CliTailStartRequest } from "@vibe/host-protocol";
 
 import { persistAndBroadcast } from "./agent";
-import { deriveCliStatus, finalizeCliTurn } from "./agent/cli-finalize";
+import {
+  autoCommitCliTurn,
+  clearCliTurn,
+  deriveCliStatus,
+  postCliTurnComment,
+  recordCliTurnEvent,
+  takeCliTurnComment,
+} from "./agent/cli-finalize";
 import { applyPendingQuestionForEvent } from "./agent/pending-question";
 import { updateSessionAndPublish } from "./agent/session-state";
 import { findSessionById } from "./session.repository";
@@ -132,6 +139,22 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       event: d,
       status,
     });
+
+    // Accumulate the turn's final message across its multi-line end_turn
+    // group. If a new turn starts over a still-buffered end-of-turn, this
+    // returns that previous turn's comment so we post it before moving on.
+    const carried = recordCliTurnEvent(args.sessionId, d);
+    if (carried) {
+      await postCliTurnComment(
+        {
+          sessionId: args.sessionId,
+          issueId: args.issueId,
+          agentId: args.agentId,
+        },
+        carried,
+      );
+    }
+
     if (status && status !== lastStatus) {
       lastStatus = status;
       try {
@@ -146,17 +169,26 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
         });
       }
       // A turn that just ended is the CLI equivalent of a finished run:
-      // post the agent's final message as a comment and auto-commit.
+      // auto-commit its worktree changes now (deduped by the status guard).
+      // The final-message comment is posted separately once the end_turn
+      // group has fully drained — see the flush in `tick()`.
       if (status === "succeeded") {
-        await finalizeCliTurn(
-          {
-            sessionId: args.sessionId,
-            issueId: args.issueId,
-            agentId: args.agentId,
-          },
-          d,
-        );
+        await autoCommitCliTurn(args.sessionId, args.issueId);
       }
+    }
+  }
+
+  async function flushTurnComment(): Promise<void> {
+    const body = takeCliTurnComment(args.sessionId);
+    if (body) {
+      await postCliTurnComment(
+        {
+          sessionId: args.sessionId,
+          issueId: args.issueId,
+          agentId: args.agentId,
+        },
+        body,
+      );
     }
   }
 
@@ -169,7 +201,14 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
     } catch {
       return; // not created yet (claude writes it shortly after launch)
     }
-    if (size <= offset) return;
+    if (size <= offset) {
+      // No new bytes this tick — the transcript is quiet, so any buffered
+      // end_turn group is complete. Post its accumulated final message now.
+      // Waiting for a quiet tick (rather than firing on the first end_turn
+      // line) lets the text block that follows the thinking block land first.
+      await flushTurnComment();
+      return;
+    }
 
     draining = true;
     try {
@@ -207,6 +246,10 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       stopped = true;
       clearInterval(timer);
       watchers.delete(args.sessionId);
+      // The session may stop the instant a turn ends, before a quiet tick
+      // flushed its comment — post any buffered final message, then drop the
+      // accumulator so it can't leak across a restart.
+      void flushTurnComment().finally(() => clearCliTurn(args.sessionId));
     },
   });
   log.info("started cli transcript watcher", {
