@@ -272,7 +272,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
                 >
                   <Input
                     aria-label={`Model id ${i + 1}`}
-                    placeholder="claude-opus-4-7"
+                    placeholder="claude-opus-4-8"
                     value={row.name}
                     onChange={(e) =>
                       updateRow(i, { name: e.target.value })
@@ -283,7 +283,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
                   />
                   <Input
                     aria-label={`Display name ${i + 1}`}
-                    placeholder="Claude Opus 4.7"
+                    placeholder="Claude Opus 4.8"
                     value={row.displayName}
                     onChange={(e) =>
                       updateRow(i, { displayName: e.target.value })

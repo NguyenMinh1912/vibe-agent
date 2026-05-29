@@ -220,6 +220,7 @@ export type AgentSummary = {
 
 // Source: https://platform.claude.com/docs/en/about-claude/models/overview
 const MODEL_CONTEXT_WINDOWS: Record<string, number> = {
+  "claude-opus-4-8": 1_000_000,
   "claude-opus-4-7": 1_000_000,
   "claude-opus-4-6": 1_000_000,
   "claude-opus-4-5": 200_000,
