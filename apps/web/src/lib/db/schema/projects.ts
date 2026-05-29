@@ -21,6 +21,11 @@ export const projects = pgTable("projects", {
   // concurrent issue creation can't hand out the same number.
   issueSequence: integer("issue_sequence").notNull().default(0),
   repoPath: text("repo_path").notNull(),
+  // Base branch that new issue worktrees are created from. NULL keeps the
+  // legacy behaviour: branch from the repo's current HEAD after a
+  // `git pull --ff-only`. When set, worktrees branch from this ref
+  // (preferring the freshly-fetched `origin/<branch>`).
+  worktreeBaseBranch: text("worktree_base_branch"),
   previewScript: text("preview_script"),
   vscodeSshHost: text("vscode_ssh_host"),
   githubAccountLogin: text("github_account_login"),

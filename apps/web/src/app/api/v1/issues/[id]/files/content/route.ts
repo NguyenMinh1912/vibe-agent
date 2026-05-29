@@ -31,6 +31,7 @@ async function resolveWorktree(
   return host.ensureIssueWorktree({
     repoPath: project.repoPath,
     issueKey: issue.key,
+    baseBranch: project.worktreeBaseBranch ?? undefined,
   });
 }
 

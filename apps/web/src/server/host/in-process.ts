@@ -14,6 +14,7 @@ import {
   createFolder,
   searchProjectFiles,
 } from "@/server/filesystem";
+import { listRepoBranches } from "@/server/git/branches";
 import {
   cleanupIssueResources,
   commitStaged,
@@ -139,6 +140,7 @@ export const inProcessHostClient: HostClient = {
 
   // ---- Worktrees ------------------------------------------------------
   ensureIssueWorktree,
+  listRepoBranches,
 
   // ---- Worktree file editor -------------------------------------------
   listWorktreeTree,

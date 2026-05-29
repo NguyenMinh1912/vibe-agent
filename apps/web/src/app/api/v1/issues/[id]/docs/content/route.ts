@@ -26,6 +26,7 @@ export const PUT = handler<{ id: string }>(async (req, ctx) => {
     const worktreePath = await host.ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
+      baseBranch: project.worktreeBaseBranch ?? undefined,
     });
     return host.writeWorktreeFile({
       worktreePath,

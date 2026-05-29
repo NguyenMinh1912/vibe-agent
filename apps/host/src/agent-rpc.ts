@@ -15,6 +15,7 @@ import {
   EnsureIssueWorktreeRequestSchema,
   GetCommitsRequestSchema,
   GetDiffRequestSchema,
+  ListBranchesRequestSchema,
   OpenEditorRequestSchema,
   ProcessHasRequestSchema,
   ProcessKillRequestSchema,
@@ -34,6 +35,7 @@ import {
   reattachAgentRun,
   startAgentRun,
 } from "./agent/runtime";
+import { listRepoBranches } from "./branches";
 import * as cicdRuntime from "./ci-cd/runtime";
 import { getCommits, getDiff } from "./diff";
 import { openInVSCode } from "./editor";
@@ -121,6 +123,7 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   ),
 
   // ---- Diff / PR -----------------------------------------------------
+  defineMethod("git.branches", ListBranchesRequestSchema, listRepoBranches),
   defineMethod("git.diff", GetDiffRequestSchema, getDiff),
   defineMethod("git.commits", GetCommitsRequestSchema, getCommits),
   defineMethod("git.pr", CreatePullRequestRequestSchema, createPullRequest),

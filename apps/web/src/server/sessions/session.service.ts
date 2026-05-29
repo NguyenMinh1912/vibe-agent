@@ -180,6 +180,7 @@ export async function startSession(
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
+      baseBranch: project.worktreeBaseBranch ?? undefined,
     });
     name = await startSessionProcess(host, {
       issueKey: issue.key,
@@ -352,6 +353,7 @@ export async function startOrRestartPreviewSession(
     await ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
+      baseBranch: project.worktreeBaseBranch ?? undefined,
     });
     name = await startSessionProcess(host, {
       issueKey: issue.key,

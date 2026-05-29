@@ -12,6 +12,7 @@ import {
   GetDiffResponseSchema,
   HealthResponseSchema,
   ListActiveAgentRunsResponseSchema,
+  ListBranchesResponseSchema,
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
   SearchProjectFilesResponseSchema,
@@ -22,6 +23,7 @@ import {
   type EnsureIssueWorktreeRequest,
   type GetCommitsRequest,
   type GetDiffRequest,
+  type ListBranchesRequest,
   type OpenEditorRequest,
   type ProcessHasRequest,
   type ProcessKillRequest,
@@ -289,6 +291,13 @@ export function createWsRpcHostClient(hostId: string): HostClient {
 
     ensureIssueWorktree: ensureIssueWorktreeImpl,
 
+    listRepoBranches: (input) => {
+      const body: ListBranchesRequest = input;
+      return rpc("git.branches", body).then((raw) =>
+        ListBranchesResponseSchema.parse(raw),
+      );
+    },
+
     // ---- Issue diff / PR ------------------------------------------------
 
     getIssueDiff: async (issueId, commits) => {
@@ -335,6 +344,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
           await ensureIssueWorktreeImpl({
             repoPath: project.repoPath,
             issueKey: issue.key,
+            baseBranch: project.worktreeBaseBranch ?? undefined,
           });
           const body: CreatePullRequestRequest = {
             worktreePath: issueWorktreePath(project.repoPath, issue.key),

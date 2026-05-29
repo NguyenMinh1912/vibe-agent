@@ -8,6 +8,7 @@ import { IssueTypesSection } from "./issue-types-section";
 import { MembersSection } from "./members-section";
 import { SessionsSection } from "./sessions-section";
 import { SettingsSidebar } from "./settings-sidebar";
+import { WorktreesSection } from "./worktrees-section";
 
 type Props = {
   project: ProjectDTO;
@@ -23,6 +24,7 @@ export function ProjectSettings({ project }: Props) {
         <GeneralSection project={project} />
         <MembersSection project={project} />
         <SessionsSection project={project} />
+        <WorktreesSection project={project} />
         <EditorSection project={project} />
         <IssueTypesSection project={project} />
         <IntegrationsSection project={project} />

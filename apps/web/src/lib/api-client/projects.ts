@@ -1,3 +1,5 @@
+import type { ListBranchesResponse } from "@vibe/host-protocol";
+
 import type { GlobalTerminalDTO } from "@/lib/validations/global-terminal-schema";
 import type {
   CreateProjectInput,
@@ -44,6 +46,14 @@ export function updateProjectRequest(
   return apiFetch<ProjectDTO>(`/api/v1/projects/${id}`, {
     method: "PATCH",
     json: patch,
+  });
+}
+
+export function listProjectBranchesRequest(
+  id: string,
+): Promise<ListBranchesResponse> {
+  return apiFetch<ListBranchesResponse>(`/api/v1/projects/${id}/branches`, {
+    method: "GET",
   });
 }
 

@@ -24,6 +24,7 @@ export const GET = handler<{ id: string }>(async (req, ctx) => {
     host.ensureIssueWorktree({
       repoPath: project.repoPath,
       issueKey: issue.key,
+      baseBranch: project.worktreeBaseBranch ?? undefined,
     }),
   );
 

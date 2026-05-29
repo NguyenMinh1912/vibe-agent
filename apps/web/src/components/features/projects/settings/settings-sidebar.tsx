@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  GitBranch,
   Plug,
   Settings,
   Tag,
@@ -25,6 +26,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "general", label: "General", icon: Settings },
   { id: "members", label: "Members", icon: Users },
   { id: "sessions", label: "Sessions", icon: Terminal },
+  { id: "worktrees", label: "Worktrees", icon: GitBranch },
   { id: "editor", label: "Editor", icon: Zap },
   { id: "issue-types", label: "Issue types", icon: Tag },
   { id: "integrations", label: "Integrations", icon: Plug },

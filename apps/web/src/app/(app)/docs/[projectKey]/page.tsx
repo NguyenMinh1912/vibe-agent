@@ -57,6 +57,7 @@ export default async function ProjectDocsPage({
         ctx.client.ensureIssueWorktree({
           repoPath: project.repoPath,
           issueKey: issue.key,
+          baseBranch: project.worktreeBaseBranch ?? undefined,
         }),
       );
       edit = {

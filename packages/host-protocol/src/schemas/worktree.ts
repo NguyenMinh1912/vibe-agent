@@ -12,6 +12,13 @@ const IssueKeySchema = z
 export const EnsureIssueWorktreeRequestSchema = z.object({
   repoPath: z.string().min(1),
   issueKey: IssueKeySchema,
+  /**
+   * Optional base branch the new worktree branches from. When omitted the
+   * worktree is created off the repo's current HEAD (legacy behaviour);
+   * when set, the host fetches and branches from `origin/<baseBranch>`
+   * (falling back to the local ref).
+   */
+  baseBranch: z.string().trim().min(1).max(255).optional(),
 });
 export type EnsureIssueWorktreeRequest = z.infer<
   typeof EnsureIssueWorktreeRequestSchema
