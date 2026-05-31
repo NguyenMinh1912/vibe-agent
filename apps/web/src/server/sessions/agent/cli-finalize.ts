@@ -7,7 +7,10 @@ import {
   findIssueById,
   updateIssue as updateIssueRow,
 } from "@/server/issues/issue.repository";
-import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
+import {
+  refreshIssueAgentSnapshot,
+  updateIssue,
+} from "@/server/issues/issue.service";
 import { createLogger } from "@/server/log";
 
 import { autoCommitIssueChanges } from "./auto-commit";
@@ -148,6 +151,70 @@ export function takeCliTurnComment(sessionId: string): string | null {
 /** Drop a session's accumulator (call when its watcher stops). */
 export function clearCliTurn(sessionId: string): void {
   turnAccums.delete(sessionId);
+}
+
+// ---------------------------------------------------------------------------
+// Conversation auto-title (VIBE-307)
+//
+// The interactive `claude` CLI writes an auto-generated session title into its
+// transcript as `{ type: "ai-title", aiTitle }` lines, refining it as the
+// conversation grows. For chat conversations (issue.kind === "conversation")
+// we mirror that title onto the issue so the chat sidebar/header stops showing
+// the "New conversation" placeholder. Regular work-item issues are never
+// retitled.
+// ---------------------------------------------------------------------------
+
+// Placeholder a conversation is created with (mirrors the chat UI's
+// DEFAULT_TITLE). We only auto-sync while the title is still this placeholder
+// or equals the title we last synced — a manual rename is never clobbered.
+const DEFAULT_CONVERSATION_TITLE = "New conversation";
+
+// sessionId → the last title we synced onto the issue. Dedups the repeated
+// ai-title lines claude emits each poll and lets us recognise our own writes.
+const lastSyncedTitle = new Map<string, string>();
+// Sessions where the user manually renamed the conversation — we stop syncing
+// so we never fight a deliberate title. Cleared with the rest on watcher stop.
+const titleSyncAbandoned = new Set<string>();
+
+/**
+ * Mirror claude's auto-generated session title onto a conversation issue.
+ * No-op unless `issue.kind === "conversation"`. Best-effort — never throws.
+ * Uses the issue *service* (not the raw repo row) so it publishes
+ * `issue.updated`, retitling the chat sidebar/header live.
+ */
+export async function maybeUpdateConversationTitle(
+  args: { sessionId: string; issueId: string },
+  aiTitle: string,
+): Promise<void> {
+  const { sessionId, issueId } = args;
+  if (titleSyncAbandoned.has(sessionId)) return;
+  const title = aiTitle.trim().slice(0, 200);
+  if (!title) return;
+  if (lastSyncedTitle.get(sessionId) === title) return; // unchanged since last sync
+  try {
+    const issue = await findIssueById(issueId);
+    if (!issue || issue.kind !== "conversation") return;
+    const current = issue.title;
+    const prior = lastSyncedTitle.get(sessionId);
+    // A title that is neither the placeholder nor our own last write is a
+    // manual rename — respect it and stop syncing this session.
+    if (current !== DEFAULT_CONVERSATION_TITLE && current !== prior) {
+      titleSyncAbandoned.add(sessionId);
+      return;
+    }
+    if (current !== title) {
+      await updateIssue(issueId, { title });
+    }
+    lastSyncedTitle.set(sessionId, title);
+  } catch (err) {
+    log.error("failed to auto-update conversation title", err, { sessionId });
+  }
+}
+
+/** Drop a session's title-sync state (call when its watcher stops). */
+export function clearConversationTitleSync(sessionId: string): void {
+  lastSyncedTitle.delete(sessionId);
+  titleSyncAbandoned.delete(sessionId);
 }
 
 /**
