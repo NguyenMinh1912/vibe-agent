@@ -10,6 +10,13 @@ export const CreatePullRequestRequestSchema = z.object({
   draft: z.boolean().optional(),
   /** Optional `--base` for `gh pr create`. */
   base: z.string().optional(),
+  /**
+   * Per-project Bitbucket access token (Bearer), decrypted web-side.
+   * Lets an SSH-`origin` Bitbucket project still create PRs via REST,
+   * and overrides the host's git credential / env vars. Ignored for
+   * GitHub. (VIBE-308)
+   */
+  bitbucketToken: z.string().optional(),
 });
 export type CreatePullRequestRequest = z.infer<
   typeof CreatePullRequestRequestSchema

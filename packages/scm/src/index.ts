@@ -5,6 +5,7 @@ export {
   resolveGitHttpsCredential,
   resolveBitbucketAuth,
   type GitHttpsCredential,
+  type ResolveBitbucketAuthOptions,
 } from "./credentials";
 export {
   BitbucketClient,

@@ -50,15 +50,30 @@ export interface GitProvider {
 }
 
 const BITBUCKET_SSH_HINT =
-  "Bitbucket pull-request operations require an HTTPS `origin`. Switch this " +
-  "project's remote to HTTPS (with an app password in git's credential " +
-  "helper), or keep SSH for push-only and create PRs manually.";
+  "Bitbucket pull-request operations over an SSH `origin` need a fallback " +
+  "access token. Add one in this project's settings (Integrations → " +
+  "Bitbucket Cloud), switch the remote to HTTPS (with an app password in " +
+  "git's credential helper), or keep SSH for push-only and create PRs " +
+  "manually.";
+
+export interface ResolveProviderOptions {
+  /**
+   * Per-project Bitbucket access token (already decrypted). Lets a
+   * Bitbucket project whose `origin` is SSH still drive REST PR
+   * operations, and overrides the host's git credential / env vars when
+   * present. Ignored for GitHub.
+   */
+  bitbucketToken?: string | null;
+}
 
 /**
  * Resolve the right {@link GitProvider} for a repo by reading its
  * `origin` remote and detecting the host (github.com / bitbucket.org).
  */
-export async function resolveProvider(repoPath: string): Promise<GitProvider> {
+export async function resolveProvider(
+  repoPath: string,
+  opts: ResolveProviderOptions = {},
+): Promise<GitProvider> {
   const remoteUrl = await readOriginUrl(repoPath);
   const parsed = parseRemoteUrl(remoteUrl);
   if (!parsed) {
@@ -75,8 +90,11 @@ export async function resolveProvider(repoPath: string): Promise<GitProvider> {
     });
   }
 
-  // bitbucket — REST API requires an HTTPS credential (VIBE-304 §6).
-  if (parsed.transport === "ssh") {
+  // bitbucket — the REST API works over any transport, but an SSH
+  // `origin` has no HTTPS push credential to borrow, so it needs the
+  // project's fallback token (VIBE-308). HTTPS still works without one.
+  const bitbucketToken = opts.bitbucketToken?.trim() || null;
+  if (parsed.transport === "ssh" && !bitbucketToken) {
     throw ApiError.unprocessable(BITBUCKET_SSH_HINT);
   }
   return createBitbucketProvider({
@@ -84,6 +102,7 @@ export async function resolveProvider(repoPath: string): Promise<GitProvider> {
     host: parsed.host,
     workspace: parsed.owner,
     repoSlug: parsed.repo,
+    fallbackToken: bitbucketToken,
   });
 }
 
