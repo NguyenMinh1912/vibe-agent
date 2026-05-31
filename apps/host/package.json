@@ -43,6 +43,7 @@
     "@types/node": "^20",
     "@types/ws": "^8.5.13",
     "@vibe/host-protocol": "workspace:*",
+    "@vibe/scm": "workspace:*",
     "eslint": "^9",
     "tsup": "^8.3.5",
     "tsx": "^4.21.0",

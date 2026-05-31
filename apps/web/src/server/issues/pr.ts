@@ -11,6 +11,7 @@ import type {
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { createLogger } from "@/server/log";
 import { findProjectById } from "@/server/projects/project.repository";
+import { resolveProvider } from "@/server/scm";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -79,34 +80,15 @@ async function runCreatePullRequestJob(
       throw subprocessError(err, { binary: "git", operation: "git push" });
     }
 
-    const args = ["pr", "create", "--title", input.title];
-    args.push("--body", input.body ?? "");
-    if (input.draft) args.push("--draft");
-    if (input.base) args.push("--base", input.base);
-
-    let stdout: string;
-    try {
-      const result = await execFileP("gh", args, {
-        cwd: worktreePath,
-        encoding: "utf8",
-        maxBuffer: MAX_BUFFER,
-      });
-      stdout = result.stdout;
-    } catch (err) {
-      throw subprocessError(err, {
-        binary: "gh",
-        operation: "gh pr create",
-        installHint: "Install it from https://cli.github.com/",
-        authHint: "gh CLI is not authenticated. Run `gh auth login` on the server.",
-      });
-    }
-
-    const url = extractPrUrl(stdout);
-    if (!url) {
-      throw ApiError.unprocessable(
-        `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
-      );
-    }
+    const provider = await resolveProvider(project.repoPath);
+    const { url } = await provider.createPullRequest({
+      worktreePath,
+      branchName,
+      title: input.title,
+      body: input.body,
+      draft: input.draft,
+      base: input.base,
+    });
     await finalizePullRequest(issueId, url);
   } catch (err) {
     log.error("PR creation job failed", err, { issueId });
@@ -204,11 +186,6 @@ async function autoCommitWorktreeChanges(
   }
 }
 
-function extractPrUrl(stdout: string): string | null {
-  const match = stdout.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/);
-  return match ? match[0] : null;
-}
-
 export async function getIssuePullRequest(
   issueId: string,
 ): Promise<PullRequestDTO | null> {
@@ -218,68 +195,14 @@ export async function getIssuePullRequest(
   const project = await findProjectById(issue.projectId);
   if (!project) return null;
 
-  const match = issue.prUrl.match(
-    /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/,
-  );
-  if (!match) return null;
-
-  const [, owner, repo, prNumber] = match;
-
-  // Read PR status through the server's `gh` CLI auth (same auth PR
-  // creation uses). Best-effort: any failure (gh missing, not
-  // authenticated, PR gone) collapses to null so the UI just hides it.
-  let stdout: string;
+  // Best-effort: any failure (provider unresolved, gh/credentials
+  // missing, PR gone) collapses to null so the UI just hides it.
   try {
-    const result = await execFileP(
-      "gh",
-      ["api", `repos/${owner}/${repo}/pulls/${prNumber}`],
-      { cwd: project.repoPath, encoding: "utf8", maxBuffer: MAX_BUFFER },
-    );
-    stdout = result.stdout;
+    const provider = await resolveProvider(project.repoPath);
+    const prNumber = provider.parsePrUrl(issue.prUrl);
+    if (prNumber == null) return null;
+    return await provider.getPullRequest(prNumber);
   } catch {
     return null;
   }
-
-  let pr: {
-    id: number;
-    number: number;
-    title: string;
-    state: "open" | "closed";
-    draft: boolean;
-    html_url: string;
-    user: { login: string; avatar_url: string } | null;
-    base: { ref: string };
-    head: { ref: string };
-    created_at: string;
-    updated_at: string;
-    closed_at: string | null;
-    merged_at: string | null;
-  };
-  try {
-    pr = JSON.parse(stdout);
-  } catch {
-    return null;
-  }
-
-  return {
-    id: pr.id,
-    number: pr.number,
-    title: pr.title,
-    state: pr.merged_at
-      ? "merged"
-      : pr.state === "closed"
-        ? "closed"
-        : pr.draft
-          ? "draft"
-          : "open",
-    url: pr.html_url,
-    authorLogin: pr.user?.login ?? null,
-    authorAvatarUrl: pr.user?.avatar_url ?? null,
-    baseBranch: pr.base.ref,
-    headBranch: pr.head.ref,
-    createdAt: pr.created_at,
-    updatedAt: pr.updated_at,
-    closedAt: pr.closed_at,
-    mergedAt: pr.merged_at,
-  };
 }
