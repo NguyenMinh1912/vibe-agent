@@ -36,6 +36,10 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (issue: IssueDTO) => void;
+  // When false, creating an issue won't navigate to `?issue=<id>` to pop
+  // the issue drawer open. Used by the stream view, where the new card
+  // shows up in place and an extra drawer just gets in the way.
+  openAfterCreate?: boolean;
   // When set, the new issue is created as a child of this issue. The
   // project selector is locked to the parent's project (callers passing
   // `projects` should already filter to the parent's project anyway —
@@ -59,6 +63,7 @@ const nativeSelectClass = cn(
 
 export function CreateIssueDrawer(props: Props) {
   const { open, onOpenChange, parent } = props;
+  const openAfterCreate = props.openAfterCreate ?? true;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -83,6 +88,7 @@ export function CreateIssueDrawer(props: Props) {
             }
             parent={parent ?? null}
             onCreated={props.onCreated}
+            openAfterCreate={openAfterCreate}
             onClose={() => onOpenChange(false)}
           />
         ) : null}
@@ -97,6 +103,7 @@ type FormProps = {
   defaultProjectId?: string | null;
   parent?: { id: string; key: string; title: string } | null;
   onCreated?: (issue: IssueDTO) => void;
+  openAfterCreate?: boolean;
   onClose: () => void;
 };
 
@@ -117,6 +124,7 @@ function CreateIssueForm({
   defaultProjectId,
   parent,
   onCreated,
+  openAfterCreate = true,
   onClose,
 }: FormProps) {
   const router = useRouter();
@@ -175,9 +183,11 @@ function CreateIssueForm({
       rememberLastProjectId(issue.projectId);
       onCreated?.(issue);
       onClose();
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("issue", issue.id);
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      if (openAfterCreate) {
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("issue", issue.id);
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      }
       router.refresh();
     } catch (err) {
       setError(
