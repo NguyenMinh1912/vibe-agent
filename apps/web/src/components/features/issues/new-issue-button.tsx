@@ -14,6 +14,9 @@ type Props = {
   size?: "default" | "sm" | "lg";
   label?: string;
   onCreated?: (issue: IssueDTO) => void;
+  // Forwarded to CreateIssueDrawer. Stream view passes false so creating
+  // an issue drops a card in place instead of popping the issue drawer.
+  openAfterCreate?: boolean;
 };
 
 export function NewIssueButton({
@@ -22,6 +25,7 @@ export function NewIssueButton({
   size = "default",
   label = "New issue",
   onCreated,
+  openAfterCreate,
 }: Props) {
   const [open, setOpen] = useState(false);
   return (
@@ -40,6 +44,7 @@ export function NewIssueButton({
         open={open}
         onOpenChange={setOpen}
         onCreated={onCreated}
+        openAfterCreate={openAfterCreate}
       />
     </>
   );

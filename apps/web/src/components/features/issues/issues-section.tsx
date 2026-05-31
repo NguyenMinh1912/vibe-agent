@@ -215,6 +215,7 @@ export function IssuesSection({
             projectId={project.id}
             size="sm"
             onCreated={onIssueCreated}
+            openAfterCreate={view !== "stream"}
           />
         </div>
       </div>
