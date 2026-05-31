@@ -1,3 +1,10 @@
+import {
+  BitbucketClient,
+  parseRemoteUrl,
+  type ParsedRemote,
+  resolveBitbucketAuth,
+  ScmError,
+} from "@vibe/scm";
 import type {
   CreatePullRequestRequest,
   CreatePullRequestResponse,
@@ -30,6 +37,23 @@ export async function createPullRequest(
     throw shellError(err, "git", "git push failed");
   }
 
+  const remoteUrl = await readOriginUrl(worktreePath);
+  const parsed = parseRemoteUrl(remoteUrl);
+  if (!parsed) {
+    throw HostError.unprocessable(
+      `Repository origin '${remoteUrl}' is not a recognised GitHub or Bitbucket URL`,
+    );
+  }
+
+  if (parsed.provider === "bitbucket") {
+    return createBitbucketPr(input, parsed);
+  }
+  return createGithubPr(input);
+}
+
+async function createGithubPr(
+  input: CreatePullRequestRequest,
+): Promise<CreatePullRequestResponse> {
   const args = ["pr", "create", "--title", input.title];
   args.push("--body", input.body ?? "");
   if (input.draft) args.push("--draft");
@@ -37,7 +61,7 @@ export async function createPullRequest(
 
   let stdout: string;
   try {
-    const result = await runCommand("gh", args, { cwd: worktreePath });
+    const result = await runCommand("gh", args, { cwd: input.worktreePath });
     stdout = result.stdout;
   } catch (err) {
     const stderr = extractStderr(err);
@@ -54,13 +78,70 @@ export async function createPullRequest(
     throw HostError.unprocessable(`gh pr create failed: ${extractStderrTrimmed(err)}`);
   }
 
-  const url = extractPrUrl(stdout);
+  const url = extractGithubPrUrl(stdout);
   if (!url) {
     throw HostError.unprocessable(
       `gh pr create succeeded but no PR URL was returned: ${stdout.trim()}`,
     );
   }
   return { url };
+}
+
+const BB_CRED_HINT =
+  "Configure an app password for bitbucket.org in git's HTTPS credential " +
+  "helper (Pull requests: Write scope), or set BITBUCKET_ACCESS_TOKEN / " +
+  "BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on the host.";
+
+async function createBitbucketPr(
+  input: CreatePullRequestRequest,
+  parsed: ParsedRemote,
+): Promise<CreatePullRequestResponse> {
+  if (parsed.transport === "ssh") {
+    throw HostError.unprocessable(
+      "Bitbucket pull-request operations require an HTTPS `origin`. Switch " +
+        "this project's remote to HTTPS, or create the PR manually.",
+    );
+  }
+
+  const auth = await resolveBitbucketAuth(input.worktreePath, parsed.host);
+  if (!auth) throw HostError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
+
+  const client = new BitbucketClient({
+    workspace: parsed.owner,
+    repoSlug: parsed.repo,
+    auth,
+  });
+
+  try {
+    return await client.createPullRequest({
+      title: input.title,
+      body: input.body,
+      headBranch: input.branchName,
+      baseBranch: input.base,
+      draft: input.draft,
+    });
+  } catch (err) {
+    if (err instanceof ScmError && err.kind === "auth") {
+      throw HostError.unprocessable(`${err.message} ${BB_CRED_HINT}`);
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    throw HostError.unprocessable(`Bitbucket pull request creation failed: ${message}`);
+  }
+}
+
+async function readOriginUrl(worktreePath: string): Promise<string> {
+  try {
+    const { stdout } = await runCommand("git", [
+      "-C",
+      worktreePath,
+      "remote",
+      "get-url",
+      "origin",
+    ]);
+    return stdout.trim();
+  } catch (err) {
+    throw shellError(err, "git", "failed to read origin remote URL");
+  }
 }
 
 async function autoCommitWorktreeChanges(
@@ -96,7 +177,7 @@ async function autoCommitWorktreeChanges(
   }
 }
 
-function extractPrUrl(stdout: string): string | null {
+function extractGithubPrUrl(stdout: string): string | null {
   const match = stdout.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/);
   return match ? match[0] : null;
 }

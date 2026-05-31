@@ -122,10 +122,36 @@ apps/
 
 ```
 DATABASE_URL=postgresql://...
+
+# Bitbucket Cloud PRs (optional; only used when a project's origin is
+# bitbucket.org AND git's HTTPS credential helper has no usable secret).
+BITBUCKET_ACCESS_TOKEN=...          # workspace/repo access token (Bearer), preferred
+BITBUCKET_USERNAME=...              # account/workspace user (Basic), with:
+BITBUCKET_APP_PASSWORD=...          # app password (Pull requests: Write scope)
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
 in project settings), placed in a sibling directory `<repoPath>.worktrees/`.
+
+### Git providers (PRs) — VIBE-304
+
+Pull-request operations (create / read / list / merge) are
+provider-neutral. The provider is **auto-detected from the project's
+`origin` remote** by `parseRemoteUrl` and dispatched through the shared
+`@vibe/scm` package + the web `src/server/scm/` layer (`resolveProvider`):
+
+- **GitHub** (`github.com`) — via the `gh` CLI, using the server's
+  `gh auth login` credentials. Unchanged.
+- **Bitbucket Cloud** (`bitbucket.org`) — via a hand-rolled REST API 2.0
+  client in `@vibe/scm` (no third-party SDK/CLI). REST credentials are
+  reused from the project's own HTTPS git credential (`git credential
+  fill`), falling back to the `BITBUCKET_*` env vars above. **PR
+  operations require an HTTPS `origin`** — an SSH remote is push-only and
+  produces an actionable error. Bitbucket Server/Data Center is out of
+  scope.
+
+`git push` is provider-agnostic and runs before the provider's
+`createPullRequest`.
 
 ### Running the host agent in dev
 
