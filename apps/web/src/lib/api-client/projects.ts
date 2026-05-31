@@ -61,12 +61,6 @@ export function deleteProjectRequest(id: string): Promise<void> {
   return apiFetch<void>(`/api/v1/projects/${id}`, { method: "DELETE" });
 }
 
-export function disconnectProjectGithubRequest(id: string): Promise<void> {
-  return apiFetch<void>(`/api/v1/projects/${id}/github/disconnect`, {
-    method: "POST",
-  });
-}
-
 export function mergePullRequestRequest(
   projectId: string,
   prNumber: number,

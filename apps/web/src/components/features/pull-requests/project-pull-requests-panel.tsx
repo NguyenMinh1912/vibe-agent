@@ -1,7 +1,6 @@
 "use client";
 
-import { GitPullRequest, Github, Loader2 } from "lucide-react";
-import Link from "next/link";
+import { GitPullRequest, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -48,7 +47,6 @@ export function ProjectPullRequestsPanel({
   const initialFetchDoneRef = useRef(false);
 
   const hasMore = items.length < total;
-  const githubConnected = project.github.connected;
 
   // Refetch from page 1 whenever the state filter changes. Skip the very
   // first render so we don't discard the SSR-supplied list.
@@ -57,7 +55,6 @@ export function ProjectPullRequestsPanel({
       initialFetchDoneRef.current = true;
       return;
     }
-    if (!githubConnected) return;
     const seq = ++fetchSeqRef.current;
     listProjectPullRequestsRequest(project.id, {
       page: 1,
@@ -79,7 +76,7 @@ export function ProjectPullRequestsPanel({
             : "Failed to load pull requests",
         );
       });
-  }, [state, githubConnected, project.id, pageSize]);
+  }, [state, project.id, pageSize]);
 
   async function handleLoadMore() {
     if (loadingMore || !hasMore) return;
@@ -103,10 +100,6 @@ export function ProjectPullRequestsPanel({
     } finally {
       setLoadingMore(false);
     }
-  }
-
-  if (!githubConnected) {
-    return <NotConnectedNotice projectId={project.id} />;
   }
 
   return (
@@ -195,24 +188,6 @@ export function ProjectPullRequestsPanel({
         </div>
       ) : null}
     </section>
-  );
-}
-
-function NotConnectedNotice({ projectId }: { projectId: string }) {
-  return (
-    <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center">
-      <Github className="mx-auto mb-3 size-6 text-muted-foreground" />
-      <h2 className="text-sm font-semibold">GitHub is not connected</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Connect this project to a GitHub account to see its pull requests here.
-      </p>
-      <Button asChild size="sm" className="mt-4">
-        <Link href={`/projects/${projectId}/settings`}>
-          <Github className="size-4" />
-          Connect in settings
-        </Link>
-      </Button>
-    </div>
   );
 }
 

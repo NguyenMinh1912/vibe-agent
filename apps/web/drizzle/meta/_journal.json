@@ -505,6 +505,13 @@
       "when": 1780040256192,
       "tag": "0071_remarkable_screwball",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1780227654904,
+      "tag": "0072_fearless_typhoid_mary",
+      "breakpoints": true
     }
   ]
 }
