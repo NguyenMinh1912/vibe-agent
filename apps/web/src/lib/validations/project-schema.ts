@@ -39,6 +39,20 @@ const BitbucketTokenField = z
     message: "Bitbucket token must not contain spaces or control characters",
   });
 
+// Username/email paired with the Bitbucket token to select Basic auth
+// (Atlassian account email for an API token, account name for an app
+// password). Empty → null (Bearer / Access Token). Same printable-ASCII,
+// no-whitespace hardening as the token; capped to comfortably fit an email.
+const BitbucketUsernameField = z
+  .string()
+  .trim()
+  .max(320)
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
+    message: "Bitbucket username must not contain spaces or control characters",
+  });
+
 // Base branch new issue worktrees are created from. A git branch name —
 // reject whitespace and the characters git itself forbids in refs so it
 // can't be smuggled into a `git worktree add` invocation. Empty → null
@@ -91,6 +105,7 @@ export const UpdateProjectSchema = z
     previewScript: PreviewScriptField.optional(),
     vscodeSshHost: VscodeSshHostField.optional(),
     bitbucketToken: BitbucketTokenField.optional(),
+    bitbucketUsername: BitbucketUsernameField.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -111,6 +126,10 @@ export type ProjectDTO = {
   // Whether a fallback Bitbucket access token is stored for this project.
   // The token itself is write-only and never serialised to the client.
   hasBitbucketToken: boolean;
+  // Username/email paired with the token (Basic auth). Not a secret, so it
+  // is exposed so the settings form can show what's configured. Null means
+  // the token is used as a Bearer Access Token.
+  bitbucketUsername: string | null;
   createdAt: string;
   updatedAt: string;
 };

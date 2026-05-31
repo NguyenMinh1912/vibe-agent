@@ -4,4 +4,7 @@ export {
   type ProviderCreatePrInput,
   type ResolveProviderOptions,
 } from "./provider";
-export { getProjectBitbucketToken } from "./project-credentials";
+export {
+  getProjectBitbucketToken,
+  getProjectBitbucketUsername,
+} from "./project-credentials";

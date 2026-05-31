@@ -58,12 +58,18 @@ const BITBUCKET_SSH_HINT =
 
 export interface ResolveProviderOptions {
   /**
-   * Per-project Bitbucket access token (already decrypted). Lets a
-   * Bitbucket project whose `origin` is SSH still drive REST PR
-   * operations, and overrides the host's git credential / env vars when
-   * present. Ignored for GitHub.
+   * Per-project Bitbucket token (already decrypted). Lets a Bitbucket
+   * project whose `origin` is SSH still drive REST PR operations, and
+   * overrides the host's git credential / env vars when present. Ignored
+   * for GitHub.
    */
   bitbucketToken?: string | null;
+  /**
+   * Username/email paired with {@link bitbucketToken} to select Basic auth
+   * (API token / app password) over Bearer (Access Token). Ignored for
+   * GitHub.
+   */
+  bitbucketUsername?: string | null;
 }
 
 /**
@@ -103,6 +109,7 @@ export async function resolveProvider(
     workspace: parsed.owner,
     repoSlug: parsed.repo,
     fallbackToken: bitbucketToken,
+    fallbackUsername: opts.bitbucketUsername?.trim() || null,
   });
 }
 

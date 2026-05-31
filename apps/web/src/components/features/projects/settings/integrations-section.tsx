@@ -22,6 +22,7 @@ type Props = {
 export function IntegrationsSection({ project }: Props) {
   const router = useRouter();
   const [token, setToken] = useState("");
+  const [username, setUsername] = useState(project.bitbucketUsername ?? "");
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -29,44 +30,58 @@ export function IntegrationsSection({ project }: Props) {
 
   const busy = saving || clearing;
   const trimmedToken = token.trim();
-
-  async function saveToken(value: string | null) {
-    setError(null);
-    setSavedMessage(null);
-
-    const parsed = UpdateProjectSchema.safeParse({ bitbucketToken: value });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Invalid token");
-      return false;
-    }
-
-    try {
-      await updateProjectRequest(project.id, parsed.data);
-      setToken("");
-      setSavedMessage(
-        value === null ? "Token removed." : "Token saved.",
-      );
-      router.refresh();
-      return true;
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Failed to save");
-      return false;
-    }
-  }
+  const trimmedUsername = username.trim();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!trimmedToken || busy) return;
+    setError(null);
+    setSavedMessage(null);
+
+    // Save the token together with the optional username/email — the
+    // username selects Basic auth (API token / app password) over Bearer.
+    const parsed = UpdateProjectSchema.safeParse({
+      bitbucketToken: trimmedToken,
+      bitbucketUsername: trimmedUsername || null,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid token");
+      return;
+    }
+
     setSaving(true);
-    await saveToken(trimmedToken);
-    setSaving(false);
+    try {
+      await updateProjectRequest(project.id, parsed.data);
+      setToken("");
+      setSavedMessage("Token saved.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Failed to save");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleClear() {
     if (busy) return;
+    setError(null);
+    setSavedMessage(null);
     setClearing(true);
-    await saveToken(null);
-    setClearing(false);
+    try {
+      // Clearing the token also clears its paired username.
+      await updateProjectRequest(project.id, {
+        bitbucketToken: null,
+        bitbucketUsername: null,
+      });
+      setToken("");
+      setUsername("");
+      setSavedMessage("Token removed.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Failed to save");
+    } finally {
+      setClearing(false);
+    }
   }
 
   return (
@@ -117,24 +132,60 @@ export function IntegrationsSection({ project }: Props) {
         <p className="text-xs text-muted-foreground">
           If this project&apos;s <code className="rounded bg-muted px-1 py-0.5">origin</code>{" "}
           is an <strong>SSH</strong> remote (push-only, no HTTPS credential to
-          borrow), add a Bitbucket{" "}
-          <a
-            href="https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/"
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-foreground underline"
-          >
-            access token
-          </a>{" "}
-          below (Pull&nbsp;requests: Write scope). It&apos;s stored encrypted
-          and used as the fallback credential. A token set here also overrides
-          the git credential / env vars above.
+          borrow), add a Bitbucket token below (Pull&nbsp;requests: Write
+          scope). It&apos;s stored encrypted and used as the fallback
+          credential, overriding the git credential / env vars above. Two token
+          types are supported:
         </p>
+        <ul className="ml-4 list-disc space-y-1 text-xs text-muted-foreground">
+          <li>
+            <a
+              href="https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-foreground underline"
+            >
+              API token
+            </a>{" "}
+            (recommended — app passwords are deprecated): also fill in your
+            Atlassian account <strong>email</strong> below.
+          </li>
+          <li>
+            <a
+              href="https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-foreground underline"
+            >
+              Access token
+            </a>{" "}
+            (workspace / project / repository): leave the email field blank —
+            it&apos;s sent as a Bearer token.
+          </li>
+        </ul>
 
         <form onSubmit={handleSubmit} className="space-y-3" noValidate>
           <div className="space-y-2">
+            <Label htmlFor="bitbucket-username">
+              Atlassian email / username{" "}
+              <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id="bitbucket-username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="you@example.com — required for an API token"
+              maxLength={320}
+              spellCheck={false}
+              autoComplete="off"
+              disabled={busy}
+              className="font-mono text-sm"
+            />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="bitbucket-token">
-              Bitbucket access token
+              Bitbucket token
             </Label>
             {project.hasBitbucketToken ? (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -151,7 +202,7 @@ export function IntegrationsSection({ project }: Props) {
               placeholder={
                 project.hasBitbucketToken
                   ? "Enter a new token to replace"
-                  : "Paste a Bitbucket access token"
+                  : "Paste a Bitbucket API or access token"
               }
               maxLength={1024}
               spellCheck={false}

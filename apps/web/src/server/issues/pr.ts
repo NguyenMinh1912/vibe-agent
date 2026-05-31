@@ -11,7 +11,11 @@ import type {
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { createLogger } from "@/server/log";
 import { findProjectById } from "@/server/projects/project.repository";
-import { getProjectBitbucketToken, resolveProvider } from "@/server/scm";
+import {
+  getProjectBitbucketToken,
+  getProjectBitbucketUsername,
+  resolveProvider,
+} from "@/server/scm";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -82,6 +86,7 @@ async function runCreatePullRequestJob(
 
     const provider = await resolveProvider(project.repoPath, {
       bitbucketToken: getProjectBitbucketToken(project),
+      bitbucketUsername: getProjectBitbucketUsername(project),
     });
     const { url } = await provider.createPullRequest({
       worktreePath,
@@ -202,6 +207,7 @@ export async function getIssuePullRequest(
   try {
     const provider = await resolveProvider(project.repoPath, {
       bitbucketToken: getProjectBitbucketToken(project),
+      bitbucketUsername: getProjectBitbucketUsername(project),
     });
     const prNumber = provider.parsePrUrl(issue.prUrl);
     if (prNumber == null) return null;

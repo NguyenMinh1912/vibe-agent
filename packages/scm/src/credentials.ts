@@ -60,19 +60,38 @@ function parseCredentialOutput(stdout: string): GitHttpsCredential | null {
 
 export interface ResolveBitbucketAuthOptions {
   /**
-   * A per-project access token (Bearer). When set it takes precedence
-   * over every other source: it's the explicit fallback a user adds for
-   * an SSH-mode project, where `git credential fill` for the HTTPS host
-   * would either find nothing or return an unrelated/stale credential.
+   * A per-project Bitbucket credential. When set it takes precedence over
+   * every other source: it's the explicit fallback a user adds for an
+   * SSH-mode project, where `git credential fill` for the HTTPS host would
+   * either find nothing or return an unrelated/stale credential.
+   *
+   * Sent as a **Bearer** token by default (a workspace/project/repository
+   * Access Token). Pair it with {@link projectTokenUsername} to switch to
+   * **Basic** auth instead — see that field.
    */
   projectToken?: string | null;
+  /**
+   * Optional username/email that pairs with {@link projectToken} to select
+   * Basic auth (`username:projectToken`) over Bearer. This is required for
+   * the credentials Atlassian now issues:
+   *   - **API token** (the modern replacement for app passwords) — username
+   *     is your Atlassian account **email**. Bitbucket rejects API tokens
+   *     sent as Bearer with "Token is invalid … or not supported for this
+   *     endpoint".
+   *   - **App password** (deprecated) — username is your Bitbucket account
+   *     name.
+   * Leave unset for an Access Token, which authenticates as a Bearer token.
+   */
+  projectTokenUsername?: string | null;
   env?: NodeJS.ProcessEnv;
 }
 
 /**
  * Resolve Bitbucket Cloud REST credentials for a project. Tries, in
  * order:
- *   1. The per-project access token from project settings (Bearer), when set.
+ *   1. The per-project token from project settings, when set — Basic
+ *      (`username:token`) if a username/email accompanies it (API token /
+ *      app password), otherwise Bearer (Access Token).
  *   2. The project's own HTTPS git credential (`git credential fill`).
  *   3. `BITBUCKET_ACCESS_TOKEN` (Bearer) on the host env.
  *   4. `BITBUCKET_USERNAME` + `BITBUCKET_APP_PASSWORD` (Basic) on env.
@@ -88,7 +107,13 @@ export async function resolveBitbucketAuth(
   const env = opts.env ?? process.env;
 
   const projectToken = opts.projectToken?.trim();
-  if (projectToken) return { kind: "bearer", token: projectToken };
+  if (projectToken) {
+    const projectUsername = opts.projectTokenUsername?.trim();
+    if (projectUsername) {
+      return { kind: "basic", username: projectUsername, password: projectToken };
+    }
+    return { kind: "bearer", token: projectToken };
+  }
 
   const fromGit = await resolveGitHttpsCredential(repoPath, host);
   if (fromGit) {
