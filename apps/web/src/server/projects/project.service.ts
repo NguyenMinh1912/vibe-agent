@@ -16,7 +16,6 @@ import {
 } from "@/server/auth/access";
 import { insertIssueTypes } from "@/server/issue-types/issue-type.repository";
 
-import { toGithubConnectionDTO } from "./github/github.service";
 import { generateUniqueProjectKey } from "./key";
 import {
   deleteProject as deleteProjectRow,
@@ -37,7 +36,6 @@ function toProjectDTO(row: Project): ProjectDTO {
     worktreeBaseBranch: row.worktreeBaseBranch ?? null,
     previewScript: row.previewScript ?? null,
     vscodeSshHost: row.vscodeSshHost ?? null,
-    github: toGithubConnectionDTO(row),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

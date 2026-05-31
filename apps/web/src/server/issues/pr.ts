@@ -10,7 +10,6 @@ import type {
 } from "@/lib/validations/issue-schema";
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { createLogger } from "@/server/log";
-import { getValidGithubAccessToken } from "@/server/projects/github/access-token";
 import { findProjectById } from "@/server/projects/project.repository";
 import {
   ensureIssueWorktree,
@@ -217,7 +216,7 @@ export async function getIssuePullRequest(
   if (!issue?.prUrl) return null;
 
   const project = await findProjectById(issue.projectId);
-  if (!project?.githubAccessToken) return null;
+  if (!project) return null;
 
   const match = issue.prUrl.match(
     /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/,
@@ -225,27 +224,23 @@ export async function getIssuePullRequest(
   if (!match) return null;
 
   const [, owner, repo, prNumber] = match;
-  let accessToken: string;
+
+  // Read PR status through the server's `gh` CLI auth (same auth PR
+  // creation uses). Best-effort: any failure (gh missing, not
+  // authenticated, PR gone) collapses to null so the UI just hides it.
+  let stdout: string;
   try {
-    accessToken = await getValidGithubAccessToken(project);
+    const result = await execFileP(
+      "gh",
+      ["api", `repos/${owner}/${repo}/pulls/${prNumber}`],
+      { cwd: project.repoPath, encoding: "utf8", maxBuffer: MAX_BUFFER },
+    );
+    stdout = result.stdout;
   } catch {
     return null;
   }
 
-  const res = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}`,
-    {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-    },
-  );
-
-  if (!res.ok) return null;
-
-  const pr = (await res.json()) as {
+  let pr: {
     id: number;
     number: number;
     title: string;
@@ -260,6 +255,11 @@ export async function getIssuePullRequest(
     closed_at: string | null;
     merged_at: string | null;
   };
+  try {
+    pr = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
 
   return {
     id: pr.id,

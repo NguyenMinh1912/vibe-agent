@@ -29,14 +29,6 @@ const EnvSchema = z
     // Defaults to ~/.vibe-agent/providers.
     PROVIDER_CONFIGS_DIR: z.string().optional(),
 
-    // GitHub App credentials used by the per-project "Connect GitHub" flow.
-    // All optional so the rest of the app boots without them; the Connect
-    // endpoints return 422 GITHUB_NOT_CONFIGURED when client_id/secret are
-    // missing.
-    GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
-    GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
-    GITHUB_APP_NAME: z.string().min(1).optional(),
-
     // Symmetric key for encrypting 3rd-party MCP server headers at
     // rest. Base64-encoded 32 bytes (`openssl rand -base64 32`).
     // Optional at boot — MCP-server CRUD throws when headers are

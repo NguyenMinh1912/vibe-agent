@@ -84,19 +84,6 @@ export type UpdateProjectInput = z.infer<typeof UpdateProjectSchema>;
 export const ListProjectsQuerySchema = PaginationSchema;
 export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;
 
-export const GithubCallbackQuerySchema = z.object({
-  code: z.string().min(1),
-  state: z.string().min(1),
-});
-export type GithubCallbackQuery = z.infer<typeof GithubCallbackQuerySchema>;
-
-export type GithubConnectionDTO = {
-  connected: boolean;
-  accountLogin: string | null;
-  accountType: "User" | "Organization" | null;
-  connectedAt: string | null;
-};
-
 export type ProjectDTO = {
   id: string;
   name: string;
@@ -105,7 +92,6 @@ export type ProjectDTO = {
   worktreeBaseBranch: string | null;
   previewScript: string | null;
   vscodeSshHost: string | null;
-  github: GithubConnectionDTO;
   createdAt: string;
   updatedAt: string;
 };

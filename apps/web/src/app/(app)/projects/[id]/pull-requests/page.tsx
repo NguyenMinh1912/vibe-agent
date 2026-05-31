@@ -43,22 +43,20 @@ export default async function ProjectPullRequestsPage({
   >["items"] = [];
   let initialTotal = 0;
   let initialError: string | null = null;
-  if (project.github.connected) {
-    try {
-      const ctx = await getHostContextForUser(user.id);
-      const result = await withHostContext(ctx, () =>
-        ctx.client.listProjectPullRequests(project.id, {
-          page: 1,
-          pageSize: PAGE_SIZE,
-          state: "open",
-        }),
-      );
-      initialItems = result.items;
-      initialTotal = result.total;
-    } catch (err) {
-      initialError =
-        err instanceof Error ? err.message : "Failed to load pull requests";
-    }
+  try {
+    const ctx = await getHostContextForUser(user.id);
+    const result = await withHostContext(ctx, () =>
+      ctx.client.listProjectPullRequests(project.id, {
+        page: 1,
+        pageSize: PAGE_SIZE,
+        state: "open",
+      }),
+    );
+    initialItems = result.items;
+    initialTotal = result.total;
+  } catch (err) {
+    initialError =
+      err instanceof Error ? err.message : "Failed to load pull requests";
   }
 
   return (

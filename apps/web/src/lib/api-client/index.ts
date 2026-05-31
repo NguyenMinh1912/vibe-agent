@@ -13,7 +13,6 @@ export { updateOrganizationRequest } from "./organizations";
 export {
   createProjectRequest,
   deleteProjectRequest,
-  disconnectProjectGithubRequest,
   getActiveProjectPreviewRequest,
   getProjectRequest,
   listProjectBranchesRequest,
