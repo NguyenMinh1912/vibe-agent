@@ -6,7 +6,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/features/auth";
 import { CommentAgentDrawer } from "@/components/features/issues/comments/comment-agent-drawer";
 import { CommentForm } from "@/components/features/issues/comments/comment-form";
+import { LiveAgentTerminalComment } from "@/components/features/issues/comments/live-agent-terminal-comment";
 import { useComments } from "@/components/features/issues/comments/use-comments";
+import { useSessions } from "@/components/features/sessions/use-sessions";
 import type { CommentDTO } from "@/lib/validations/comment-schema";
 
 import { ChatMessage } from "./chat-message";
@@ -19,8 +21,21 @@ export function ChatMessages({ issueId }: Props) {
   const { user } = useAuth();
   const { comments, loading, error, busy, create, edit, remove } =
     useComments(issueId);
+  const sessions = useSessions(issueId);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
+
+  // CLI-runtime sessions mid-turn render their interactive terminal inline as
+  // the last thread item so the user can watch and approve tool prompts from
+  // the chat conversation, just like the issue drawer. The card vanishes when
+  // the turn ends (agentRunStatus leaves "running") and the agent's final
+  // comment takes its place.
+  const liveCliSessions = sessions.sessions.filter(
+    (s) =>
+      s.agentRuntime === "cli" &&
+      s.status === "running" &&
+      s.agentRunStatus === "running",
+  );
 
   const byId = useMemo(() => {
     const map = new Map<string, CommentDTO>();
@@ -44,17 +59,21 @@ export function ChatMessages({ issueId }: Props) {
     stickyRef.current = distanceFromBottom < 80;
   }
 
+  // Count live terminals alongside comments so a session appearing mid-turn
+  // scrolls into view too (it renders below the last comment).
+  const itemCount = comments.length + liveCliSessions.length;
+
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const issueChanged = lastIssueRef.current !== issueId;
-    const countGrew = comments.length > lastCountRef.current;
+    const countGrew = itemCount > lastCountRef.current;
     if (issueChanged || (countGrew && stickyRef.current)) {
       el.scrollTop = el.scrollHeight;
     }
-    lastCountRef.current = comments.length;
+    lastCountRef.current = itemCount;
     lastIssueRef.current = issueId;
-  }, [comments, issueId]);
+  }, [itemCount, issueId]);
 
   // Reset sticky state when switching conversations so we start pinned to
   // the bottom regardless of where the previous scroll ended.
@@ -77,7 +96,7 @@ export function ChatMessages({ issueId }: Props) {
             <p className="text-center text-sm text-muted-foreground">
               Loading messages…
             </p>
-          ) : comments.length === 0 ? (
+          ) : comments.length === 0 && liveCliSessions.length === 0 ? (
             <EmptyChatState />
           ) : (
             comments.map((comment) => (
@@ -107,6 +126,17 @@ export function ChatMessages({ issueId }: Props) {
               />
             ))
           )}
+
+          {liveCliSessions.map((session) => (
+            <LiveAgentTerminalComment
+              key={session.id}
+              session={session}
+              autoFocus={liveCliSessions.length === 1}
+              busy={sessions.busy}
+              onStop={(id) => void sessions.stop(id)}
+              onExpand={setOpenSessionId}
+            />
+          ))}
 
           {error ? (
             <p
