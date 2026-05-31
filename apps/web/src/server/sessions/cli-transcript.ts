@@ -12,7 +12,9 @@ import { persistAndBroadcast } from "./agent";
 import {
   autoCommitCliTurn,
   clearCliTurn,
+  clearConversationTitleSync,
   deriveCliStatus,
+  maybeUpdateConversationTitle,
   postCliTurnComment,
   recordCliTurnEvent,
   takeCliTurnComment,
@@ -116,6 +118,19 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
     }
     if (!parsed || typeof parsed !== "object") return;
     const d = parsed as Record<string, unknown>;
+
+    // claude's auto-generated session title (refined as the chat grows).
+    // Mirror it onto conversation issues (VIBE-307). Pure metadata — not a
+    // timeline event — so handle it and return before the turn pipeline.
+    if (d.type === "ai-title") {
+      if (typeof d.aiTitle === "string") {
+        await maybeUpdateConversationTitle(
+          { sessionId: args.sessionId, issueId: args.issueId },
+          d.aiTitle,
+        );
+      }
+      return;
+    }
 
     const event = mapLine(d);
     if (event) {
@@ -250,6 +265,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       // flushed its comment — post any buffered final message, then drop the
       // accumulator so it can't leak across a restart.
       void flushTurnComment().finally(() => clearCliTurn(args.sessionId));
+      clearConversationTitleSync(args.sessionId);
     },
   });
   log.info("started cli transcript watcher", {

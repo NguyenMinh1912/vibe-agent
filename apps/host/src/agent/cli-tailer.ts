@@ -43,7 +43,11 @@ type StoredEvent =
       session_id: string;
       parent_tool_use_id: null;
       uuid: string;
-    };
+    }
+  // claude's auto-generated session title — relayed so the web ingest can
+  // mirror it onto conversation issues (VIBE-307). Metadata, not a timeline
+  // event: ingest routes it and skips persistence/broadcast.
+  | { type: "ai-title"; aiTitle: string; session_id: string };
 
 const tailers = new Map<string, { stop: () => void }>();
 
@@ -61,9 +65,10 @@ function transcriptPath(args: CliTailStartRequest): string {
 
 // Map a raw transcript line to the stored event shape the web pipeline
 // (event store, timeline, currentTask extractor, CLI status derivation)
-// understands. Returns null for line types we don't surface
-// (queue-operation, attachment, ai-title, summary, …). Mirrors the web
-// watcher's `mapLine` so in-process and paired CLI render identically.
+// understands, plus the `ai-title` metadata event the web ingest routes to
+// conversation auto-titling (VIBE-307). Returns null for line types we don't
+// surface (queue-operation, attachment, summary, …). Mirrors the web
+// watcher's handling so in-process and paired CLI behave identically.
 function mapLine(d: Record<string, unknown>): StoredEvent | null {
   const type = d.type;
   const uuid = typeof d.uuid === "string" ? d.uuid : "";
@@ -76,6 +81,9 @@ function mapLine(d: Record<string, unknown>): StoredEvent | null {
       parent_tool_use_id: null,
       uuid,
     };
+  }
+  if (type === "ai-title" && typeof d.aiTitle === "string") {
+    return { type: "ai-title", aiTitle: d.aiTitle, session_id: sessionId };
   }
   return null;
 }

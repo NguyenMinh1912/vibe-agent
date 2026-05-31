@@ -19,6 +19,7 @@ import {
 import {
   autoCommitCliTurn,
   deriveCliStatus,
+  maybeUpdateConversationTitle,
   postCliTurnComment,
   recordCliTurnEvent,
   takeCliTurnComment,
@@ -235,6 +236,26 @@ export async function ingestAgentEvents(
     // (which has been observed in claude tool output) doesn't park the
     // event in the host's outbox forever.
     const safePayload = stripNullBytes(entry.payload);
+
+    // claude's auto-generated session title, relayed by the host's cli tailer.
+    // Mirror it onto conversation issues (VIBE-307) and ack without persisting
+    // or broadcasting — it's metadata, not a timeline event.
+    if (
+      safePayload &&
+      typeof safePayload === "object" &&
+      (safePayload as { type?: unknown }).type === "ai-title"
+    ) {
+      const aiTitle = (safePayload as { aiTitle?: unknown }).aiTitle;
+      const meta = sessionMeta.get(entry.sessionId);
+      if (meta && typeof aiTitle === "string") {
+        await maybeUpdateConversationTitle(
+          { sessionId: entry.sessionId, issueId: meta.issueId },
+          aiTitle,
+        );
+      }
+      accepted.push(entry.eventId);
+      continue;
+    }
 
     let row;
     try {
