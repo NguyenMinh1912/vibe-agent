@@ -123,11 +123,16 @@ apps/
 ```
 DATABASE_URL=postgresql://...
 
-# Bitbucket Cloud PRs (optional; only used when a project's origin is
-# bitbucket.org AND git's HTTPS credential helper has no usable secret).
+# Bitbucket Cloud PRs (optional; host-wide fallback, used when a project's
+# origin is bitbucket.org AND neither a per-project token (project
+# settings → Integrations) nor git's HTTPS credential helper has a secret).
 BITBUCKET_ACCESS_TOKEN=...          # workspace/repo access token (Bearer), preferred
 BITBUCKET_USERNAME=...              # account/workspace user (Basic), with:
 BITBUCKET_APP_PASSWORD=...          # app password (Pull requests: Write scope)
+
+# Encrypts secrets at rest (per-project Bitbucket token, CI/CD SSH creds)
+# with AES-256-GCM. Base64-encoded 32-byte key: `openssl rand -base64 32`.
+VIBE_CICD_SECRET_KEY=...
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
@@ -144,11 +149,16 @@ provider-neutral. The provider is **auto-detected from the project's
   `gh auth login` credentials. Unchanged.
 - **Bitbucket Cloud** (`bitbucket.org`) — via a hand-rolled REST API 2.0
   client in `@vibe/scm` (no third-party SDK/CLI). REST credentials are
-  reused from the project's own HTTPS git credential (`git credential
-  fill`), falling back to the `BITBUCKET_*` env vars above. **PR
-  operations require an HTTPS `origin`** — an SSH remote is push-only and
-  produces an actionable error. Bitbucket Server/Data Center is out of
-  scope.
+  resolved in priority order: (1) a **per-project access token** stored
+  in project settings (VIBE-308), (2) the project's own HTTPS git
+  credential (`git credential fill`), (3) the `BITBUCKET_*` env vars
+  above. The per-project token (encrypted at rest with
+  `VIBE_CICD_SECRET_KEY`, cipher/nonce columns on `projects`, decrypted by
+  `getProjectBitbucketToken`) is what lets an **SSH `origin`** drive PR
+  operations — the REST API itself is transport-agnostic, but an SSH
+  remote has no HTTPS push credential to borrow, so without a token it
+  still produces an actionable error. Bitbucket Server/Data Center is out
+  of scope.
 
 `git push` is provider-agnostic and runs before the provider's
 `createPullRequest`.

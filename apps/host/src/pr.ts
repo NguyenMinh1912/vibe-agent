@@ -88,22 +88,31 @@ async function createGithubPr(
 }
 
 const BB_CRED_HINT =
-  "Configure an app password for bitbucket.org in git's HTTPS credential " +
-  "helper (Pull requests: Write scope), or set BITBUCKET_ACCESS_TOKEN / " +
+  "Add a Bitbucket access token in this project's settings, configure an " +
+  "app password for bitbucket.org in git's HTTPS credential helper (Pull " +
+  "requests: Write scope), or set BITBUCKET_ACCESS_TOKEN / " +
   "BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on the host.";
 
 async function createBitbucketPr(
   input: CreatePullRequestRequest,
   parsed: ParsedRemote,
 ): Promise<CreatePullRequestResponse> {
-  if (parsed.transport === "ssh") {
+  const projectToken = input.bitbucketToken?.trim() || null;
+
+  // The REST API works over any transport, but an SSH `origin` has no
+  // HTTPS push credential to borrow — it needs the project's fallback
+  // token (VIBE-308).
+  if (parsed.transport === "ssh" && !projectToken) {
     throw HostError.unprocessable(
-      "Bitbucket pull-request operations require an HTTPS `origin`. Switch " +
-        "this project's remote to HTTPS, or create the PR manually.",
+      "Bitbucket pull-request operations over an SSH `origin` need a " +
+        "fallback access token. Add one in this project's settings, switch " +
+        "the remote to HTTPS, or create the PR manually.",
     );
   }
 
-  const auth = await resolveBitbucketAuth(input.worktreePath, parsed.host);
+  const auth = await resolveBitbucketAuth(input.worktreePath, parsed.host, {
+    projectToken,
+  });
   if (!auth) throw HostError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
 
   const client = new BitbucketClient({

@@ -17,20 +17,26 @@ import type {
 import type { GitProvider, ProviderCreatePrInput } from "./provider";
 
 const BB_CRED_HINT =
-  "Configure an app password for bitbucket.org in git's HTTPS credential " +
-  "helper (it needs Pull requests: Write scope), or set BITBUCKET_ACCESS_TOKEN " +
-  "/ BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on the host.";
+  "Add a Bitbucket access token in this project's settings (Integrations → " +
+  "Bitbucket Cloud), configure an app password for bitbucket.org in git's " +
+  "HTTPS credential helper (Pull requests: Write scope), or set " +
+  "BITBUCKET_ACCESS_TOKEN / BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on " +
+  "the host.";
 
 export function createBitbucketProvider(args: {
   repoPath: string;
   host: string;
   workspace: string;
   repoSlug: string;
+  /** Per-project access token (Bearer); takes precedence when set. */
+  fallbackToken?: string | null;
 }): GitProvider {
-  const { repoPath, host, workspace, repoSlug } = args;
+  const { repoPath, host, workspace, repoSlug, fallbackToken } = args;
 
   async function client(): Promise<BitbucketClient> {
-    const auth = await resolveBitbucketAuth(repoPath, host);
+    const auth = await resolveBitbucketAuth(repoPath, host, {
+      projectToken: fallbackToken,
+    });
     if (!auth) throw ApiError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
     return new BitbucketClient({ workspace, repoSlug, auth });
   }

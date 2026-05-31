@@ -11,7 +11,7 @@ import type {
 import type { PullRequestDTO } from "@/lib/validations/pull-request-schema";
 import { createLogger } from "@/server/log";
 import { findProjectById } from "@/server/projects/project.repository";
-import { resolveProvider } from "@/server/scm";
+import { getProjectBitbucketToken, resolveProvider } from "@/server/scm";
 import {
   ensureIssueWorktree,
   issueBranchName,
@@ -80,7 +80,9 @@ async function runCreatePullRequestJob(
       throw subprocessError(err, { binary: "git", operation: "git push" });
     }
 
-    const provider = await resolveProvider(project.repoPath);
+    const provider = await resolveProvider(project.repoPath, {
+      bitbucketToken: getProjectBitbucketToken(project),
+    });
     const { url } = await provider.createPullRequest({
       worktreePath,
       branchName,
@@ -198,7 +200,9 @@ export async function getIssuePullRequest(
   // Best-effort: any failure (provider unresolved, gh/credentials
   // missing, PR gone) collapses to null so the UI just hides it.
   try {
-    const provider = await resolveProvider(project.repoPath);
+    const provider = await resolveProvider(project.repoPath, {
+      bitbucketToken: getProjectBitbucketToken(project),
+    });
     const prNumber = provider.parsePrUrl(issue.prUrl);
     if (prNumber == null) return null;
     return await provider.getPullRequest(prNumber);

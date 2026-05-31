@@ -58,12 +58,24 @@ function parseCredentialOutput(stdout: string): GitHttpsCredential | null {
   return { username, password };
 }
 
+export interface ResolveBitbucketAuthOptions {
+  /**
+   * A per-project access token (Bearer). When set it takes precedence
+   * over every other source: it's the explicit fallback a user adds for
+   * an SSH-mode project, where `git credential fill` for the HTTPS host
+   * would either find nothing or return an unrelated/stale credential.
+   */
+  projectToken?: string | null;
+  env?: NodeJS.ProcessEnv;
+}
+
 /**
  * Resolve Bitbucket Cloud REST credentials for a project. Tries, in
  * order:
- *   1. The project's own HTTPS git credential (`git credential fill`).
- *   2. `BITBUCKET_ACCESS_TOKEN` (Bearer) on the host env.
- *   3. `BITBUCKET_USERNAME` + `BITBUCKET_APP_PASSWORD` (Basic) on env.
+ *   1. The per-project access token from project settings (Bearer), when set.
+ *   2. The project's own HTTPS git credential (`git credential fill`).
+ *   3. `BITBUCKET_ACCESS_TOKEN` (Bearer) on the host env.
+ *   4. `BITBUCKET_USERNAME` + `BITBUCKET_APP_PASSWORD` (Basic) on env.
  *
  * Returns `null` when nothing is configured; the caller turns that into
  * an actionable "configure credentials" error.
@@ -71,8 +83,13 @@ function parseCredentialOutput(stdout: string): GitHttpsCredential | null {
 export async function resolveBitbucketAuth(
   repoPath: string,
   host: string,
-  env: NodeJS.ProcessEnv = process.env,
+  opts: ResolveBitbucketAuthOptions = {},
 ): Promise<BitbucketAuth | null> {
+  const env = opts.env ?? process.env;
+
+  const projectToken = opts.projectToken?.trim();
+  if (projectToken) return { kind: "bearer", token: projectToken };
+
   const fromGit = await resolveGitHttpsCredential(repoPath, host);
   if (fromGit) {
     return { kind: "basic", username: fromGit.username, password: fromGit.password };

@@ -24,6 +24,21 @@ const VscodeSshHostField = z
       "SSH host may only contain letters, numbers, '.', '_', '-', '@', ':'",
   });
 
+// Per-project Bitbucket access token (a workspace/project/repository
+// access token used as a Bearer credential for the REST API). Write-only
+// secret: empty string clears the stored token. Bitbucket tokens are
+// opaque; cap the length generously and forbid whitespace/control chars
+// so a stray paste can't smuggle a header into the API request.
+const BitbucketTokenField = z
+  .string()
+  .trim()
+  .max(1024)
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
+    message: "Bitbucket token must not contain spaces or control characters",
+  });
+
 // Base branch new issue worktrees are created from. A git branch name —
 // reject whitespace and the characters git itself forbids in refs so it
 // can't be smuggled into a `git worktree add` invocation. Empty → null
@@ -75,6 +90,7 @@ export const UpdateProjectSchema = z
     worktreeBaseBranch: WorktreeBaseBranchField.optional(),
     previewScript: PreviewScriptField.optional(),
     vscodeSshHost: VscodeSshHostField.optional(),
+    bitbucketToken: BitbucketTokenField.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -92,6 +108,9 @@ export type ProjectDTO = {
   worktreeBaseBranch: string | null;
   previewScript: string | null;
   vscodeSshHost: string | null;
+  // Whether a fallback Bitbucket access token is stored for this project.
+  // The token itself is write-only and never serialised to the client.
+  hasBitbucketToken: boolean;
   createdAt: string;
   updatedAt: string;
 };
