@@ -149,7 +149,7 @@ provider-neutral. The provider is **auto-detected from the project's
   `gh auth login` credentials. Unchanged.
 - **Bitbucket Cloud** (`bitbucket.org`) — via a hand-rolled REST API 2.0
   client in `@vibe/scm` (no third-party SDK/CLI). REST credentials are
-  resolved in priority order: (1) a **per-project access token** stored
+  resolved in priority order: (1) a **per-project token** stored
   in project settings (VIBE-308), (2) the project's own HTTPS git
   credential (`git credential fill`), (3) the `BITBUCKET_*` env vars
   above. The per-project token (encrypted at rest with
@@ -157,8 +157,19 @@ provider-neutral. The provider is **auto-detected from the project's
   `getProjectBitbucketToken`) is what lets an **SSH `origin`** drive PR
   operations — the REST API itself is transport-agnostic, but an SSH
   remote has no HTTPS push credential to borrow, so without a token it
-  still produces an actionable error. Bitbucket Server/Data Center is out
-  of scope.
+  still produces an actionable error.
+
+  The per-project token authenticates one of two ways, mirroring the env
+  matrix (VIBE-310). A **username/email** stored alongside it (plaintext
+  `bitbucket_username` column, `getProjectBitbucketUsername`) switches REST
+  auth to **Basic** (`username:token`); this is mandatory for the
+  credentials Atlassian now issues — an **API token** (username = account
+  email; app passwords are deprecated) or a legacy **app password**. With
+  no username the token is sent as a **Bearer** token, which only works for
+  a workspace/project/repository **Access Token**. Sending an API token as
+  Bearer is exactly what triggers Bitbucket's `401 … Token is invalid …
+  not supported for this endpoint`. Bitbucket Server/Data Center is out of
+  scope.
 
 `git push` is provider-agnostic and runs before the provider's
 `createPullRequest`.

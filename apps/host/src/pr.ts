@@ -88,10 +88,12 @@ async function createGithubPr(
 }
 
 const BB_CRED_HINT =
-  "Add a Bitbucket access token in this project's settings, configure an " +
-  "app password for bitbucket.org in git's HTTPS credential helper (Pull " +
-  "requests: Write scope), or set BITBUCKET_ACCESS_TOKEN / " +
-  "BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on the host.";
+  "Add a Bitbucket token in this project's settings (for an API token also " +
+  "enter your Atlassian account email; an access token is used as a Bearer " +
+  "token), configure an app password for bitbucket.org in git's HTTPS " +
+  "credential helper (Pull requests: Write scope), or set " +
+  "BITBUCKET_ACCESS_TOKEN / BITBUCKET_USERNAME + BITBUCKET_APP_PASSWORD on " +
+  "the host.";
 
 async function createBitbucketPr(
   input: CreatePullRequestRequest,
@@ -112,6 +114,7 @@ async function createBitbucketPr(
 
   const auth = await resolveBitbucketAuth(input.worktreePath, parsed.host, {
     projectToken,
+    projectTokenUsername: input.bitbucketUsername?.trim() || null,
   });
   if (!auth) throw HostError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
 

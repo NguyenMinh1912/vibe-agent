@@ -51,7 +51,10 @@ import {
   markPrCreationPending,
 } from "@/server/issues/pr";
 import { findProjectById } from "@/server/projects/project.repository";
-import { getProjectBitbucketToken } from "@/server/scm";
+import {
+  getProjectBitbucketToken,
+  getProjectBitbucketUsername,
+} from "@/server/scm";
 import {
   issueBranchName,
   issueWorktreePath,
@@ -355,6 +358,7 @@ export function createWsRpcHostClient(hostId: string): HostClient {
             draft: input.draft,
             base: input.base,
             bitbucketToken: getProjectBitbucketToken(project) ?? undefined,
+            bitbucketUsername: getProjectBitbucketUsername(project) ?? undefined,
           };
           const result = await rpc("git.pr", body).then((raw) =>
             CreatePullRequestResponseSchema.parse(raw),
