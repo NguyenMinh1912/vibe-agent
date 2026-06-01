@@ -18,7 +18,7 @@ function loadKey(): Buffer {
   if (!raw) {
     // Production must configure its own key — a source-baked default would
     // defeat encryption at rest. Dev/test fall back to DEV_DEFAULT_KEY so
-    // CI/CD SSH creds and per-project Bitbucket tokens work unconfigured.
+    // CI/CD SSH creds work unconfigured.
     if (process.env.NODE_ENV === "production") {
       throw new Error(
         "VIBE_CICD_SECRET_KEY is not set. Generate a base64-encoded 32-byte key with `openssl rand -base64 32`.",

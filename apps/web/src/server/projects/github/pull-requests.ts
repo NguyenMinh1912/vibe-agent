@@ -6,14 +6,14 @@ import type {
   MergePullRequestInput,
   PullRequestDTO,
 } from "@/lib/validations/pull-request-schema";
-import { getProjectBitbucketToken, resolveProvider } from "@/server/scm";
+import { resolveProvider } from "@/server/scm";
 
 import { findProjectById } from "../project.repository";
 
 /**
  * Project-level pull-request operations. Provider-neutral: the concrete
- * GitHub (`gh` CLI) / Bitbucket (REST) implementation is selected from
- * the project's `origin` remote by {@link resolveProvider}.
+ * implementation (GitHub via the `gh` CLI) is selected from the project's
+ * `origin` remote by {@link resolveProvider}.
  */
 
 export async function listProjectPullRequests(
@@ -22,9 +22,7 @@ export async function listProjectPullRequests(
 ): Promise<{ items: PullRequestDTO[]; total: number }> {
   const project = await findProjectById(projectId);
   if (!project) throw ApiError.notFound("Project not found");
-  const provider = await resolveProvider(project.repoPath, {
-    bitbucketToken: getProjectBitbucketToken(project),
-  });
+  const provider = await resolveProvider(project.repoPath);
   return provider.listPullRequests(query);
 }
 
@@ -35,8 +33,6 @@ export async function mergePullRequest(
 ): Promise<void> {
   const project = await findProjectById(projectId);
   if (!project) throw ApiError.notFound("Project not found");
-  const provider = await resolveProvider(project.repoPath, {
-    bitbucketToken: getProjectBitbucketToken(project),
-  });
+  const provider = await resolveProvider(project.repoPath);
   await provider.mergePullRequest(prNumber, input);
 }

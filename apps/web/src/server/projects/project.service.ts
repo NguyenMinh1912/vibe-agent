@@ -1,10 +1,9 @@
 import "server-only";
 
 import { ApiError } from "@/lib/api";
-import { encryptSecret } from "@/lib/crypto/secret-box";
 import { db } from "@/lib/db";
 import { projectMembers } from "@/lib/db/schema/project-members";
-import { projects, type NewProject, type Project } from "@/lib/db/schema/projects";
+import { projects, type Project } from "@/lib/db/schema/projects";
 import type {
   CreateProjectInput,
   ListProjectsQuery,
@@ -37,7 +36,6 @@ function toProjectDTO(row: Project): ProjectDTO {
     worktreeBaseBranch: row.worktreeBaseBranch ?? null,
     previewScript: row.previewScript ?? null,
     vscodeSshHost: row.vscodeSshHost ?? null,
-    hasBitbucketToken: Boolean(row.bitbucketTokenCipher),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -144,23 +142,7 @@ export async function updateProject(
   id: string,
   patch: UpdateProjectInput,
 ): Promise<ProjectDTO> {
-  // The Bitbucket token is a write-only secret: it maps to the encrypted
-  // cipher/nonce column pair rather than a plain column, so translate it
-  // here before handing the patch to the repository. `null` clears it.
-  const { bitbucketToken, ...rest } = patch;
-  const dbPatch: Partial<NewProject> = { ...rest };
-  if (bitbucketToken !== undefined) {
-    if (bitbucketToken === null) {
-      dbPatch.bitbucketTokenCipher = null;
-      dbPatch.bitbucketTokenNonce = null;
-    } else {
-      const enc = encryptSecret(bitbucketToken);
-      dbPatch.bitbucketTokenCipher = enc.cipher;
-      dbPatch.bitbucketTokenNonce = enc.nonce;
-    }
-  }
-
-  const row = await updateProjectRow(id, dbPatch);
+  const row = await updateProjectRow(id, patch);
   if (!row) throw ApiError.notFound("Project not found");
   return toProjectDTO(row);
 }
