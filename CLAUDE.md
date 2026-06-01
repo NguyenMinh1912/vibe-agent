@@ -123,49 +123,44 @@ apps/
 ```
 DATABASE_URL=postgresql://...
 
-# Bitbucket Cloud PRs (optional; host-wide fallback, used when a project's
-# origin is bitbucket.org AND no per-project token is set in project
-# settings → Integrations).
-BITBUCKET_ACCESS_TOKEN=...          # workspace/repo Access Token, sent as Bearer (Pull requests: Write scope)
-
-# Encrypts secrets at rest (per-project Bitbucket token, CI/CD SSH creds)
-# with AES-256-GCM. Base64-encoded 32-byte key: `openssl rand -base64 32`.
+# Encrypts secrets at rest (CI/CD SSH creds) with AES-256-GCM.
+# Base64-encoded 32-byte key: `openssl rand -base64 32`.
 VIBE_CICD_SECRET_KEY=...
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
 in project settings), placed in a sibling directory `<repoPath>.worktrees/`.
 
-### Git providers (PRs) — VIBE-304
+### Git providers (PRs) — VIBE-304 / VIBE-316
 
-Pull-request operations (create / read / list / merge) are
-provider-neutral. The provider is **auto-detected from the project's
+Pull-request operations (create / read / list / merge) go through a
+**provider-neutral abstraction** so new providers can be added without
+touching call sites. The provider is **auto-detected from the project's
 `origin` remote** by `parseRemoteUrl` and dispatched through the shared
 `@vibe/scm` package + the web `src/server/scm/` layer (`resolveProvider`):
 
 - **GitHub** (`github.com`) — via the `gh` CLI, using the server's
-  `gh auth login` credentials. Unchanged.
-- **Bitbucket Cloud** (`bitbucket.org`) — via a hand-rolled REST API 2.0
-  client in `@vibe/scm` (no third-party SDK/CLI). Auth is **Bearer-only**:
-  a Bitbucket **Access Token** (workspace / project / repository), never
-  Basic. REST credentials are resolved in priority order: (1) a
-  **per-project token** stored in project settings (VIBE-308), (2) the
-  `BITBUCKET_ACCESS_TOKEN` env var above. The per-project token (encrypted
-  at rest with `VIBE_CICD_SECRET_KEY`, cipher/nonce columns on `projects`,
-  decrypted by `getProjectBitbucketToken`) is what lets an **SSH `origin`**
-  drive PR operations — the REST API itself is transport-agnostic, but an
-  SSH remote has no push credential to borrow, so without a token it still
-  produces an actionable error.
-
-  Basic auth (app passwords, Atlassian API tokens) and the `git credential
-  fill` fallback were removed (VIBE-312): every Bitbucket project must have
-  an Access Token configured (per-project or host-wide). An API token sent
-  as Bearer triggers Bitbucket's `401 … Token is invalid … not supported
-  for this endpoint`, so use an Access Token, not an API token. Bitbucket
-  Server/Data Center is out of scope.
+  `gh auth login` credentials. The only provider currently implemented.
 
 `git push` is provider-agnostic and runs before the provider's
 `createPullRequest`.
+
+The abstraction (kept deliberately for future integrations, VIBE-316):
+
+- `@vibe/scm` — `ScmProvider` union, `ParsedRemote`, `ScmPullRequest` and
+  the other provider-neutral types/errors, plus `parseRemoteUrl` (the
+  `HOSTS` table is the host → provider registry).
+- web `src/server/scm/` — the `GitProvider` interface and `resolveProvider`
+  dispatch, with `github.ts` as the concrete implementation.
+
+To add a provider: add it to the `ScmProvider` union and the `HOSTS`
+table in `@vibe/scm`, create a `src/server/scm/<provider>.ts` factory
+implementing `GitProvider`, and add a dispatch branch in `resolveProvider`.
+
+The Bitbucket Cloud integration that previously lived here (REST client,
+per-project Access Token, `BITBUCKET_ACCESS_TOKEN`, the `projects`
+cipher/nonce columns) was removed in VIBE-316. The git abstraction it ran
+on was kept intact.
 
 ### Running the host agent in dev
 

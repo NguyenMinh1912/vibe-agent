@@ -12,7 +12,6 @@ import type {
   PullRequestDTO,
 } from "@/lib/validations/pull-request-schema";
 
-import { createBitbucketProvider } from "./bitbucket";
 import { createGithubProvider } from "./github";
 
 const execFileP = promisify(execFile);
@@ -49,58 +48,26 @@ export interface GitProvider {
   parsePrUrl(url: string): number | null;
 }
 
-const BITBUCKET_SSH_HINT =
-  "Bitbucket pull-request operations over an SSH `origin` need a fallback " +
-  "access token. Add one in this project's settings (Integrations → " +
-  "Bitbucket Cloud), or keep SSH for push-only and create PRs manually.";
-
-export interface ResolveProviderOptions {
-  /**
-   * Per-project Bitbucket Access Token (already decrypted). Lets a Bitbucket
-   * project whose `origin` is SSH still drive REST PR operations, and
-   * overrides the host's `BITBUCKET_ACCESS_TOKEN` when present. Ignored for
-   * GitHub.
-   */
-  bitbucketToken?: string | null;
-}
-
 /**
  * Resolve the right {@link GitProvider} for a repo by reading its
- * `origin` remote and detecting the host (github.com / bitbucket.org).
+ * `origin` remote and detecting the host. Currently GitHub only; the
+ * dispatch is the extension point for additional providers.
  */
 export async function resolveProvider(
   repoPath: string,
-  opts: ResolveProviderOptions = {},
 ): Promise<GitProvider> {
   const remoteUrl = await readOriginUrl(repoPath);
   const parsed = parseRemoteUrl(remoteUrl);
   if (!parsed) {
     throw ApiError.unprocessable(
-      `Repository origin '${remoteUrl}' is not a recognised GitHub or Bitbucket URL`,
+      `Repository origin '${remoteUrl}' is not a recognised GitHub URL`,
     );
   }
 
-  if (parsed.provider === "github") {
-    return createGithubProvider({
-      repoPath,
-      owner: parsed.owner,
-      repo: parsed.repo,
-    });
-  }
-
-  // bitbucket — the REST API works over any transport, but an SSH
-  // `origin` has no HTTPS push credential to borrow, so it needs the
-  // project's fallback token (VIBE-308). HTTPS still works without one.
-  const bitbucketToken = opts.bitbucketToken?.trim() || null;
-  if (parsed.transport === "ssh" && !bitbucketToken) {
-    throw ApiError.unprocessable(BITBUCKET_SSH_HINT);
-  }
-  return createBitbucketProvider({
+  return createGithubProvider({
     repoPath,
-    host: parsed.host,
-    workspace: parsed.owner,
-    repoSlug: parsed.repo,
-    fallbackToken: bitbucketToken,
+    owner: parsed.owner,
+    repo: parsed.repo,
   });
 }
 
@@ -114,7 +81,7 @@ async function readOriginUrl(repoPath: string): Promise<string> {
     return stdout.trim();
   } catch {
     throw ApiError.unprocessable(
-      "Failed to read git remote URL for this project. Ensure the repo has an 'origin' remote pointing to GitHub or Bitbucket.",
+      "Failed to read git remote URL for this project. Ensure the repo has an 'origin' remote pointing to GitHub.",
     );
   }
 }

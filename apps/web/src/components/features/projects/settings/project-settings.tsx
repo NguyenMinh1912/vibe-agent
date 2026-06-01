@@ -27,7 +27,7 @@ export function ProjectSettings({ project }: Props) {
         <WorktreesSection project={project} />
         <EditorSection project={project} />
         <IssueTypesSection project={project} />
-        <IntegrationsSection project={project} />
+        <IntegrationsSection />
         <DangerSection project={project} />
       </div>
     </div>

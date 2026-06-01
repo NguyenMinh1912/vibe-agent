@@ -1,10 +1,4 @@
-import {
-  BitbucketClient,
-  parseRemoteUrl,
-  type ParsedRemote,
-  resolveBitbucketAuth,
-  ScmError,
-} from "@vibe/scm";
+import { parseRemoteUrl } from "@vibe/scm";
 import type {
   CreatePullRequestRequest,
   CreatePullRequestResponse,
@@ -41,13 +35,10 @@ export async function createPullRequest(
   const parsed = parseRemoteUrl(remoteUrl);
   if (!parsed) {
     throw HostError.unprocessable(
-      `Repository origin '${remoteUrl}' is not a recognised GitHub or Bitbucket URL`,
+      `Repository origin '${remoteUrl}' is not a recognised GitHub URL`,
     );
   }
 
-  if (parsed.provider === "bitbucket") {
-    return createBitbucketPr(input, parsed);
-  }
   return createGithubPr(input);
 }
 
@@ -85,56 +76,6 @@ async function createGithubPr(
     );
   }
   return { url };
-}
-
-const BB_CRED_HINT =
-  "Add a Bitbucket Access Token in this project's settings, or set " +
-  "BITBUCKET_ACCESS_TOKEN on the host. Tokens are sent as a Bearer " +
-  "credential and need Pull requests: Write scope.";
-
-async function createBitbucketPr(
-  input: CreatePullRequestRequest,
-  parsed: ParsedRemote,
-): Promise<CreatePullRequestResponse> {
-  const projectToken = input.bitbucketToken?.trim() || null;
-
-  // The REST API works over any transport, but an SSH `origin` has no
-  // HTTPS push credential to borrow — it needs the project's fallback
-  // token (VIBE-308).
-  if (parsed.transport === "ssh" && !projectToken) {
-    throw HostError.unprocessable(
-      "Bitbucket pull-request operations over an SSH `origin` need a " +
-        "fallback access token. Add one in this project's settings, switch " +
-        "the remote to HTTPS, or create the PR manually.",
-    );
-  }
-
-  const auth = await resolveBitbucketAuth(input.worktreePath, parsed.host, {
-    projectToken,
-  });
-  if (!auth) throw HostError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
-
-  const client = new BitbucketClient({
-    workspace: parsed.owner,
-    repoSlug: parsed.repo,
-    auth,
-  });
-
-  try {
-    return await client.createPullRequest({
-      title: input.title,
-      body: input.body,
-      headBranch: input.branchName,
-      baseBranch: input.base,
-      draft: input.draft,
-    });
-  } catch (err) {
-    if (err instanceof ScmError && err.kind === "auth") {
-      throw HostError.unprocessable(`${err.message} ${BB_CRED_HINT}`);
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    throw HostError.unprocessable(`Bitbucket pull request creation failed: ${message}`);
-  }
 }
 
 async function readOriginUrl(worktreePath: string): Promise<string> {

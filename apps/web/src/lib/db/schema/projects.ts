@@ -28,15 +28,6 @@ export const projects = pgTable("projects", {
   worktreeBaseBranch: text("worktree_base_branch"),
   previewScript: text("preview_script"),
   vscodeSshHost: text("vscode_ssh_host"),
-  // Optional per-project Bitbucket Access Token, used for REST
-  // pull-request operations — required when the project's `origin` is SSH,
-  // and overriding the host's BITBUCKET_ACCESS_TOKEN otherwise. Sent as a
-  // Bearer credential. Stored encrypted with AES-256-GCM
-  // (VIBE_CICD_SECRET_KEY) — the `cipher`/`nonce` pair mirrors the
-  // cicd_ssh_credentials pattern. Never leaves the server in plaintext;
-  // the DTO only exposes whether a token is present.
-  bitbucketTokenCipher: text("bitbucket_token_cipher"),
-  bitbucketTokenNonce: text("bitbucket_token_nonce"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

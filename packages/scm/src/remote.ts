@@ -6,11 +6,10 @@ interface HostMatcher {
 }
 
 // Only the canonical SaaS hosts are recognised. Self-hosted GitHub
-// Enterprise / Bitbucket Data Center use different hostnames and APIs
-// and are out of scope (see VIBE-304 plan §12).
+// Enterprise uses different hostnames and APIs and is out of scope.
+// Add new providers here alongside their factory in the web/host layers.
 const HOSTS: HostMatcher[] = [
   { provider: "github", host: "github.com" },
-  { provider: "bitbucket", host: "bitbucket.org" },
 ];
 
 function stripGitSuffix(repo: string): string {

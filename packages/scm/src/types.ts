@@ -5,16 +5,18 @@
  * straight back across the API boundary without re-mapping.
  */
 
-export type ScmProvider = "github" | "bitbucket";
+// Provider-neutral union. Concrete providers are added here as they are
+// implemented; only the ones with a working factory should appear.
+export type ScmProvider = "github";
 
 /** How the project's `origin` remote is addressed. */
 export type ScmTransport = "https" | "ssh";
 
 export interface ParsedRemote {
   provider: ScmProvider;
-  /** Canonical host, e.g. `github.com` / `bitbucket.org`. */
+  /** Canonical host, e.g. `github.com`. */
   host: string;
-  /** GitHub owner / Bitbucket workspace. */
+  /** Repository owner / organisation. */
   owner: string;
   /** Repository slug (without a trailing `.git`). */
   repo: string;
