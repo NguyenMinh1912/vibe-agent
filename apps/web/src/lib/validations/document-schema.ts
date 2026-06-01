@@ -9,6 +9,7 @@ export const DocumentLinkEntitySchema = z.enum([
   "project",
   "issue",
   "document",
+  "agent_issue_docs",
 ]);
 export type DocumentLinkEntity = z.infer<typeof DocumentLinkEntitySchema>;
 

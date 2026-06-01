@@ -217,7 +217,12 @@ export async function assertCanAccessDocument(
   if (!row) throw ApiError.notFound("Document not found");
   if (row.link_entity === "project") {
     await assertCanAccessProject(userId, userRole, row.link_id, level);
-  } else if (row.link_entity === "issue") {
+  } else if (
+    row.link_entity === "issue" ||
+    // Agent context docs are issue-scoped (link_id = issue id); access is
+    // governed by the same rules as the issue they hang off.
+    row.link_entity === "agent_issue_docs"
+  ) {
     await assertCanAccessIssue(userId, userRole, row.link_id, level);
   } else {
     // Should be unreachable — the CTE excludes link_entity = 'document'.
