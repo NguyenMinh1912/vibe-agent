@@ -30,6 +30,10 @@ export const cliPermissionModeEnum = pgEnum("cli_permission_mode", [
 export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  // Short, human-readable blurb of what the agent is for. Surfaced to an
+  // orchestrator (via `list_agents`/`get_agent`) so it can route work to
+  // the right specialist. Nullable: pre-existing agents carry none.
+  description: text("description"),
   icon: text("icon"),
   aiProviderId: uuid("ai_provider_id")
     .notNull()
