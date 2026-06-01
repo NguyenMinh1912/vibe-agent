@@ -24,10 +24,15 @@ export async function middleware(req: NextRequest) {
   const session = token ? await verifySessionToken(token) : null;
 
   if (pathname === "/") {
-    const url = req.nextUrl.clone();
-    url.pathname = session ? DEFAULT_AUTHED_REDIRECT : DEFAULT_UNAUTHED_REDIRECT;
-    url.search = "";
-    return NextResponse.redirect(url);
+    // Authenticated users go straight to the app; logged-out visitors see the
+    // public marketing/welcome page rendered at "/".
+    if (session) {
+      const url = req.nextUrl.clone();
+      url.pathname = DEFAULT_AUTHED_REDIRECT;
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
   }
 
   if (isProtected(pathname) && !session) {
