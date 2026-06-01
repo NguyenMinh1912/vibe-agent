@@ -65,7 +65,7 @@ async function loadOwnContextDoc(
   if (
     doc.linkEntity !== LINK_ENTITY ||
     doc.linkId !== issueId ||
-    doc.ownerAgentId !== agentId
+    doc.metadata?.ownerAgentId !== agentId
   ) {
     throw new RpcError(
       RpcErrorCode.INVALID_PARAMS,
@@ -208,7 +208,7 @@ const createMyIssueContextTool: ToolDefinition = {
     const doc = await createDocument({
       linkEntity: LINK_ENTITY,
       linkId: issueId,
-      ownerAgentId: agentId,
+      metadata: { ownerAgentId: agentId },
       title: input.title,
       ...(input.content !== undefined ? { content: input.content } : {}),
       ...(input.type !== undefined ? { type: input.type } : {}),

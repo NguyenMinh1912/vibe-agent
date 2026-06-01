@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -35,7 +35,7 @@ export async function listDocumentsByLink({
         eq(documents.linkEntity, linkEntity),
         eq(documents.linkId, linkId),
         ownerAgentId !== undefined
-          ? eq(documents.ownerAgentId, ownerAgentId)
+          ? sql`${documents.metadata} ->> 'ownerAgentId' = ${ownerAgentId}`
           : undefined,
       ),
     )

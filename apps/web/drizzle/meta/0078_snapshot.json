@@ -1,5 +1,5 @@
 {
-  "id": "cd7f0c36-b205-4c47-9325-5c37034537ee",
+  "id": "45b7bbff-3102-42f1-b0aa-fb4ec1757a6f",
   "prevId": "2aa9ca7b-548d-441f-ae4b-9f6fe2c52945",
   "version": "7",
   "dialect": "postgresql",
@@ -2362,9 +2362,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "owner_agent_id": {
-          "name": "owner_agent_id",
-          "type": "uuid",
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -2431,21 +2431,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "documents_owner_agent_id_idx": {
-          "name": "documents_owner_agent_id_idx",
-          "columns": [
-            {
-              "expression": "owner_agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2455,19 +2440,6 @@
           "tableTo": "documents",
           "columnsFrom": [
             "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "documents_owner_agent_id_agents_id_fk": {
-          "name": "documents_owner_agent_id_agents_id_fk",
-          "tableFrom": "documents",
-          "tableTo": "agents",
-          "columnsFrom": [
-            "owner_agent_id"
           ],
           "columnsTo": [
             "id"
