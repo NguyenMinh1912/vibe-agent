@@ -22,9 +22,11 @@ import {
 import { refreshIssueAgentSnapshot } from "@/server/issues/issue.service";
 import { findProjectById } from "@/server/projects/project.repository";
 
+import type { Session } from "@/lib/db/schema/sessions";
+
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
-import { buildCliSessionLaunch } from "./cli-launch";
+import { buildCliResumeLaunch, buildCliSessionLaunch } from "./cli-launch";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import {
@@ -458,13 +460,126 @@ export async function deleteSession(id: string): Promise<void> {
   }
 }
 
+// --- Auto-resume a session's PTY after the owning process restarted -------
+// (VIBE-318). The interactive `claude` PTY (and the plain-shell terminal for
+// SDK sessions) is a child of whatever process owns the runtime; an
+// in-process (`apps/web`) restart kills it while the DB row still says
+// "running", leaving the reconnecting browser staring at a dead terminal.
+// When the browser reconnects we detect the missing handle and transparently
+// relaunch — resuming the claude conversation by id so the user keeps context.
+
+// Coalesce concurrent relaunches: a reconnect fires `streamSessionOutput` and
+// (on the first keystroke/resize) `sendInput`/`resizeSession` almost at once,
+// and a double `processStart` would spawn two PTYs under two handle names.
+const relaunchInFlight = new Map<string, Promise<Session>>();
+
+async function ensureSessionProcessAlive(row: Session): Promise<Session> {
+  if (row.status !== "running" || !row.processName) return row;
+  // Paired-host sessions: the host process owns the PTY and survives a web
+  // restart, so never relaunch from here. A momentarily-unreachable host
+  // surfaces its own error through processHas/processWrite.
+  if (row.hostId) return row;
+
+  let alive: boolean;
+  try {
+    alive = await getHostClient().processHas(row.processName);
+  } catch {
+    // Couldn't determine liveness — don't risk spawning a duplicate.
+    return row;
+  }
+  if (alive) return row;
+
+  const pending = relaunchInFlight.get(row.id);
+  if (pending) return pending;
+  const p = relaunchSessionProcess(row).finally(() => {
+    relaunchInFlight.delete(row.id);
+  });
+  relaunchInFlight.set(row.id, p);
+  return p;
+}
+
+async function relaunchSessionProcess(row: Session): Promise<Session> {
+  if (!row.worktreePath) {
+    // No checkout to relaunch into — nothing we can safely revive.
+    const stopped = await updateSession(row.id, { status: "stopped" });
+    if (stopped) {
+      publishSessionEvent(row.issueId, {
+        type: "session.updated",
+        session: toSessionDTO(stopped),
+      });
+    }
+    throw ApiError.unprocessable(
+      "Session process is gone and cannot be resumed (no worktree)",
+    );
+  }
+
+  const issue = await findIssueById(row.issueId);
+  if (!issue) throw ApiError.notFound("Issue not found");
+
+  const agent = row.agentId
+    ? await findAgentWithProviderById(row.agentId)
+    : null;
+  const configDir = agent?.provider?.claudeConfigDir ?? null;
+
+  // CLI sessions resume the claude conversation by id (restoring context);
+  // anything else comes back as a plain interactive login shell.
+  const claudeSessionId =
+    row.agentRuntime === "cli" ? row.agentClaudeSessionId : null;
+  const launch = claudeSessionId
+    ? buildCliResumeLaunch({ claudeSessionId, claudeConfigDir: configDir })
+    : null;
+  const command = launch?.command ?? SHELL_COMMAND;
+
+  const host = getHostClient();
+  const name = await startSessionProcess(host, {
+    issueKey: issue.key,
+    sessionId: row.id,
+    cwd: row.worktreePath,
+    command,
+    env: launch?.env,
+  });
+
+  const updated = await updateSession(row.id, {
+    processName: name,
+    status: "running",
+  });
+  if (!updated) throw ApiError.internal("Failed to relaunch session process");
+
+  // Resume the transcript tail so CLI agent-event reconstruction continues.
+  if (claudeSessionId) {
+    try {
+      await host.startCliTranscriptTail({
+        sessionId: row.id,
+        claudeSessionId,
+        cwd: row.worktreePath,
+        configDir,
+      });
+    } catch {
+      // Best-effort observability; never fail the relaunch over it.
+    }
+  }
+
+  publishSessionEvent(row.issueId, {
+    type: "session.updated",
+    session: toSessionDTO(
+      updated,
+      agent ? { name: agent.name, icon: agent.icon } : null,
+    ),
+  });
+  return updated;
+}
+
 export async function sendInput(id: string, data: string): Promise<void> {
   const row = await findSessionById(id);
   if (!row) throw ApiError.notFound("Session not found");
   if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await getHostClient().processWrite(row.processName, data);
+  const live = await ensureSessionProcessAlive(row);
+  if (!live.processName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+  await getHostClient().processWrite(live.processName, data);
 }
 
 export async function resizeSession(
@@ -477,7 +592,11 @@ export async function resizeSession(
   if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
-  await getHostClient().processResize(row.processName, cols, rows);
+  const live = await ensureSessionProcessAlive(row);
+  if (!live.processName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
+  await getHostClient().processResize(live.processName, cols, rows);
 }
 
 export async function streamSessionOutput(
@@ -489,8 +608,12 @@ export async function streamSessionOutput(
   if (!row.processName) {
     throw ApiError.unprocessable("Session is not running");
   }
+  const live = await ensureSessionProcessAlive(row);
+  if (!live.processName) {
+    throw ApiError.unprocessable("Session is not running");
+  }
   return getHostClient().streamProcessOutput(
-    row.processName,
+    live.processName,
     logPath(id),
     signal,
   );
