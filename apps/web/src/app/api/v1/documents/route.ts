@@ -8,6 +8,7 @@ import {
 } from "@/lib/api";
 import {
   CreateDocumentSchema,
+  type DocumentLinkEntity,
   ListDocumentsQuerySchema,
 } from "@/lib/validations/document-schema";
 import {
@@ -21,13 +22,14 @@ import { createDocument, listDocuments } from "@/server/documents";
 async function assertCanAccessDocumentLink(
   userId: string,
   userRole: "admin" | "member",
-  linkEntity: "project" | "issue" | "document",
+  linkEntity: DocumentLinkEntity,
   linkId: string,
   level: AccessLevel,
 ) {
   if (linkEntity === "project") {
     await assertCanAccessProject(userId, userRole, linkId, level);
-  } else if (linkEntity === "issue") {
+  } else if (linkEntity === "issue" || linkEntity === "agent_issue_docs") {
+    // Agent context docs are issue-scoped (linkId = issue id).
     await assertCanAccessIssue(userId, userRole, linkId, level);
   } else {
     await assertCanAccessDocument(userId, userRole, linkId, level);

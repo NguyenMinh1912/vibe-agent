@@ -17,6 +17,7 @@ import { commentsTools } from "./comments.tools";
 import { documentsTools } from "./documents.tools";
 import { textResult } from "./helpers";
 import { issuesTools } from "./issues.tools";
+import { myIssueContextTools } from "./my-issue-context.tools";
 import { projectsTools } from "./projects.tools";
 import { sessionTools } from "./session.tools";
 import type { PublicTool, ToolDefinition, ToolResult } from "./types";
@@ -35,6 +36,7 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   ...issuesTools,
   ...commentsTools,
   ...documentsTools,
+  ...myIssueContextTools,
   ...agentsTools,
   ...sessionTools,
   ...ciCdTools,

@@ -44,6 +44,9 @@ export type ActorSessionContext = {
   projectId: string;
   issueKey: string;
   projectKey: string;
+  // The agent backing the calling session. Used to scope per-agent
+  // resources (e.g. agent context docs) so each agent only sees its own.
+  agentId: string;
 };
 export type Actor = Session & {
   source: AuthSource;
