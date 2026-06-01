@@ -8,6 +8,7 @@ import { ApiClientError, listDocumentsRequest } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { DocumentDTO } from "@/lib/validations/document-schema";
+import { subscribe } from "@/lib/ws/client";
 
 import { DeleteIssueDocDialog } from "./delete-issue-doc-dialog";
 import { IssueDocDialog } from "./issue-doc-dialog";
@@ -21,6 +22,37 @@ type DialogState =
   | { mode: "create" }
   | { mode: "view"; doc: DocumentDTO }
   | { mode: "edit"; doc: DocumentDTO };
+
+type DocStreamEvent =
+  | { type: "document.created"; document: DocumentDTO }
+  | { type: "document.updated"; document: DocumentDTO }
+  | { type: "document.deleted"; documentId: string };
+
+function applyDocStreamEvent(
+  docs: DocumentDTO[],
+  event: DocStreamEvent,
+): DocumentDTO[] {
+  if (event.type === "document.created") {
+    if (docs.some((d) => d.id === event.document.id)) return docs;
+    return [...docs, event.document];
+  }
+  if (event.type === "document.updated") {
+    return docs.map((d) => (d.id === event.document.id ? event.document : d));
+  }
+  // deleted — also drop descendants to mirror the DB parent/child cascade
+  const removed = new Set<string>([event.documentId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const d of docs) {
+      if (!removed.has(d.id) && d.parentId && removed.has(d.parentId)) {
+        removed.add(d.id);
+        changed = true;
+      }
+    }
+  }
+  return docs.filter((d) => !removed.has(d.id));
+}
 
 export function IssueDocsSection({ issueId }: Props) {
   const [docs, setDocs] = useState<DocumentDTO[]>([]);
@@ -51,6 +83,14 @@ export function IssueDocsSection({ issueId }: Props) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount and when issueId changes
     void refresh();
   }, [refresh]);
+
+  // Subscribe to server-pushed doc events so docs created/updated/deleted by
+  // an agent (via MCP) or from another tab appear without a manual refresh.
+  useEffect(() => {
+    return subscribe("issue-docs", { issueId }, (payload) => {
+      setDocs((prev) => applyDocStreamEvent(prev, payload as DocStreamEvent));
+    });
+  }, [issueId]);
 
   const handleSaved = useCallback(
     (doc: DocumentDTO, action: "created" | "updated") => {
