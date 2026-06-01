@@ -94,3 +94,24 @@ export function buildCliSessionLaunch(args: {
 
   return { command, env, claudeSessionId };
 }
+
+/**
+ * Builds the launch for *resuming* an existing claude CLI session by id
+ * (`claude --resume <id>`). Used to transparently revive a CLI session's
+ * PTY after the owning process restarted (VIBE-318): a fresh PTY resumes
+ * the same conversation in the same worktree, so the user keeps their
+ * context instead of having to start over.
+ *
+ * Mirrors `resumeAgentInTerminal`'s env handling so a custom-provider
+ * agent keeps its `CLAUDE_CONFIG_DIR` (and thus its auth) on resume.
+ */
+export function buildCliResumeLaunch(args: {
+  claudeSessionId: string;
+  claudeConfigDir?: string | null;
+}): CliLaunch {
+  const command = `exec ${CLAUDE_BIN} --resume ${args.claudeSessionId}`;
+  const env = args.claudeConfigDir
+    ? { CLAUDE_CONFIG_DIR: args.claudeConfigDir }
+    : undefined;
+  return { command, env, claudeSessionId: args.claudeSessionId };
+}
