@@ -25,6 +25,7 @@ function toDocumentDTO(row: Document): DocumentDTO {
     linkEntity: row.linkEntity,
     linkId: row.linkId,
     parentId: row.parentId,
+    ownerAgentId: row.ownerAgentId,
     title: row.title,
     content: row.content,
     createdAt: row.createdAt.toISOString(),
@@ -68,6 +69,7 @@ export async function createDocument(
     linkEntity: input.linkEntity,
     linkId: input.linkId,
     parentId: input.parentId ?? null,
+    ownerAgentId: input.ownerAgentId ?? null,
     title: input.title,
     content: input.content ?? null,
   });

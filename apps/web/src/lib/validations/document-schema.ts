@@ -21,6 +21,8 @@ export const CreateDocumentSchema = z.object({
   linkEntity: DocumentLinkEntitySchema,
   linkId: z.string().uuid(),
   parentId: z.string().uuid().nullable().optional(),
+  // Owning agent for per-agent private docs. Null/omitted for shared docs.
+  ownerAgentId: z.string().uuid().nullable().optional(),
   title: TitleField,
   content: ContentField.nullable().optional(),
 });
@@ -41,6 +43,8 @@ export type UpdateDocumentInput = z.infer<typeof UpdateDocumentSchema>;
 export const ListDocumentsQuerySchema = z.object({
   linkEntity: DocumentLinkEntitySchema,
   linkId: z.string().uuid(),
+  // Optional filter: restrict to docs owned by a specific agent.
+  ownerAgentId: z.string().uuid().optional(),
 });
 export type ListDocumentsQuery = z.infer<typeof ListDocumentsQuerySchema>;
 
@@ -50,6 +54,7 @@ export type DocumentDTO = {
   linkEntity: DocumentLinkEntity;
   linkId: string;
   parentId: string | null;
+  ownerAgentId: string | null;
   title: string;
   content: string | null;
   createdAt: string;

@@ -32,12 +32,12 @@ function summarizeContextDoc(doc: DocumentDTO): string {
   return `Context ${doc.id} [${doc.type}]: "${doc.title}" (${size} chars)${parent}`;
 }
 
-// Resolve the issue the calling agent is running against, or return an
-// `isError` result the handler can short-circuit on. Mirrors the no-context
+// Resolve the issue and owning agent the caller is running against, or return
+// an `isError` result the handler can short-circuit on. Mirrors the no-context
 // handling in `get_current_session_context`.
 function requireSessionIssue(
   actor: Actor,
-): { issueId: string } | { error: ToolResult } {
+): { issueId: string; agentId: string } | { error: ToolResult } {
   const ctx = actor.sessionContext;
   if (!ctx) {
     return {
@@ -47,23 +47,29 @@ function requireSessionIssue(
       ),
     };
   }
-  return { issueId: ctx.issueId };
+  return { issueId: ctx.issueId, agentId: ctx.agentId };
 }
 
-// Fetch an agent context doc and assert it belongs to the calling session's
-// issue. Guards against reaching another issue's context via a guessed docId.
+// Fetch an agent context doc and assert it is THIS agent's context doc for the
+// calling session's issue. Guards against reaching another issue's — or
+// another agent's — context via a guessed docId.
 async function loadOwnContextDoc(
   actor: Actor,
   issueId: string,
+  agentId: string,
   docId: string,
   level: "view" | "edit",
 ): Promise<DocumentDTO> {
   await assertCanAccessDocument(actor.user.id, actor.user.role, docId, level);
   const doc = await getDocumentById(docId);
-  if (doc.linkEntity !== LINK_ENTITY || doc.linkId !== issueId) {
+  if (
+    doc.linkEntity !== LINK_ENTITY ||
+    doc.linkId !== issueId ||
+    doc.ownerAgentId !== agentId
+  ) {
     throw new RpcError(
       RpcErrorCode.INVALID_PARAMS,
-      `Document ${docId} is not an agent context doc for the current issue.`,
+      `Document ${docId} is not one of your context docs for the current issue.`,
     );
   }
   return doc;
@@ -81,11 +87,12 @@ const listMyIssueContextTool: ToolDefinition = {
   async handler(actor) {
     const resolved = requireSessionIssue(actor);
     if ("error" in resolved) return resolved.error;
-    const { issueId } = resolved;
+    const { issueId, agentId } = resolved;
     await assertCanAccessIssue(actor.user.id, actor.user.role, issueId, "view");
     const docs = await listDocuments({
       linkEntity: LINK_ENTITY,
       linkId: issueId,
+      ownerAgentId: agentId,
     });
     const summary =
       docs.length === 0
@@ -131,6 +138,7 @@ const readMyIssueContextTool: ToolDefinition = {
     const doc = await loadOwnContextDoc(
       actor,
       resolved.issueId,
+      resolved.agentId,
       docId,
       "view",
     );
@@ -186,20 +194,21 @@ const createMyIssueContextTool: ToolDefinition = {
   async handler(actor, rawArgs) {
     const resolved = requireSessionIssue(actor);
     if ("error" in resolved) return resolved.error;
-    const { issueId } = resolved;
+    const { issueId, agentId } = resolved;
     const input = parseArgs(
       "create_my_issue_context",
       CreateMyIssueContextArgs,
       rawArgs,
     );
     await assertCanAccessIssue(actor.user.id, actor.user.role, issueId, "edit");
-    // A nested doc's parent must itself be an agent context doc for this issue.
+    // A nested doc's parent must itself be one of this agent's context docs.
     if (input.parentId !== undefined) {
-      await loadOwnContextDoc(actor, issueId, input.parentId, "edit");
+      await loadOwnContextDoc(actor, issueId, agentId, input.parentId, "edit");
     }
     const doc = await createDocument({
       linkEntity: LINK_ENTITY,
       linkId: issueId,
+      ownerAgentId: agentId,
       title: input.title,
       ...(input.content !== undefined ? { content: input.content } : {}),
       ...(input.type !== undefined ? { type: input.type } : {}),
@@ -266,17 +275,17 @@ const updateMyIssueContextTool: ToolDefinition = {
   async handler(actor, rawArgs) {
     const resolved = requireSessionIssue(actor);
     if ("error" in resolved) return resolved.error;
-    const { issueId } = resolved;
+    const { issueId, agentId } = resolved;
     const input = parseArgs(
       "update_my_issue_context",
       UpdateMyIssueContextArgs,
       rawArgs,
     );
-    // Assert the target doc is one of this issue's agent context docs.
-    await loadOwnContextDoc(actor, issueId, input.docId, "edit");
-    // A reparent target must also be an agent context doc for this issue.
+    // Assert the target doc is one of this agent's context docs for the issue.
+    await loadOwnContextDoc(actor, issueId, agentId, input.docId, "edit");
+    // A reparent target must also be one of this agent's context docs.
     if (input.parentId) {
-      await loadOwnContextDoc(actor, issueId, input.parentId, "edit");
+      await loadOwnContextDoc(actor, issueId, agentId, input.parentId, "edit");
     }
     const doc = await updateDocument(input.docId, {
       ...(input.title !== undefined ? { title: input.title } : {}),

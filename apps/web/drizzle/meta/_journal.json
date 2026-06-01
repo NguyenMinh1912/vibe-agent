@@ -547,6 +547,13 @@
       "when": 1780301893391,
       "tag": "0077_slim_quicksilver",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1780302310628,
+      "tag": "0078_nasty_northstar",
+      "breakpoints": true
     }
   ]
 }

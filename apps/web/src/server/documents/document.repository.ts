@@ -25,12 +25,19 @@ export async function findDocumentById(id: string): Promise<Document | null> {
 export async function listDocumentsByLink({
   linkEntity,
   linkId,
+  ownerAgentId,
 }: ListDocumentsQuery): Promise<Document[]> {
   return db
     .select()
     .from(documents)
     .where(
-      and(eq(documents.linkEntity, linkEntity), eq(documents.linkId, linkId)),
+      and(
+        eq(documents.linkEntity, linkEntity),
+        eq(documents.linkId, linkId),
+        ownerAgentId !== undefined
+          ? eq(documents.ownerAgentId, ownerAgentId)
+          : undefined,
+      ),
     )
     .orderBy(asc(documents.createdAt));
 }

@@ -112,6 +112,8 @@ async function attachSessionContext(
     projectId: project.id,
     issueKey: issue.key,
     projectKey: project.key,
+    // Guaranteed equal to session.agentId by the ownership check above.
+    agentId: actor.agent.id,
   };
   return { ...actor, sessionContext };
 }

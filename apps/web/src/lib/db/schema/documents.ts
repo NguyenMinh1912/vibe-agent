@@ -8,6 +8,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { agents } from "./agents";
+
 export const documentTypeEnum = pgEnum("document_type", [
   "md",
   "json",
@@ -40,6 +42,12 @@ export const documents = pgTable(
     parentId: uuid("parent_id").references((): AnyPgColumn => documents.id, {
       onDelete: "cascade",
     }),
+    // Owning agent for per-agent private docs (e.g. agent_issue_docs). NULL
+    // for shared docs (project/issue/document). Dropped with the agent so an
+    // agent's private context doesn't outlive it.
+    ownerAgentId: uuid("owner_agent_id").references(() => agents.id, {
+      onDelete: "cascade",
+    }),
     title: text("title").notNull(),
     content: text("content"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -48,6 +56,7 @@ export const documents = pgTable(
   (t) => [
     index("documents_link_idx").on(t.linkEntity, t.linkId),
     index("documents_parent_id_idx").on(t.parentId),
+    index("documents_owner_agent_id_idx").on(t.ownerAgentId),
   ],
 );
 
