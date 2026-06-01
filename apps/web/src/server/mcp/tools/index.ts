@@ -16,6 +16,7 @@ import { ciCdTools } from "./ci-cd.tools";
 import { commentsTools } from "./comments.tools";
 import { documentsTools } from "./documents.tools";
 import { textResult } from "./helpers";
+import { issueAgentsTools } from "./issue-agents.tools";
 import { issuesTools } from "./issues.tools";
 import { myIssueContextTools } from "./my-issue-context.tools";
 import { projectsTools } from "./projects.tools";
@@ -37,6 +38,7 @@ export const TOOLS: ReadonlyArray<ToolDefinition> = [
   ...commentsTools,
   ...documentsTools,
   ...myIssueContextTools,
+  ...issueAgentsTools,
   ...agentsTools,
   ...sessionTools,
   ...ciCdTools,
