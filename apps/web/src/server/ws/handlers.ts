@@ -15,6 +15,10 @@ import {
   type CommentEvent,
 } from "@/server/comments/comment.events";
 import {
+  subscribeDocuments,
+  type DocumentEvent,
+} from "@/server/documents/document.events";
+import {
   getUnreadCount,
   subscribeUserNotifications,
 } from "@/server/notifications";
@@ -63,6 +67,15 @@ const handlers: {
     const unsubscribe = subscribeIssueComments(
       issueId,
       (event: CommentEvent) => e.emit(event),
+    );
+    e.signal.addEventListener("abort", unsubscribe);
+  },
+
+  "issue-docs": async ({ issueId }, e) => {
+    const issue = await findIssueById(issueId);
+    if (!issue) return e.error("not_found", "Issue not found");
+    const unsubscribe = subscribeDocuments(issueId, (event: DocumentEvent) =>
+      e.emit(event),
     );
     e.signal.addEventListener("abort", unsubscribe);
   },

@@ -17,6 +17,7 @@ import {
   listDocumentsByLink,
   updateDocument as updateDocumentRow,
 } from "./document.repository";
+import { publishDocumentEvent } from "./document.events";
 
 function toDocumentDTO(row: Document): DocumentDTO {
   return {
@@ -71,7 +72,9 @@ export async function createDocument(
     title: input.title,
     content: input.content ?? null,
   });
-  return toDocumentDTO(row);
+  const dto = toDocumentDTO(row);
+  publishDocumentEvent(dto.linkId, { type: "document.created", document: dto });
+  return dto;
 }
 
 export async function updateDocument(
@@ -104,10 +107,19 @@ export async function updateDocument(
     ...(patch.content !== undefined ? { content: patch.content } : {}),
   });
   if (!row) throw ApiError.notFound("Document not found");
-  return toDocumentDTO(row);
+  const dto = toDocumentDTO(row);
+  publishDocumentEvent(dto.linkId, { type: "document.updated", document: dto });
+  return dto;
 }
 
 export async function deleteDocument(id: string): Promise<void> {
+  // Fetch first so we know which resource to broadcast the deletion under.
+  const existing = await findDocumentById(id);
+  if (!existing) throw ApiError.notFound("Document not found");
   const ok = await deleteDocumentRow(id);
   if (!ok) throw ApiError.notFound("Document not found");
+  publishDocumentEvent(existing.linkId, {
+    type: "document.deleted",
+    documentId: id,
+  });
 }
