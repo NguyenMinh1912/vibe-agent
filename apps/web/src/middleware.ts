@@ -25,7 +25,10 @@ export async function middleware(req: NextRequest) {
 
   if (pathname === "/") {
     // Authenticated users go straight to the app; logged-out visitors see the
-    // public marketing/welcome page rendered at "/".
+    // public marketing/welcome page rendered at "/". The welcome page also
+    // lives at the isolated "/welcome" route (deliberately omitted from the
+    // matcher below) so authenticated users can still view it without being
+    // redirected to the dashboard.
     if (session) {
       const url = req.nextUrl.clone();
       url.pathname = DEFAULT_AUTHED_REDIRECT;
