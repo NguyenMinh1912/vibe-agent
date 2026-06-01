@@ -30,7 +30,7 @@ import type {
   RunHandle,
 } from "./agent.types";
 import { autoCommitIssueChanges } from "./auto-commit";
-import { formatCliSubmit } from "./cli-input";
+import { formatCliInput } from "./cli-input";
 import { extractRunMeta } from "./extract-meta";
 import {
   formatAgentFinishComment,
@@ -39,6 +39,14 @@ import {
 import { updateSessionAndPublish } from "./session-state";
 
 const log = createLogger("agent-runner");
+
+// Gap between typing a cli follow-up prompt into the `claude` TUI and sending
+// the submit CR. The TUI (Ink/React) needs a beat to ingest the text and exit
+// bracketed-paste mode; without it the CR is sometimes swallowed as a newline
+// and the message never submits (VIBE-325).
+const CLI_SUBMIT_DELAY_MS = 100;
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Run-finalisation has half a dozen best-effort side effects (status
 // bump, stderr persist, issue comment, auto-commit, downstream event
@@ -234,7 +242,14 @@ export class AgentRunner {
     }
     await updateSessionAndPublish(sessionId, { agentRunStatus: "running" });
     const host = await getHostClientForSession(sessionId);
-    await host.processWrite(processName, formatCliSubmit(prompt));
+    // Type the prompt, let the TUI settle, then submit with a separate write.
+    // Bundling the body and the CR into one write makes the TUI intermittently
+    // treat the CR as a literal newline — the message stays in the input
+    // unsent (VIBE-325).
+    const { text, submit } = formatCliInput(prompt);
+    await host.processWrite(processName, text);
+    await delay(CLI_SUBMIT_DELAY_MS);
+    await host.processWrite(processName, submit);
   }
 
   // Subscribes to the host's `agent-events` stream for a single run.
