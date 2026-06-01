@@ -1,16 +1,15 @@
 "use client";
 
-import { FileText, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ApiClientError, listDocumentsRequest } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/date-format";
-import { cn } from "@/lib/utils";
 import type { DocumentDTO } from "@/lib/validations/document-schema";
 import { subscribe } from "@/lib/ws/client";
 
 import { DeleteIssueDocDialog } from "./delete-issue-doc-dialog";
+import { DocRow } from "./doc-row";
 import { IssueDocDialog } from "./issue-doc-dialog";
 
 type Props = {
@@ -33,10 +32,15 @@ function applyDocStreamEvent(
   event: DocStreamEvent,
 ): DocumentDTO[] {
   if (event.type === "document.created") {
+    // The issue-docs stream is keyed by issue id and carries both human issue
+    // docs and agent context docs. Ignore anything that isn't a human doc so
+    // agent docs don't leak into this section.
+    if (event.document.linkEntity !== "issue") return docs;
     if (docs.some((d) => d.id === event.document.id)) return docs;
     return [...docs, event.document];
   }
   if (event.type === "document.updated") {
+    if (event.document.linkEntity !== "issue") return docs;
     return docs.map((d) => (d.id === event.document.id ? event.document : d));
   }
   // deleted — also drop descendants to mirror the DB parent/child cascade
@@ -170,60 +174,5 @@ export function IssueDocsSection({ issueId }: Props) {
         onDeleted={handleDeleted}
       />
     </section>
-  );
-}
-
-function DocRow({
-  doc,
-  onView,
-  onEdit,
-  onDelete,
-}: {
-  doc: DocumentDTO;
-  onView: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div className="group flex items-center gap-3 px-3 py-2">
-      <FileText className="size-4 shrink-0 text-muted-foreground" />
-      <button
-        type="button"
-        onClick={onView}
-        className="min-w-0 flex-1 text-left"
-      >
-        <span className="block truncate text-sm font-medium">
-          {doc.title}
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">
-          Updated {formatDateTime(doc.updatedAt)}
-        </span>
-      </button>
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-1",
-          "opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs"
-          onClick={onEdit}
-        >
-          Edit
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-        >
-          Delete
-        </Button>
-      </div>
-    </div>
   );
 }

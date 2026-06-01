@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -40,6 +40,28 @@ export async function listDocumentsByLink({
       ),
     )
     .orderBy(asc(documents.createdAt));
+}
+
+// Per-issue count of agent context docs (linkEntity = 'agent_issue_docs',
+// linkId = issue id). Batched for the issues list so the card badge needs no
+// per-card fetch. Issues with no agent docs are simply absent from the map.
+export async function countAgentDocsForIssues(
+  issueIds: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (issueIds.length === 0) return out;
+  const rows = await db
+    .select({ linkId: documents.linkId, value: count() })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.linkEntity, "agent_issue_docs"),
+        inArray(documents.linkId, issueIds),
+      ),
+    )
+    .groupBy(documents.linkId);
+  for (const r of rows) out.set(r.linkId, Number(r.value));
+  return out;
 }
 
 export async function listDocumentsByParent(

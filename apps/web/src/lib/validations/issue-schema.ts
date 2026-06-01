@@ -132,6 +132,9 @@ export type IssueDTO = {
   prCreationStatus: PrCreationStatus;
   prCreationError: string | null;
   agent: IssueAgentSnapshot | null;
+  // Number of agent context docs (linkEntity = 'agent_issue_docs') attached to
+  // the issue. Drives the doc-count badge on issue cards. Computed, not stored.
+  agentDocCount: number;
   createdAt: string;
   updatedAt: string;
 };

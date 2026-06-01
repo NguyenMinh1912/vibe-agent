@@ -13,7 +13,7 @@ import type { ProjectDTO } from "@/lib/validations/project-schema";
 import { CommentsSection } from "../comments/comments-section";
 import { CreatePrButton } from "../create-pr-button";
 import { DeleteIssueDialog } from "../delete-issue-dialog";
-import { IssueDocsSection } from "../docs";
+import { AgentDocsSection, IssueDocsSection } from "../docs";
 import { GitDiffButton } from "../git-diff/git-diff-button";
 import {
   InlineDescription,
@@ -124,6 +124,7 @@ export function IssueCardBody({
       </div>
 
       <IssueDocsSection issueId={issue.id} />
+      <AgentDocsSection issueId={issue.id} />
       <SubIssuesPanel parent={issue} />
       <IssuePrSection issue={issue} />
       <SessionsSection issue={issue} controller={sessions} />
