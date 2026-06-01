@@ -526,6 +526,13 @@
       "when": 1780231823073,
       "tag": "0074_secret_joystick",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1780294654592,
+      "tag": "0075_cultured_pandemic",
+      "breakpoints": true
     }
   ]
 }

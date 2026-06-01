@@ -38,7 +38,6 @@ function toProjectDTO(row: Project): ProjectDTO {
     previewScript: row.previewScript ?? null,
     vscodeSshHost: row.vscodeSshHost ?? null,
     hasBitbucketToken: Boolean(row.bitbucketTokenCipher),
-    bitbucketUsername: row.bitbucketUsername ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

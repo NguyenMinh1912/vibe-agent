@@ -12,9 +12,8 @@ import type {
   BitbucketPullRequest,
 } from "./payloads";
 
-export type BitbucketAuth =
-  | { kind: "basic"; username: string; password: string }
-  | { kind: "bearer"; token: string };
+/** Bitbucket REST auth: a Bearer Access Token. */
+export type BitbucketAuth = { token: string };
 
 /** Minimal response surface so we don't depend on DOM/undici fetch typings. */
 export interface HttpResponse {
@@ -145,9 +144,7 @@ export class BitbucketClient {
   }
 
   private authHeader(): string {
-    if (this.auth.kind === "bearer") return `Bearer ${this.auth.token}`;
-    const raw = `${this.auth.username}:${this.auth.password}`;
-    return `Basic ${Buffer.from(raw, "utf8").toString("base64")}`;
+    return `Bearer ${this.auth.token}`;
   }
 
   private async request<T>(
@@ -224,7 +221,7 @@ function toScmError(status: number, text: string): ScmError {
   if (status === 401 || status === 403) {
     return new ScmError(
       "auth",
-      `Bitbucket auth failed (${status}): ${message}. Check the app password / token and that it has Pull requests: Write scope.`,
+      `Bitbucket auth failed (${status}): ${message}. Check the Access Token and that it has Pull requests: Write scope.`,
       { status },
     );
   }

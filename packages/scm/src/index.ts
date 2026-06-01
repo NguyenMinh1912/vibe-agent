@@ -2,9 +2,7 @@ export * from "./types";
 export * from "./errors";
 export { parseRemoteUrl } from "./remote";
 export {
-  resolveGitHttpsCredential,
   resolveBitbucketAuth,
-  type GitHttpsCredential,
   type ResolveBitbucketAuthOptions,
 } from "./credentials";
 export {

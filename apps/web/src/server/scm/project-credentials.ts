@@ -23,15 +23,3 @@ export function getProjectBitbucketToken(
     nonce: project.bitbucketTokenNonce,
   });
 }
-
-/**
- * The username/email paired with the per-project Bitbucket token. When set,
- * REST auth uses Basic (`username:token`) — required for an Atlassian API
- * token (email) or a legacy app password — instead of a Bearer Access Token.
- * Not a secret, so it is stored in plaintext.
- */
-export function getProjectBitbucketUsername(
-  project: Pick<Project, "bitbucketUsername">,
-): string | null {
-  return project.bitbucketUsername ?? null;
-}

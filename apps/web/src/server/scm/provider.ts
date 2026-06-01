@@ -52,24 +52,16 @@ export interface GitProvider {
 const BITBUCKET_SSH_HINT =
   "Bitbucket pull-request operations over an SSH `origin` need a fallback " +
   "access token. Add one in this project's settings (Integrations → " +
-  "Bitbucket Cloud), switch the remote to HTTPS (with an app password in " +
-  "git's credential helper), or keep SSH for push-only and create PRs " +
-  "manually.";
+  "Bitbucket Cloud), or keep SSH for push-only and create PRs manually.";
 
 export interface ResolveProviderOptions {
   /**
-   * Per-project Bitbucket token (already decrypted). Lets a Bitbucket
+   * Per-project Bitbucket Access Token (already decrypted). Lets a Bitbucket
    * project whose `origin` is SSH still drive REST PR operations, and
-   * overrides the host's git credential / env vars when present. Ignored
-   * for GitHub.
-   */
-  bitbucketToken?: string | null;
-  /**
-   * Username/email paired with {@link bitbucketToken} to select Basic auth
-   * (API token / app password) over Bearer (Access Token). Ignored for
+   * overrides the host's `BITBUCKET_ACCESS_TOKEN` when present. Ignored for
    * GitHub.
    */
-  bitbucketUsername?: string | null;
+  bitbucketToken?: string | null;
 }
 
 /**
@@ -109,7 +101,6 @@ export async function resolveProvider(
     workspace: parsed.owner,
     repoSlug: parsed.repo,
     fallbackToken: bitbucketToken,
-    fallbackUsername: opts.bitbucketUsername?.trim() || null,
   });
 }
 
