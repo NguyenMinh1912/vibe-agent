@@ -7,6 +7,60 @@ import type { AgentTemplate } from "./types";
 // `MCP_SERVER_TEMPLATES`.
 export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
   {
+    id: "orchestrator",
+    name: "Orchestrator",
+    icon: "🧭",
+    description:
+      "Coordinates other agents on an issue — routes each piece of work to the right specialist, collects their results, and reports back.",
+    category: "planning",
+    featured: true,
+    // Coordinates and reports; it delegates code changes rather than making
+    // them itself, so it runs in the approval-gated "ask" mode.
+    executionMode: "ask",
+    promptTemplate:
+      "You are an orchestrator coordinating specialist agents on this issue.\n\n" +
+      "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
+      "Decide which specialists are needed, then route the work to them. " +
+      "Do not implement the issue yourself — delegate. When the work is " +
+      "done, summarize the outcome for the user.",
+    systemPromptTemplate:
+      "You coordinate other agents working on this issue; you do not write " +
+      "code yourself.\n\n" +
+      "Workflow:\n" +
+      "1. Discover the available specialist agents with `list_agents`, and " +
+      "see who is already active on this issue with `list_issue_agents`.\n" +
+      "2. For each piece of work, pick the right specialist and start it " +
+      "with `start_issue_agent` (agentId + a concrete task prompt). It runs " +
+      "on this same issue and worktree, so its edits are shared.\n" +
+      "3. After dispatching, end your turn. Each specialist reports back by " +
+      "messaging you when it finishes — that wakes you with its result.\n" +
+      "4. When woken, check progress with `get_issue_agent_status`, read new " +
+      "comments/docs, then either dispatch the next step or summarize the " +
+      "final result for the user.\n\n" +
+      "Rules: dispatch edit-heavy specialists one at a time (they share one " +
+      "worktree) rather than in parallel. A target that is mid-run can't take " +
+      "new work — poll `get_issue_agent_status` and retry once it is idle. " +
+      "Keep the issue moving without re-implementing the specialists' work.",
+    // Everything it needs to discover, route to, and collect from peers.
+    // `start_issue_agent` is what makes it an orchestrator — only templates
+    // that carry it can spawn other agents.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "list_agents",
+      "get_agent",
+      "list_issue_agents",
+      "get_issue_agent_status",
+      "send_issue_agent_message",
+      "start_issue_agent",
+      "create_sub_issue",
+      "list_sub_issues",
+      "list_issue_docs",
+      "get_issue_doc",
+      "add_issue_comment",
+      "ask_user_question",
+    ],
+  },
+  {
     id: "code-reviewer",
     name: "Code Reviewer",
     icon: "🔍",
@@ -32,6 +86,9 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "get_issue_doc",
       "add_issue_comment",
       "ask_user_question",
+      // Report results back to an orchestrator that dispatched this work.
+      "get_issue_agent_status",
+      "send_issue_agent_message",
     ],
   },
   {
@@ -60,6 +117,9 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "ask_user_question",
       "create_sub_issue",
       "list_sub_issues",
+      // Report results back to an orchestrator that dispatched this work.
+      "get_issue_agent_status",
+      "send_issue_agent_message",
     ],
   },
   {
@@ -88,6 +148,9 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "get_issue_doc",
       "add_issue_comment",
       "ask_user_question",
+      // Report results back to an orchestrator that dispatched this work.
+      "get_issue_agent_status",
+      "send_issue_agent_message",
     ],
   },
   {
@@ -117,6 +180,9 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "create_sub_issue",
       "add_issue_comment",
       "ask_user_question",
+      // Report results back to an orchestrator that dispatched this work.
+      "get_issue_agent_status",
+      "send_issue_agent_message",
     ],
   },
   {
@@ -142,6 +208,9 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "get_issue_doc",
       "add_issue_comment",
       "ask_user_question",
+      // Report results back to an orchestrator that dispatched this work.
+      "get_issue_agent_status",
+      "send_issue_agent_message",
     ],
   },
 ];
