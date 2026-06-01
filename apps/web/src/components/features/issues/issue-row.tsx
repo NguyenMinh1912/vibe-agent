@@ -17,6 +17,7 @@ import { formatDateShort } from "@/lib/date-format";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
 import { cn } from "@/lib/utils";
 
+import { AgentDocCountBadge } from "./agent-doc-count-badge";
 import { AgentStatusIndicator } from "./agent-status-indicator";
 import { dbPriorityToIcon, dbStatusToIcon } from "./issue-display";
 import { useIssueDrawer } from "./issue-drawer";
@@ -154,6 +155,7 @@ export function IssueRow({
         agent={issue.agent}
         className="max-w-[6rem] sm:max-w-[16rem]"
       />
+      <AgentDocCountBadge count={issue.agentDocCount} />
       <PriorityIcon
         priority={dbPriorityToIcon(issue.priority)}
         className="shrink-0 text-muted-foreground"

@@ -25,6 +25,8 @@ import {
 } from "@/server/sessions/session.repository";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
 
+import { countAgentDocsForIssues } from "@/server/documents/document.repository";
+
 import { publishIssueEvent } from "./issue.events";
 import {
   deleteIssue as deleteIssueRow,
@@ -51,6 +53,7 @@ function toIssueDTO(
   row: Issue,
   agent: Session | null = null,
   parent: IssueParentRef | null = null,
+  agentDocCount = 0,
 ): IssueDTO {
   return {
     id: row.id,
@@ -68,9 +71,18 @@ function toIssueDTO(
     prCreationStatus: row.prCreationStatus,
     prCreationError: row.prCreationError,
     agent: agent ? sessionToAgentSnapshot(agent) : null,
+    agentDocCount,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+// Count agent context docs for a single issue. Used by the single-issue
+// paths (get/update/refresh) so the doc-count badge stays accurate when an
+// `issue.updated` event replaces a row in the list.
+async function agentDocCountForIssue(issueId: string): Promise<number> {
+  const counts = await countAgentDocsForIssues([issueId]);
+  return counts.get(issueId) ?? 0;
 }
 
 // Reject any parent assignment that would point at the issue itself,
@@ -125,11 +137,20 @@ export async function listIssues(
     topLevelOnly: q.topLevelOnly,
     extra,
   });
-  const sessionsByIssue = await findLatestAgentSessionsForIssues(
-    items.map((i) => i.id),
-  );
+  const issueIds = items.map((i) => i.id);
+  const [sessionsByIssue, agentDocCounts] = await Promise.all([
+    findLatestAgentSessionsForIssues(issueIds),
+    countAgentDocsForIssues(issueIds),
+  ]);
   return {
-    items: items.map((row) => toIssueDTO(row, sessionsByIssue.get(row.id) ?? null)),
+    items: items.map((row) =>
+      toIssueDTO(
+        row,
+        sessionsByIssue.get(row.id) ?? null,
+        null,
+        agentDocCounts.get(row.id) ?? 0,
+      ),
+    ),
     total,
     page: q.page,
     pageSize: q.pageSize,
@@ -139,11 +160,12 @@ export async function listIssues(
 export async function getIssueById(id: string): Promise<IssueDTO> {
   const row = await findIssueById(id);
   if (!row) throw ApiError.notFound("Issue not found");
-  const agent = await findLatestAgentSessionByIssue(id);
-  const parent = row.parentIssueId
-    ? await findIssueParentRef(row.parentIssueId)
-    : null;
-  return toIssueDTO(row, agent, parent);
+  const [agent, parent, agentDocCount] = await Promise.all([
+    findLatestAgentSessionByIssue(id),
+    row.parentIssueId ? findIssueParentRef(row.parentIssueId) : null,
+    agentDocCountForIssue(id),
+  ]);
+  return toIssueDTO(row, agent, parent, agentDocCount);
 }
 
 // Refresh and re-broadcast an issue's snapshot. Called from the session
@@ -152,10 +174,13 @@ export async function getIssueById(id: string): Promise<IssueDTO> {
 export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
   const row = await findIssueById(id);
   if (!row) return;
-  const agent = await findLatestAgentSessionByIssue(id);
+  const [agent, agentDocCount] = await Promise.all([
+    findLatestAgentSessionByIssue(id),
+    agentDocCountForIssue(id),
+  ]);
   publishIssueEvent(row.projectId, {
     type: "issue.updated",
-    issue: toIssueDTO(row, agent),
+    issue: toIssueDTO(row, agent, null, agentDocCount),
   });
 }
 
@@ -210,11 +235,12 @@ export async function updateIssue(
   }
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
-  const agent = await findLatestAgentSessionByIssue(id);
-  const parent = row.parentIssueId
-    ? await findIssueParentRef(row.parentIssueId)
-    : null;
-  const dto = toIssueDTO(row, agent, parent);
+  const [agent, parent, agentDocCount] = await Promise.all([
+    findLatestAgentSessionByIssue(id),
+    row.parentIssueId ? findIssueParentRef(row.parentIssueId) : null,
+    agentDocCountForIssue(id),
+  ]);
+  const dto = toIssueDTO(row, agent, parent, agentDocCount);
   publishIssueEvent(dto.projectId, { type: "issue.updated", issue: dto });
   return dto;
 }

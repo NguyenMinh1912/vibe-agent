@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { IssueTypeIcon } from "@/components/ui";
 import type { IssueDTO, UpdateIssueInput } from "@/lib/validations/issue-schema";
 
+import { AgentDocCountBadge } from "../agent-doc-count-badge";
 import { AgentStatusIndicator } from "../agent-status-indicator";
 import { InlineStatus, InlineTitle } from "../inline-issue-fields";
 import { findIssueType, useProjectIssueTypes } from "../use-project-issue-types";
@@ -68,6 +69,7 @@ export function IssueCardHeader({ issue, open, onToggle, onSave }: Props) {
           agent={issue.agent}
           className="max-w-[10rem] md:max-w-[14rem]"
         />
+        <AgentDocCountBadge count={issue.agentDocCount} />
         {issue.agent?.hasPendingQuestion ? (
           <span
             title="Agent is waiting for your answer"

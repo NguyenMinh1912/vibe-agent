@@ -20,7 +20,10 @@ import {
   updateDocumentRequest,
 } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/date-format";
-import type { DocumentDTO } from "@/lib/validations/document-schema";
+import type {
+  DocumentDTO,
+  DocumentLinkEntity,
+} from "@/lib/validations/document-schema";
 
 export type IssueDocDialogState =
   | { mode: "closed" }
@@ -31,6 +34,9 @@ export type IssueDocDialogState =
 type Props = {
   issueId: string;
   state: IssueDocDialogState;
+  // Which document namespace newly-created docs land in. Defaults to the
+  // human "issue" docs; the Agent docs section passes "agent_issue_docs".
+  linkEntity?: DocumentLinkEntity;
   onClose: () => void;
   onEdit: (doc: DocumentDTO) => void;
   onView: (doc: DocumentDTO) => void;
@@ -42,6 +48,7 @@ const MAX_TITLE = 200;
 export function IssueDocDialog({
   issueId,
   state,
+  linkEntity = "issue",
   onClose,
   onEdit,
   onView,
@@ -98,7 +105,7 @@ export function IssueDocDialog({
     try {
       if (state.mode === "create") {
         const created = await createDocumentRequest({
-          linkEntity: "issue",
+          linkEntity,
           linkId: issueId,
           title: trimmed,
           content,
