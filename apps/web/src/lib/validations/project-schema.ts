@@ -24,7 +24,7 @@ const VscodeSshHostField = z
       "SSH host may only contain letters, numbers, '.', '_', '-', '@', ':'",
   });
 
-// Per-project Bitbucket access token (a workspace/project/repository
+// Per-project Bitbucket Access Token (a workspace/project/repository
 // access token used as a Bearer credential for the REST API). Write-only
 // secret: empty string clears the stored token. Bitbucket tokens are
 // opaque; cap the length generously and forbid whitespace/control chars
@@ -37,20 +37,6 @@ const BitbucketTokenField = z
   .transform((v) => (v && v.length > 0 ? v : null))
   .refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
     message: "Bitbucket token must not contain spaces or control characters",
-  });
-
-// Username/email paired with the Bitbucket token to select Basic auth
-// (Atlassian account email for an API token, account name for an app
-// password). Empty → null (Bearer / Access Token). Same printable-ASCII,
-// no-whitespace hardening as the token; capped to comfortably fit an email.
-const BitbucketUsernameField = z
-  .string()
-  .trim()
-  .max(320)
-  .nullable()
-  .transform((v) => (v && v.length > 0 ? v : null))
-  .refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
-    message: "Bitbucket username must not contain spaces or control characters",
   });
 
 // Base branch new issue worktrees are created from. A git branch name —
@@ -105,7 +91,6 @@ export const UpdateProjectSchema = z
     previewScript: PreviewScriptField.optional(),
     vscodeSshHost: VscodeSshHostField.optional(),
     bitbucketToken: BitbucketTokenField.optional(),
-    bitbucketUsername: BitbucketUsernameField.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one field is required",
@@ -123,13 +108,9 @@ export type ProjectDTO = {
   worktreeBaseBranch: string | null;
   previewScript: string | null;
   vscodeSshHost: string | null;
-  // Whether a fallback Bitbucket access token is stored for this project.
+  // Whether a fallback Bitbucket Access Token is stored for this project.
   // The token itself is write-only and never serialised to the client.
   hasBitbucketToken: boolean;
-  // Username/email paired with the token (Basic auth). Not a secret, so it
-  // is exposed so the settings form can show what's configured. Null means
-  // the token is used as a Bearer Access Token.
-  bitbucketUsername: string | null;
   createdAt: string;
   updatedAt: string;
 };

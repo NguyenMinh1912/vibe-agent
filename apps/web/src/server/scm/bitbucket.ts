@@ -17,31 +17,23 @@ import type {
 import type { GitProvider, ProviderCreatePrInput } from "./provider";
 
 const BB_CRED_HINT =
-  "Add a Bitbucket token in this project's settings (Integrations → " +
-  "Bitbucket Cloud). For an API token also enter your Atlassian account " +
-  "email (Basic auth); an access token is used as a Bearer token (leave the " +
-  "email blank). Tokens need Pull requests: Write scope. Alternatively, " +
-  "configure an app password for bitbucket.org in git's HTTPS credential " +
-  "helper, or set BITBUCKET_ACCESS_TOKEN / BITBUCKET_USERNAME + " +
-  "BITBUCKET_APP_PASSWORD on the host.";
+  "Add a Bitbucket Access Token in this project's settings (Integrations → " +
+  "Bitbucket Cloud), or set BITBUCKET_ACCESS_TOKEN on the host. Tokens are " +
+  "sent as a Bearer credential and need Pull requests: Write scope.";
 
 export function createBitbucketProvider(args: {
   repoPath: string;
   host: string;
   workspace: string;
   repoSlug: string;
-  /** Per-project token; takes precedence when set. */
+  /** Per-project Access Token; takes precedence when set. */
   fallbackToken?: string | null;
-  /** Username/email paired with the token → Basic auth instead of Bearer. */
-  fallbackUsername?: string | null;
 }): GitProvider {
-  const { repoPath, host, workspace, repoSlug, fallbackToken, fallbackUsername } =
-    args;
+  const { repoPath, host, workspace, repoSlug, fallbackToken } = args;
 
   async function client(): Promise<BitbucketClient> {
     const auth = await resolveBitbucketAuth(repoPath, host, {
       projectToken: fallbackToken,
-      projectTokenUsername: fallbackUsername,
     });
     if (!auth) throw ApiError.unprocessable(`No Bitbucket credentials. ${BB_CRED_HINT}`);
     return new BitbucketClient({ workspace, repoSlug, auth });

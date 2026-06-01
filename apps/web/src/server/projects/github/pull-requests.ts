@@ -6,11 +6,7 @@ import type {
   MergePullRequestInput,
   PullRequestDTO,
 } from "@/lib/validations/pull-request-schema";
-import {
-  getProjectBitbucketToken,
-  getProjectBitbucketUsername,
-  resolveProvider,
-} from "@/server/scm";
+import { getProjectBitbucketToken, resolveProvider } from "@/server/scm";
 
 import { findProjectById } from "../project.repository";
 
@@ -28,7 +24,6 @@ export async function listProjectPullRequests(
   if (!project) throw ApiError.notFound("Project not found");
   const provider = await resolveProvider(project.repoPath, {
     bitbucketToken: getProjectBitbucketToken(project),
-    bitbucketUsername: getProjectBitbucketUsername(project),
   });
   return provider.listPullRequests(query);
 }
@@ -42,7 +37,6 @@ export async function mergePullRequest(
   if (!project) throw ApiError.notFound("Project not found");
   const provider = await resolveProvider(project.repoPath, {
     bitbucketToken: getProjectBitbucketToken(project),
-    bitbucketUsername: getProjectBitbucketUsername(project),
   });
   await provider.mergePullRequest(prNumber, input);
 }
