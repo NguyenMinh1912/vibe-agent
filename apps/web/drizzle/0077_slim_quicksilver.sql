@@ -1,1 +1,0 @@
-ALTER TYPE "public"."document_link_entity" ADD VALUE 'agent_issue_docs';

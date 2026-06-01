@@ -1,5 +1,5 @@
 {
-  "id": "2aa9ca7b-548d-441f-ae4b-9f6fe2c52945",
+  "id": "0e620c1f-4b9e-489f-a4d0-efa2b460af33",
   "prevId": "1b44ee4c-f9ef-4131-a468-60a951cb53b0",
   "version": "7",
   "dialect": "postgresql",
@@ -2359,6 +2359,12 @@
         "parent_id": {
           "name": "parent_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
