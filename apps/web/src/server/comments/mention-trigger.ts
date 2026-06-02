@@ -4,7 +4,11 @@ import { parseMentions } from "@/lib/comments/mentions";
 import type { Agent } from "@/lib/db/schema/agents";
 import { findAgentsByNames } from "@/server/agents/agent.repository";
 import { createLogger } from "@/server/log";
-import { isAgentRunning, sendAgentMessage, startSession } from "@/server/sessions";
+import {
+  isAgentRunning,
+  sendAgentMessage,
+  startSession,
+} from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
 
 import {
@@ -135,8 +139,9 @@ async function dispatchToAgent(args: {
   if (!existing) {
     // No session yet — start a new one. Pass the user's message through
     // `userMessage` (not `promptTemplateOverride`) so the agent's configured
-    // prompt template still wraps it via `{{user_message}}`, matching how
-    // follow-up messages are handled below.
+    // prompt template is still applied: templates that reference
+    // `{{user_message}}` interpolate it, and templates that don't have it
+    // appended (see `buildOpeningAgentPrompt`) so it's never dropped.
     if (contentWithoutMentions) {
       const started = await startSession({
         issueId,

@@ -19,4 +19,5 @@ export function executionModeToAgentMode(m: AgentExecutionMode): AgentMode {
 export {
   buildAgentPrompt,
   buildIssueDocsSystemBlock,
+  buildOpeningAgentPrompt,
 } from "@/lib/sessions/agent-prompt";

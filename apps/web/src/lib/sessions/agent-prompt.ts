@@ -47,6 +47,27 @@ export function buildAgentPrompt(
     );
 }
 
+const USER_MESSAGE_PLACEHOLDER_RE = /\{\{\s*user_message\s*\}\}/;
+
+// Renders an opening agent prompt and guarantees the user's message is never
+// silently dropped. Templates that reference {{user_message}} (e.g. the Tech
+// Lead's) are rendered as-is. Templates that DON'T — every specialist
+// template, and any custom template a user writes without the placeholder —
+// would otherwise discard the message, so we append it instead. The label
+// mirrors the Tech Lead template's phrasing so the message reads as the goal.
+export function buildOpeningAgentPrompt(
+  template: string,
+  context: PromptContext,
+): string {
+  const rendered = buildAgentPrompt(template, context);
+  const userMessage = context.user_message.trim();
+  if (!userMessage || USER_MESSAGE_PLACEHOLDER_RE.test(template)) {
+    return rendered;
+  }
+  const block = `What the user asked you to do:\n${userMessage}`;
+  return rendered ? `${rendered}\n\n${block}` : block;
+}
+
 // Caps for the injected knowledge-docs index. The rendered system prompt is
 // capped at 20 KB on the wire (host-protocol AgentLaunchRequest), so we inject
 // only a short reference — titles + ids, never bodies — and bound both the
