@@ -33,8 +33,15 @@ const McpToolNameSchema = z
 
 export const McpAllowedToolsSchema = z.array(McpToolNameSchema).max(64);
 
+// Keep agent descriptions short — they're a routing hint for an
+// orchestrator, not a prompt. One or two sentences fits comfortably.
+const DESCRIPTION_MAX = 500;
+
 export const CreateAgentSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  // Short blurb of what the agent is for; helps an orchestrator route
+  // work to it. Optional, and clearable via null.
+  description: z.string().trim().max(DESCRIPTION_MAX).nullable().optional(),
   icon: z.string().trim().max(10).nullable().optional(),
   aiProviderId: z
     .string()
@@ -63,6 +70,7 @@ export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
 export const UpdateAgentSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable().optional(),
     icon: z.string().trim().max(10).nullable().optional(),
     aiProviderId: z.string().uuid().optional(),
     model: z.string().trim().min(1).max(100).optional(),
@@ -100,6 +108,7 @@ export type AgentMcpDTO = {
 export type AgentDTO = {
   id: string;
   name: string;
+  description: string | null;
   icon: string | null;
   aiProviderId: string;
   model: string;

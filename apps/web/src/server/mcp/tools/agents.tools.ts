@@ -22,13 +22,16 @@ import type { ToolDefinition } from "./types";
 const AGENT_EXECUTION_MODE_VALUES = AgentExecutionModeSchema.options;
 
 function summarizeAgent(agent: AgentDTO): string {
-  return `Agent ${agent.id}: "${agent.name}" provider=${agent.aiProviderId} model=${agent.model} mode=${agent.executionMode}`;
+  const base = `Agent ${agent.id}: "${agent.name}" provider=${agent.aiProviderId} model=${agent.model} mode=${agent.executionMode}`;
+  // The description is the routing hint an orchestrator reads to decide
+  // which specialist to dispatch — surface it in the human-readable line.
+  return agent.description ? `${base}\n  ${agent.description}` : base;
 }
 
 const listAgentsTool: ToolDefinition = {
   name: "list_agents",
   description:
-    "List configured agents in this workspace, paginated. Each agent represents a Claude Code persona (name, provider, model, execution mode, prompt template).",
+    "List configured agents in this workspace, paginated. Each agent represents a Claude Code persona (name, description, provider, model, execution mode, prompt template). Use the description to decide which specialist to route work to.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -76,7 +79,7 @@ const GetAgentArgs = z.object({
 const getAgentTool: ToolDefinition = {
   name: "get_agent",
   description:
-    "Fetch a single agent by id. Returns its name, provider, model, execution mode, and prompt template.",
+    "Fetch a single agent by id. Returns its name, description, provider, model, execution mode, and prompt template.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -116,6 +119,12 @@ const createAgentTool: ToolDefinition = {
         maxLength: 100,
         description:
           "Agent display name. Used as the @mention handle in comments (case-insensitive).",
+      },
+      description: {
+        type: "string",
+        maxLength: 500,
+        description:
+          "Short blurb of what the agent is for. Read by an orchestrator to route work to the right specialist.",
       },
       aiProviderId: {
         type: "string",
@@ -180,6 +189,7 @@ const updateAgentTool: ToolDefinition = {
         minProperties: 1,
         properties: {
           name: { type: "string", minLength: 1, maxLength: 100 },
+          description: { type: "string", maxLength: 500 },
           aiProviderId: { type: "string", format: "uuid" },
           model: { type: "string", minLength: 1, maxLength: 100 },
           executionMode: {

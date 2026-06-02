@@ -162,6 +162,10 @@ function AgentView({
 
   return (
     <div className="space-y-6">
+      {agent.description ? (
+        <p className="text-sm text-muted-foreground">{agent.description}</p>
+      ) : null}
+
       <dl className="grid grid-cols-[8rem_1fr] items-center gap-y-3 text-sm">
         <dt className="text-muted-foreground">Provider</dt>
         <dd>
@@ -279,6 +283,7 @@ function AgentEditForm({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(agent.name);
+  const [description, setDescription] = useState(agent.description ?? "");
   const [icon, setIcon] = useState<string | null>(agent.icon ?? null);
   const [aiProviderId, setAiProviderId] = useState(agent.aiProviderId);
   const selectedProvider = useMemo(
@@ -318,6 +323,10 @@ function AgentEditForm({
     try {
       const patch: UpdateAgentInput = {};
       if (name !== agent.name) patch.name = name;
+      const nextDescription = description.trim();
+      const prevDescription = (agent.description ?? "").trim();
+      if (nextDescription !== prevDescription)
+        patch.description = nextDescription.length > 0 ? nextDescription : null;
       if (icon !== (agent.icon ?? null)) patch.icon = icon;
       if (aiProviderId !== agent.aiProviderId) patch.aiProviderId = aiProviderId;
       if (model !== agent.model) patch.model = model;
@@ -373,6 +382,23 @@ function AgentEditForm({
             maxLength={100}
           />
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-description">Description</Label>
+        <Textarea
+          id="agent-description"
+          placeholder="Reviews changes for correctness and clarity — reports findings without editing code."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          maxLength={500}
+          rows={2}
+          className="text-xs"
+        />
+        <p className="text-xs text-muted-foreground">
+          A short blurb of what this agent is for. Shown to an orchestrator so
+          it can route work to the right specialist.
+        </p>
       </div>
 
       <div className="space-y-2">

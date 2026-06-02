@@ -62,6 +62,9 @@ export function AgentCreatePage({ providers, template }: Props) {
   const router = useRouter();
 
   const [name, setName] = useState(template?.name ?? "");
+  // Pre-filled from the catalog blurb so template-created agents arrive
+  // with a routing hint an orchestrator can read.
+  const [description, setDescription] = useState(template?.description ?? "");
   const [aiProviderId, setAiProviderId] = useState(() =>
     pickInitialProviderId(providers),
   );
@@ -108,6 +111,7 @@ export function AgentCreatePage({ providers, template }: Props) {
     try {
       const parsed = CreateAgentSchema.safeParse({
         name,
+        ...(description.trim() ? { description: description.trim() } : {}),
         aiProviderId,
         model,
         executionMode,
@@ -160,6 +164,23 @@ export function AgentCreatePage({ providers, template }: Props) {
           required
           maxLength={100}
         />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="agent-description">Description</Label>
+        <Textarea
+          id="agent-description"
+          placeholder="Reviews changes for correctness and clarity — reports findings without editing code."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          maxLength={500}
+          rows={2}
+          className="text-xs"
+        />
+        <p className="text-xs text-muted-foreground">
+          A short blurb of what this agent is for. Shown to an orchestrator so
+          it can route work to the right specialist.
+        </p>
       </div>
 
       <div className="space-y-2">

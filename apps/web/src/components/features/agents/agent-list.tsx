@@ -105,7 +105,7 @@ export function AgentList({ agents, providers }: Props) {
                   )}
                 </CardDescription>
                 <p className="line-clamp-3 pt-2 text-xs text-muted-foreground">
-                  {agent.promptTemplate}
+                  {agent.description || agent.promptTemplate}
                 </p>
                 <p className="pt-2 text-xs text-muted-foreground">
                   Created {formatDate(agent.createdAt)}

@@ -54,6 +54,7 @@ async function toAgentDTO(row: Agent): Promise<AgentDTO> {
   return {
     id: row.id,
     name: row.name,
+    description: row.description ?? null,
     icon: row.icon ?? null,
     aiProviderId: row.aiProviderId,
     model: row.model,
@@ -113,6 +114,7 @@ export async function createAgent(
   await assertModelBelongsToProvider(input.aiProviderId, input.model);
   const row = await insertAgent({
     name: input.name,
+    description: input.description ?? null,
     icon: input.icon ?? null,
     aiProviderId: input.aiProviderId,
     model: input.model,
@@ -173,6 +175,7 @@ export async function cloneAgent(
 
   const created = await insertAgent({
     name: input.name,
+    description: source.description,
     icon: source.icon,
     aiProviderId: source.aiProviderId,
     model: source.model,
