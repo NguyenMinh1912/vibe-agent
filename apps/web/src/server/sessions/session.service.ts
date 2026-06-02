@@ -24,8 +24,14 @@ import { findProjectById } from "@/server/projects/project.repository";
 
 import type { Session } from "@/lib/db/schema/sessions";
 
+import { listDocuments } from "@/server/documents";
+
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
-import { buildAgentPrompt, executionModeToAgentMode } from "./agent-prompt";
+import {
+  buildAgentPrompt,
+  executionModeToAgentMode,
+  formatIssueDocsForPrompt,
+} from "./agent-prompt";
 import { buildCliResumeLaunch, buildCliSessionLaunch } from "./cli-launch";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
@@ -117,6 +123,15 @@ export async function startSession(
 
   // The opening prompt, shared by both runtimes (sent to the SDK run, or
   // handed to the CLI as its first turn). Empty when there's no agent.
+  // A compact index of the issue's knowledge docs, shared by both prompt
+  // renders below so the agent knows which docs exist (read bodies via
+  // `get_issue_doc`). Only fetched when an agent is driving the session.
+  const issueDocsRef = agent
+    ? formatIssueDocsForPrompt(
+        await listDocuments({ linkEntity: "issue", linkId: issue.id }),
+      )
+    : "";
+
   const agentPrompt = agent
     ? buildAgentPrompt(input.promptTemplateOverride ?? agent.promptTemplate, {
         issue_id: issue.id,
@@ -130,6 +145,7 @@ export async function startSession(
         agent_name: agent.name,
         agent_model: agent.model,
         agent_execution_mode: agent.executionMode,
+        issue_docs: issueDocsRef,
       })
     : "";
 
@@ -153,6 +169,7 @@ export async function startSession(
           agent_name: agent.name,
           agent_model: agent.model,
           agent_execution_mode: agent.executionMode,
+          issue_docs: issueDocsRef,
         })
       : null;
     const mcpConfig =

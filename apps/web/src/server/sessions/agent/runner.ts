@@ -1,7 +1,10 @@
 import "server-only";
 
 import { ApiError } from "@/lib/api";
-import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
+import {
+  buildAgentPrompt,
+  formatIssueDocsForPrompt,
+} from "@/lib/sessions/agent-prompt";
 import { createLogger } from "@/server/log";
 import type {
   AgentMode,
@@ -12,6 +15,7 @@ import { env } from "@/config/env";
 import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
+import { listDocuments } from "@/server/documents";
 import { getHostClient, getHostClientForSession } from "@/server/host";
 import {
   findIssueById,
@@ -172,6 +176,10 @@ export class AgentRunner {
     const systemPromptTemplate = agent?.systemPromptTemplate?.trim();
     if (systemPromptTemplate && agent) {
       const project = await findProjectById(issue.projectId);
+      const issueDocs = await listDocuments({
+        linkEntity: "issue",
+        linkId: issue.id,
+      });
       const rendered = buildAgentPrompt(systemPromptTemplate, {
         issue_id: issue.id,
         issue_key: issue.key,
@@ -184,6 +192,7 @@ export class AgentRunner {
         agent_name: agent.name,
         agent_model: agent.model,
         agent_execution_mode: agent.executionMode,
+        issue_docs: formatIssueDocsForPrompt(issueDocs),
       });
       systemPrompt = rendered.length > 0 ? rendered : null;
     }
