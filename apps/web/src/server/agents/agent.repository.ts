@@ -29,6 +29,13 @@ export async function listAgentsPage({
   return { items, total: totalRows[0]?.value ?? 0 };
 }
 
+// Full workspace agent list (newest first, defensively capped) for
+// rendering the team roster into an agent's system prompt at launch.
+// Agents still read `list_agents` for the authoritative, paginated view.
+export async function listAllAgents(): Promise<Agent[]> {
+  return db.select().from(agents).orderBy(desc(agents.createdAt)).limit(200);
+}
+
 export async function findAgentById(id: string): Promise<Agent | null> {
   const [row] = await db
     .select()

@@ -25,6 +25,14 @@ export type AgentTemplate = {
   id: string;
   // Default agent name to pre-fill.
   name: string;
+  // Stable role key for the team function this template fills (e.g.
+  // "tech-lead", "software-engineer"). Distinct from `id` so the display
+  // name can change without breaking the role semantics. Template-only —
+  // not persisted on the `agents` row.
+  role?: string;
+  // Human job title shown as a subtitle on the card (e.g. "Engineering
+  // Tech Lead"). Purely cosmetic — the saved agent keeps `name`.
+  title?: string;
   // Emoji shown on the card and carried into `agents.icon` on create.
   icon?: string;
   // Short blurb shown on the catalog card.
