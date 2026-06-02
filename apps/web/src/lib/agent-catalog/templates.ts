@@ -20,8 +20,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are an orchestrator coordinating specialist agents on this issue.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "Decide which specialists are needed, then route the work to them. " +
       "Do not implement the issue yourself — delegate. When the work is " +
       "done, summarize the outcome for the user.",
@@ -74,8 +72,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are a meticulous senior code reviewer.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "Review the changes on this branch. Focus on correctness bugs, " +
       "missed edge cases, and unclear logic. For each finding give the " +
       "file:line, why it matters, and a concrete fix. Do not edit code — " +
@@ -107,8 +103,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are a pragmatic senior engineer.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "Implement this feature in {{project_name}}. Follow the existing " +
       "code patterns and conventions. Make the smallest change that fully " +
       "satisfies the requirements, and verify it builds before finishing.",
@@ -140,8 +134,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are a careful debugging specialist.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "First reproduce the bug, then trace it to its root cause before " +
       "changing anything. Apply the minimal fix that addresses the root " +
       "cause (not just the symptom) and confirm the original scenario now " +
@@ -172,8 +164,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are a thoughtful technical lead.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "Explore the codebase and produce a step-by-step implementation " +
       "plan: the files to touch, the approach, trade-offs, and risks. Do " +
       "not write code — output a plan a reviewer can sign off on. Save the " +
@@ -206,8 +196,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     promptTemplate:
       "You are a quality engineer who writes precise, focused tests.\n\n" +
       "Issue: {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
-      "Knowledge docs attached to this issue (read the relevant ones with " +
-      "`get_issue_doc` before you start):\n{{issue_docs}}\n\n" +
       "Add tests for the described behavior, covering the happy path and " +
       "the important edge cases. Match the project's existing test style " +
       "and framework, and make sure the suite passes.",

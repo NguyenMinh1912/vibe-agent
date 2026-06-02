@@ -18,5 +18,5 @@ export function executionModeToAgentMode(m: AgentExecutionMode): AgentMode {
 
 export {
   buildAgentPrompt,
-  formatIssueDocsForPrompt,
+  buildIssueDocsSystemBlock,
 } from "@/lib/sessions/agent-prompt";

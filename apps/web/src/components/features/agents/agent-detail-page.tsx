@@ -521,8 +521,7 @@ function AgentEditForm({
           <code>{"{{project_id}}"}</code>, <code>{"{{project_name}}"}</code>,{" "}
           <code>{"{{agent_id}}"}</code>, <code>{"{{agent_name}}"}</code>,{" "}
           <code>{"{{agent_model}}"}</code>,{" "}
-          <code>{"{{agent_execution_mode}}"}</code>, and{" "}
-          <code>{"{{issue_docs}}"}</code>.
+          <code>{"{{agent_execution_mode}}"}</code>.
         </p>
       </div>
 

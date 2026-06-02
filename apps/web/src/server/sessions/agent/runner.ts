@@ -3,7 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api";
 import {
   buildAgentPrompt,
-  formatIssueDocsForPrompt,
+  buildIssueDocsSystemBlock,
 } from "@/lib/sessions/agent-prompt";
 import { createLogger } from "@/server/log";
 import type {
@@ -169,32 +169,39 @@ export class AgentRunner {
           })
         : null;
 
-    // Render the agent's optional system prompt with the same variable
-    // substitution as the user prompt so it can reference issue/project
-    // context. Empty/whitespace → null so the launcher skips the flag.
+    // Build the agent's system prompt: the rendered template (if any) plus an
+    // auto-injected index of the issue's knowledge docs so the agent knows
+    // which context exists and can read it via `get_issue_doc`. The user
+    // prompt is left untouched. Empty/whitespace → null so the launcher skips
+    // the `--append-system-prompt` flag.
     let systemPrompt: string | null = null;
-    const systemPromptTemplate = agent?.systemPromptTemplate?.trim();
-    if (systemPromptTemplate && agent) {
-      const project = await findProjectById(issue.projectId);
+    if (agent) {
+      const systemPromptTemplate = agent.systemPromptTemplate?.trim();
+      let rendered = "";
+      if (systemPromptTemplate) {
+        const project = await findProjectById(issue.projectId);
+        rendered = buildAgentPrompt(systemPromptTemplate, {
+          issue_id: issue.id,
+          issue_key: issue.key,
+          title: issue.title,
+          description: issue.description ?? "",
+          user_message: input.prompt,
+          project_id: issue.projectId,
+          project_name: project?.name ?? "",
+          agent_id: agent.id,
+          agent_name: agent.name,
+          agent_model: agent.model,
+          agent_execution_mode: agent.executionMode,
+        });
+      }
       const issueDocs = await listDocuments({
         linkEntity: "issue",
         linkId: issue.id,
       });
-      const rendered = buildAgentPrompt(systemPromptTemplate, {
-        issue_id: issue.id,
-        issue_key: issue.key,
-        title: issue.title,
-        description: issue.description ?? "",
-        user_message: input.prompt,
-        project_id: issue.projectId,
-        project_name: project?.name ?? "",
-        agent_id: agent.id,
-        agent_name: agent.name,
-        agent_model: agent.model,
-        agent_execution_mode: agent.executionMode,
-        issue_docs: formatIssueDocsForPrompt(issueDocs),
-      });
-      systemPrompt = rendered.length > 0 ? rendered : null;
+      const combined = [rendered, buildIssueDocsSystemBlock(issueDocs)]
+        .filter((s) => s.length > 0)
+        .join("\n\n");
+      systemPrompt = combined.length > 0 ? combined : null;
     }
 
     try {
