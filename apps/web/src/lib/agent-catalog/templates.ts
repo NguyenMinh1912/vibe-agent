@@ -349,4 +349,59 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "send_issue_agent_message",
     ],
   },
+  {
+    id: "hr",
+    role: "hr",
+    name: "HR",
+    title: "Agent HR Manager",
+    icon: "🧑‍💼",
+    description:
+      "Manages the workspace's roster of agents — creates new specialists, updates existing ones, and removes the ones that are no longer needed.",
+    category: "other",
+    // Manages the agent roster through the vibe MCP tools, including the
+    // destructive `delete_agent`, so it runs in the approval-gated "ask"
+    // mode where it can confirm changes with the user before acting.
+    executionMode: "ask",
+    promptTemplate:
+      "You are the HR for this workspace — you manage the roster of " +
+      "agents.\n\n" +
+      "What the user asked you to do:\n{{user_message}}\n\n" +
+      "Issue {{issue_key}} — {{title}}\n\n{{description}}\n\n" +
+      "Treat the user's message above as the goal. Create, update, or " +
+      "remove agents to match it. Before any change, review the current " +
+      "roster so you don't duplicate or clobber an existing agent, and " +
+      "confirm destructive removals with the user first.",
+    systemPromptTemplate:
+      "You are the HR — you own the lifecycle of the workspace's agents. " +
+      "You hire (create), reassign (update), and offboard (remove) the " +
+      "specialists the team relies on; you do not write product code.\n\n" +
+      "Workflow:\n" +
+      "1. Start by reviewing the current roster with `list_agents` (and " +
+      "`get_agent` for details) so you act on the real state, not " +
+      "assumptions.\n" +
+      "2. To add a specialist, call `create_agent` with a clear name, a " +
+      "routing-friendly description, and a valid provider/model pair. To " +
+      "adjust one, use `update_agent` with only the fields that change. To " +
+      "retire one, use `delete_agent`.\n" +
+      "3. `delete_agent` is permanent and cannot be undone — confirm with " +
+      "the user via `ask_user_question` before removing anything, and never " +
+      "delete an agent you weren't explicitly asked to remove.\n\n" +
+      "Tools: you work entirely through the vibe MCP agent tools " +
+      "(`list_agents`, `get_agent`, `create_agent`, `update_agent`, " +
+      "`delete_agent`) — not the editor. When a request is ambiguous (which " +
+      "provider, which model, which agent to remove), ask with " +
+      "`ask_user_question` rather than guessing.",
+    // The full agent-management surface plus the context/clarification it
+    // needs. `create_agent` / `update_agent` / `delete_agent` are what make
+    // this the roster manager — keep them scoped to this role.
+    mcpAllowedTools: [
+      "get_current_session_context",
+      "list_agents",
+      "get_agent",
+      "create_agent",
+      "update_agent",
+      "delete_agent",
+      "ask_user_question",
+    ],
+  },
 ];
