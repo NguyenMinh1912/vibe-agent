@@ -29,8 +29,8 @@ import { listDocuments } from "@/server/documents";
 import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import {
   buildAgentPrompt,
+  buildIssueDocsSystemBlock,
   executionModeToAgentMode,
-  formatIssueDocsForPrompt,
 } from "./agent-prompt";
 import { buildCliResumeLaunch, buildCliSessionLaunch } from "./cli-launch";
 import { toSessionDTO } from "./session.dto";
@@ -123,15 +123,6 @@ export async function startSession(
 
   // The opening prompt, shared by both runtimes (sent to the SDK run, or
   // handed to the CLI as its first turn). Empty when there's no agent.
-  // A compact index of the issue's knowledge docs, shared by both prompt
-  // renders below so the agent knows which docs exist (read bodies via
-  // `get_issue_doc`). Only fetched when an agent is driving the session.
-  const issueDocsRef = agent
-    ? formatIssueDocsForPrompt(
-        await listDocuments({ linkEntity: "issue", linkId: issue.id }),
-      )
-    : "";
-
   const agentPrompt = agent
     ? buildAgentPrompt(input.promptTemplateOverride ?? agent.promptTemplate, {
         issue_id: issue.id,
@@ -145,7 +136,6 @@ export async function startSession(
         agent_name: agent.name,
         agent_model: agent.model,
         agent_execution_mode: agent.executionMode,
-        issue_docs: issueDocsRef,
       })
     : "";
 
@@ -155,8 +145,11 @@ export async function startSession(
   let launchEnv: Record<string, string> | undefined;
   let cliClaudeSessionId: string | undefined;
   if (agent && agent.runtime === "cli") {
+    // System prompt = rendered template (if any) + an auto-injected index of
+    // the issue's knowledge docs so the agent knows what context exists. The
+    // user prompt (agentPrompt) is left untouched.
     const systemPromptTemplate = agent.systemPromptTemplate?.trim();
-    const systemPrompt = systemPromptTemplate
+    const renderedSystemPrompt = systemPromptTemplate
       ? buildAgentPrompt(systemPromptTemplate, {
           issue_id: issue.id,
           issue_key: issue.key,
@@ -169,9 +162,20 @@ export async function startSession(
           agent_name: agent.name,
           agent_model: agent.model,
           agent_execution_mode: agent.executionMode,
-          issue_docs: issueDocsRef,
         })
-      : null;
+      : "";
+    const issueDocs = await listDocuments({
+      linkEntity: "issue",
+      linkId: issue.id,
+    });
+    const combinedSystemPrompt = [
+      renderedSystemPrompt,
+      buildIssueDocsSystemBlock(issueDocs),
+    ]
+      .filter((s) => s.length > 0)
+      .join("\n\n");
+    const systemPrompt =
+      combinedSystemPrompt.length > 0 ? combinedSystemPrompt : null;
     const mcpConfig =
       agent.mcpToken && agent.mcpAllowedTools.length > 0
         ? renderMcpConfig({
