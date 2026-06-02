@@ -11,6 +11,7 @@ import {
 } from "@/lib/validations/agent-schema";
 import {
   createAgent,
+  deleteAgent,
   getAgentById,
   listAgents,
   updateAgent,
@@ -223,9 +224,39 @@ const updateAgentTool: ToolDefinition = {
   },
 };
 
+const DeleteAgentArgs = z.object({
+  agentId: z.string().uuid({ message: "agentId must be a UUID" }),
+});
+
+const deleteAgentTool: ToolDefinition = {
+  name: "delete_agent",
+  description:
+    "Permanently delete an agent by id. This is destructive and cannot be undone — confirm the agent is no longer needed before calling it.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["agentId"],
+    properties: {
+      agentId: {
+        type: "string",
+        format: "uuid",
+        description: "ID of the agent to delete.",
+      },
+    },
+  },
+  async handler(_actor, rawArgs) {
+    const { agentId } = parseArgs("delete_agent", DeleteAgentArgs, rawArgs);
+    await deleteAgent(agentId);
+    return {
+      content: [{ type: "text", text: `Deleted agent ${agentId}.` }],
+    };
+  },
+};
+
 export const agentsTools: ReadonlyArray<ToolDefinition> = [
   listAgentsTool,
   getAgentTool,
   createAgentTool,
   updateAgentTool,
+  deleteAgentTool,
 ];
