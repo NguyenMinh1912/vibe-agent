@@ -133,13 +133,16 @@ async function dispatchToAgent(args: {
   const existing = await findLatestAgentSessionByAgent(issueId, agent.id);
 
   if (!existing) {
-    // No session yet — start a new one.
+    // No session yet — start a new one. Pass the user's message through
+    // `userMessage` (not `promptTemplateOverride`) so the agent's configured
+    // prompt template still wraps it via `{{user_message}}`, matching how
+    // follow-up messages are handled below.
     if (contentWithoutMentions) {
       const started = await startSession({
         issueId,
         kind: "agent",
         agentId: agent.id,
-        promptTemplateOverride: contentWithoutMentions,
+        userMessage: contentWithoutMentions,
       });
       await handlers.postAck(agent.id, started.id);
     } else {

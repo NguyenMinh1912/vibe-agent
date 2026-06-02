@@ -191,7 +191,10 @@ export interface HostClient {
   listAllSessions(): Promise<SessionWithIssueDTO[]>;
   listSessionsByIssue(issueId: string): Promise<SessionDTO[]>;
   startSession(
-    input: CreateSessionInput & { promptTemplateOverride?: string },
+    input: CreateSessionInput & {
+      promptTemplateOverride?: string;
+      userMessage?: string;
+    },
   ): Promise<SessionDTO>;
   startOrRestartPreviewSession(issueId: string): Promise<SessionDTO>;
   stopPreviewSession(issueId: string): Promise<SessionDTO | null>;

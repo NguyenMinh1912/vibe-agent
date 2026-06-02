@@ -83,7 +83,10 @@ export async function getSessionById(id: string): Promise<SessionDTO> {
 }
 
 export async function startSession(
-  input: CreateSessionInput & { promptTemplateOverride?: string },
+  input: CreateSessionInput & {
+    promptTemplateOverride?: string;
+    userMessage?: string;
+  },
 ): Promise<SessionDTO> {
   const kind: SessionKind = input.kind ?? "agent";
   if (kind === "preview") {
@@ -129,7 +132,7 @@ export async function startSession(
         issue_key: issue.key,
         title: issue.title,
         description: issue.description ?? "",
-        user_message: "",
+        user_message: input.userMessage ?? "",
         project_id: project.id,
         project_name: project.name,
         agent_id: agent.id,
@@ -155,7 +158,7 @@ export async function startSession(
           issue_key: issue.key,
           title: issue.title,
           description: issue.description ?? "",
-          user_message: "",
+          user_message: input.userMessage ?? "",
           project_id: project.id,
           project_name: project.name,
           agent_id: agent.id,
