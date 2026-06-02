@@ -9,7 +9,7 @@ import type {
   SendAgentMessageInput,
 } from "@/lib/validations/session-schema";
 import { env } from "@/config/env";
-import { renderMcpConfig, resolveAgentRoster } from "@/server/agents";
+import { renderMcpConfig } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
 import { getHostClient, getHostClientForSession } from "@/server/host";
@@ -172,10 +172,6 @@ export class AgentRunner {
     const systemPromptTemplate = agent?.systemPromptTemplate?.trim();
     if (systemPromptTemplate && agent) {
       const project = await findProjectById(issue.projectId);
-      const agent_roster = await resolveAgentRoster({
-        selfAgentId: agent.id,
-        templates: [systemPromptTemplate],
-      });
       const rendered = buildAgentPrompt(systemPromptTemplate, {
         issue_id: issue.id,
         issue_key: issue.key,
@@ -188,7 +184,6 @@ export class AgentRunner {
         agent_name: agent.name,
         agent_model: agent.model,
         agent_execution_mode: agent.executionMode,
-        agent_roster,
       });
       systemPrompt = rendered.length > 0 ? rendered : null;
     }

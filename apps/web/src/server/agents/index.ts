@@ -6,7 +6,6 @@ export {
   listAgents,
   updateAgent,
 } from "./agent.service";
-export { resolveAgentRoster } from "./agent-roster.service";
 export {
   getRenderedAgentMcpConfig,
   installAgentMcp,

@@ -16,7 +16,6 @@ import {
 import { Label } from "@/components/ui/label";
 import { ApiClientError, listAgentsRequest } from "@/lib/api-client";
 import { buildAgentPrompt } from "@/lib/sessions/agent-prompt";
-import { AGENT_ROSTER_PREVIEW_NOTE } from "@/lib/sessions/agent-roster";
 import { cn } from "@/lib/utils";
 import type { AgentDTO } from "@/lib/validations/agent-schema";
 import type { IssueDTO } from "@/lib/validations/issue-schema";
@@ -106,7 +105,6 @@ export function StartBuildingDialog({
         agent_name: selectedAgent.name,
         agent_model: selectedAgent.model,
         agent_execution_mode: selectedAgent.executionMode,
-        agent_roster: AGENT_ROSTER_PREVIEW_NOTE,
       })
     : "";
   const hasAgents = (agents?.length ?? 0) > 0;
