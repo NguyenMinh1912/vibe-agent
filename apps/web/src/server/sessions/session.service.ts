@@ -30,6 +30,7 @@ import { cancelAgentRun, persistAndBroadcast, sendAgentMessage } from "./agent";
 import {
   buildAgentPrompt,
   buildIssueDocsSystemBlock,
+  buildOpeningAgentPrompt,
   executionModeToAgentMode,
 } from "./agent-prompt";
 import { buildCliResumeLaunch, buildCliSessionLaunch } from "./cli-launch";
@@ -83,7 +84,10 @@ export async function getSessionById(id: string): Promise<SessionDTO> {
 }
 
 export async function startSession(
-  input: CreateSessionInput & { promptTemplateOverride?: string },
+  input: CreateSessionInput & {
+    promptTemplateOverride?: string;
+    userMessage?: string;
+  },
 ): Promise<SessionDTO> {
   const kind: SessionKind = input.kind ?? "agent";
   if (kind === "preview") {
@@ -124,19 +128,22 @@ export async function startSession(
   // The opening prompt, shared by both runtimes (sent to the SDK run, or
   // handed to the CLI as its first turn). Empty when there's no agent.
   const agentPrompt = agent
-    ? buildAgentPrompt(input.promptTemplateOverride ?? agent.promptTemplate, {
-        issue_id: issue.id,
-        issue_key: issue.key,
-        title: issue.title,
-        description: issue.description ?? "",
-        user_message: "",
-        project_id: project.id,
-        project_name: project.name,
-        agent_id: agent.id,
-        agent_name: agent.name,
-        agent_model: agent.model,
-        agent_execution_mode: agent.executionMode,
-      })
+    ? buildOpeningAgentPrompt(
+        input.promptTemplateOverride ?? agent.promptTemplate,
+        {
+          issue_id: issue.id,
+          issue_key: issue.key,
+          title: issue.title,
+          description: issue.description ?? "",
+          user_message: input.userMessage ?? "",
+          project_id: project.id,
+          project_name: project.name,
+          agent_id: agent.id,
+          agent_name: agent.name,
+          agent_model: agent.model,
+          agent_execution_mode: agent.executionMode,
+        },
+      )
     : "";
 
   // Pick the PTY command. A "cli" agent runs `claude` interactively; every
@@ -155,7 +162,7 @@ export async function startSession(
           issue_key: issue.key,
           title: issue.title,
           description: issue.description ?? "",
-          user_message: "",
+          user_message: input.userMessage ?? "",
           project_id: project.id,
           project_name: project.name,
           agent_id: agent.id,
@@ -302,14 +309,16 @@ export async function startSession(
           name: agent.name,
           icon: agent.icon,
         });
-        publishSessionEvent(issue.id, { type: "session.created", session: dto });
+        publishSessionEvent(issue.id, {
+          type: "session.created",
+          session: dto,
+        });
         return dto;
       }
     } catch (err) {
       await persistAndBroadcast(created.id, {
         type: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to start agent",
+        message: err instanceof Error ? err.message : "Failed to start agent",
       });
     }
   }
@@ -354,7 +363,8 @@ export async function startOrRestartPreviewSession(
   // user has since switched their active host.
   const ambientHostId = currentHostId();
   const sessionRow =
-    existing ?? (await insertSession({
+    existing ??
+    (await insertSession({
       issueId: issue.id,
       kind: "preview",
       status: "pending",

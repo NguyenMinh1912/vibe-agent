@@ -56,11 +56,7 @@ import type {
 } from "@/lib/validations/session-schema";
 import type { OpenEditorResult } from "@/server/editor";
 import type { IssueCommit, IssueDiff } from "@/server/issues/diff";
-import type {
-  CommitResult,
-  ScmFileDiff,
-  ScmStatus,
-} from "@/server/issues/scm";
+import type { CommitResult, ScmFileDiff, ScmStatus } from "@/server/issues/scm";
 import type {
   AgentEventListener,
   AgentHistoryPage,
@@ -191,7 +187,10 @@ export interface HostClient {
   listAllSessions(): Promise<SessionWithIssueDTO[]>;
   listSessionsByIssue(issueId: string): Promise<SessionDTO[]>;
   startSession(
-    input: CreateSessionInput & { promptTemplateOverride?: string },
+    input: CreateSessionInput & {
+      promptTemplateOverride?: string;
+      userMessage?: string;
+    },
   ): Promise<SessionDTO>;
   startOrRestartPreviewSession(issueId: string): Promise<SessionDTO>;
   stopPreviewSession(issueId: string): Promise<SessionDTO | null>;
@@ -219,10 +218,7 @@ export interface HostClient {
     beforeSeq?: number,
   ): Promise<AgentHistoryPage>;
   isAgentRunning(sessionId: string): boolean;
-  subscribeAgent(
-    sessionId: string,
-    listener: AgentEventListener,
-  ): () => void;
+  subscribeAgent(sessionId: string, listener: AgentEventListener): () => void;
   sendAgentMessage(
     sessionId: string,
     input: SendAgentMessageInput,
@@ -261,9 +257,7 @@ export interface HostClient {
   // ---- Issues / git ----------------------------------------------------
   getIssueDiff(issueId: string, commits?: string[]): Promise<IssueDiff>;
   getIssueCommits(issueId: string): Promise<IssueCommit[]>;
-  cleanupIssueResources(
-    issueId: string,
-  ): Promise<{ removedSessions: number }>;
+  cleanupIssueResources(issueId: string): Promise<{ removedSessions: number }>;
   createPullRequest(
     issueId: string,
     input: CreatePrInput,
