@@ -46,6 +46,9 @@ export const agents = pgTable("agents", {
   // The claude CLI --permission-mode passed at launch. Only used when
   // runtime = "cli"; null falls back to the mode derived from executionMode.
   cliPermissionMode: cliPermissionModeEnum("cli_permission_mode"),
+  // Rendered with `{{variable}}` substitution (see PROMPT_VARIABLES) — issue
+  // title/description/key, project, agent fields, and `{{issue_docs}}` (a
+  // compact index of the issue's knowledge docs, resolved at launch).
   promptTemplate: text("prompt_template").notNull(),
   // Appended to Claude Code's default system prompt via
   // `--append-system-prompt`. Same `{{variable}}` substitution as

@@ -105,6 +105,9 @@ export function StartBuildingDialog({
         agent_name: selectedAgent.name,
         agent_model: selectedAgent.model,
         agent_execution_mode: selectedAgent.executionMode,
+        // The doc index is resolved server-side at launch (the client can't
+        // query the DB), so the preview shows a placeholder.
+        issue_docs: "(issue knowledge docs are listed here at run time)",
       })
     : "";
   const hasAgents = (agents?.length ?? 0) > 0;
@@ -120,8 +123,9 @@ export function StartBuildingDialog({
             <code>{"{{issue_id}}"}</code>, <code>{"{{issue_key}}"}</code>,{" "}
             <code>{"{{user_message}}"}</code>, <code>{"{{project_id}}"}</code>,{" "}
             <code>{"{{project_name}}"}</code>, <code>{"{{agent_id}}"}</code>,{" "}
-            <code>{"{{agent_name}}"}</code>, <code>{"{{agent_model}}"}</code>,
-            and <code>{"{{agent_execution_mode}}"}</code>.
+            <code>{"{{agent_name}}"}</code>, <code>{"{{agent_model}}"}</code>,{" "}
+            <code>{"{{agent_execution_mode}}"}</code>, and{" "}
+            <code>{"{{issue_docs}}"}</code>.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
