@@ -1,9 +1,17 @@
 "use client";
 
-import { GitBranch, Loader2, Save, TerminalSquare, X } from "lucide-react";
+import {
+  GitBranch,
+  GitCommitHorizontal,
+  Loader2,
+  Save,
+  TerminalSquare,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CommitDiffViewer } from "@/components/features/editor/commit-diff-viewer";
 import {
   type ActivityView,
   EditorActivityBar,
@@ -15,6 +23,7 @@ import {
 import { MonacoFileEditor } from "@/components/features/editor/monaco-file-editor";
 import { ScmDiffViewer } from "@/components/features/editor/scm-diff-viewer";
 import {
+  type CommitSelection,
   ScmPanel,
   type ScmFileSelection,
 } from "@/components/features/editor/scm-panel";
@@ -111,6 +120,10 @@ export function IssueEditorView({ issueId, branch }: Props) {
   const [scmSelection, setScmSelection] = useState<ScmFileSelection | null>(
     null,
   );
+  // When the user picks a commit from the SCM history, we show that commit's
+  // full diff in the main pane (taking precedence over a file/SCM-diff tab).
+  const [commitSelection, setCommitSelection] =
+    useState<CommitSelection | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   // Tabs are lifted here so terminals (and their xterm scrollback) survive
   // toggling the panel's visibility with Ctrl+`.
@@ -134,6 +147,7 @@ export function IssueEditorView({ issueId, branch }: Props) {
         return;
       }
       setScmSelection(null);
+      setCommitSelection(null);
       setSelected(entry);
       setLoading(true);
       setError(null);
@@ -155,11 +169,21 @@ export function IssueEditorView({ issueId, branch }: Props) {
   );
 
   const handleSelectScmFile = useCallback((sel: ScmFileSelection) => {
+    setCommitSelection(null);
     setScmSelection(sel);
   }, []);
 
   const handleCloseScmDiff = useCallback(() => {
     setScmSelection(null);
+  }, []);
+
+  const handleSelectCommit = useCallback((commit: CommitSelection) => {
+    setScmSelection(null);
+    setCommitSelection(commit);
+  }, []);
+
+  const handleCloseCommitDiff = useCallback(() => {
+    setCommitSelection(null);
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -258,6 +282,8 @@ export function IssueEditorView({ issueId, branch }: Props) {
                   branch={branch}
                   selection={scmSelection}
                   onSelectFile={handleSelectScmFile}
+                  commitSelection={commitSelection}
+                  onSelectCommit={handleSelectCommit}
                 />
               )}
             </div>
@@ -266,7 +292,12 @@ export function IssueEditorView({ issueId, branch }: Props) {
         <ResizableHandle className="w-px bg-border hover:bg-primary" />
         <ResizablePanel defaultSize={80} minSize={40}>
           <div className="flex h-full flex-col bg-background">
-            {scmSelection ? (
+            {commitSelection ? (
+              <CommitDiffTabBar
+                commit={commitSelection}
+                onClose={handleCloseCommitDiff}
+              />
+            ) : scmSelection ? (
               <ScmDiffTabBar
                 selection={scmSelection}
                 onClose={handleCloseScmDiff}
@@ -281,7 +312,13 @@ export function IssueEditorView({ issueId, branch }: Props) {
               />
             )}
             <div className="min-h-0 flex-1 bg-background">
-              {scmSelection ? (
+              {commitSelection ? (
+                <CommitDiffViewer
+                  key={commitSelection.sha}
+                  issueId={issueId}
+                  commit={commitSelection}
+                />
+              ) : scmSelection ? (
                 <ScmDiffViewer
                   key={`${scmSelection.source}:${scmSelection.path}`}
                   issueId={issueId}
@@ -437,6 +474,36 @@ function ScmDiffTabBar({
         <span className="font-medium">{name}</span>
         <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
           {selection.source === "staged" ? "Staged" : "Diff"}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-1 rounded p-0.5 text-muted-foreground opacity-60 transition-all hover:bg-accent hover:text-accent-foreground group-hover:opacity-100"
+          title="Close"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CommitDiffTabBar({
+  commit,
+  onClose,
+}: {
+  commit: CommitSelection;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface">
+      <div className="group flex items-center gap-2 border-r border-border bg-background px-3 text-xs text-foreground">
+        <GitCommitHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {commit.shortSha}
+        </span>
+        <span className="max-w-[24rem] truncate font-medium">
+          {commit.message}
         </span>
         <button
           type="button"

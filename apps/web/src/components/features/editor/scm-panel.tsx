@@ -3,6 +3,7 @@
 import {
   Check,
   GitBranch,
+  GitCommitHorizontal,
   Loader2,
   Minus,
   Plus,
@@ -19,6 +20,7 @@ import { toast } from "sonner";
 
 import {
   ApiClientError,
+  getIssueCommitsRequest,
   getScmStatusRequest,
   scmCommitRequest,
   scmDiscardChangesRequest,
@@ -26,6 +28,7 @@ import {
   scmUnstageFilesRequest,
 } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import type { IssueCommitDTO } from "@/lib/validations/issue-schema";
 import type {
   ScmChangeDTO,
   ScmStatusDTO,
@@ -38,11 +41,19 @@ export type ScmFileSelection = {
   source: "staged" | "unstaged";
 };
 
+export type CommitSelection = {
+  sha: string;
+  shortSha: string;
+  message: string;
+};
+
 type Props = {
   issueId: string;
   branch?: string;
   selection: ScmFileSelection | null;
   onSelectFile: (selection: ScmFileSelection) => void;
+  commitSelection: CommitSelection | null;
+  onSelectCommit: (commit: CommitSelection) => void;
 };
 
 export function ScmPanel({
@@ -50,6 +61,8 @@ export function ScmPanel({
   branch: initialBranch,
   selection,
   onSelectFile,
+  commitSelection,
+  onSelectCommit,
 }: Props) {
   const [status, setStatus] = useState<ScmStatusDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,6 +70,8 @@ export function ScmPanel({
   const [message, setMessage] = useState("");
   const [committing, setCommitting] = useState(false);
   const [pendingPaths, setPendingPaths] = useState<Set<string>>(new Set());
+  // Bumped after a successful commit so the history section re-fetches.
+  const [commitRefreshKey, setCommitRefreshKey] = useState(0);
 
   // Refs let us trigger an immediate refresh after mutations without
   // racing the poll cycle.
@@ -187,6 +202,7 @@ export function ScmPanel({
           ? `Committed ${result.sha.slice(0, 7)}`
           : "Committed",
       );
+      setCommitRefreshKey((k) => k + 1);
       await refreshRef.current();
     } catch (err) {
       const msg =
@@ -319,9 +335,176 @@ export function ScmPanel({
             ) : null}
           </>
         )}
+        <CommitHistorySection
+          issueId={issueId}
+          refreshKey={commitRefreshKey}
+          selectedSha={commitSelection?.sha ?? null}
+          onSelectCommit={onSelectCommit}
+        />
       </div>
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Commit history (git tree)
+// ---------------------------------------------------------------------------
+
+type CommitHistoryProps = {
+  issueId: string;
+  refreshKey: number;
+  selectedSha: string | null;
+  onSelectCommit: (commit: CommitSelection) => void;
+};
+
+function CommitHistorySection({
+  issueId,
+  refreshKey,
+  selectedSha,
+  onSelectCommit,
+}: CommitHistoryProps) {
+  const [commits, setCommits] = useState<IssueCommitDTO[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // History only changes when a commit is created, so we fetch on mount and
+  // whenever `refreshKey` is bumped (after an in-panel commit) rather than
+  // polling like the working-tree status. `loading` starts true and we never
+  // flip it back on for refetches — the existing list stays put and updates in
+  // place once the new fetch resolves (avoids a synchronous setState here).
+  useEffect(() => {
+    let cancelled = false;
+    getIssueCommitsRequest(issueId)
+      .then((res) => {
+        if (cancelled) return;
+        setCommits(res.commits);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load commits",
+        );
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [issueId, refreshKey]);
+
+  const count = commits?.length ?? 0;
+
+  return (
+    <div className="border-b border-border last:border-b-0">
+      <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-foreground">
+        <span className="flex items-center gap-2">
+          Commits
+          {count > 0 ? (
+            <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-mono normal-case tracking-normal text-muted-foreground">
+              {count}
+            </span>
+          ) : null}
+        </span>
+      </div>
+      {error ? (
+        <div className="px-3 py-2 text-[11px] text-destructive">{error}</div>
+      ) : loading && commits === null ? (
+        <div className="flex items-center gap-2 px-3 py-2 text-[11px] text-muted-foreground">
+          <Loader2 className="size-3 animate-spin" />
+          Loading…
+        </div>
+      ) : count === 0 ? (
+        <div className="px-3 py-2 text-[11px] text-muted-foreground">
+          No commits yet.
+        </div>
+      ) : (
+        <ul>
+          {commits!.map((commit) => (
+            <CommitRow
+              key={commit.sha}
+              commit={commit}
+              selected={commit.sha === selectedSha}
+              onSelect={onSelectCommit}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type CommitRowProps = {
+  commit: IssueCommitDTO;
+  selected: boolean;
+  onSelect: (commit: CommitSelection) => void;
+};
+
+function CommitRow({ commit, selected, onSelect }: CommitRowProps) {
+  const handleSelect = () =>
+    onSelect({
+      sha: commit.sha,
+      shortSha: commit.shortSha,
+      message: commit.message,
+    });
+  return (
+    <li
+      className={cn(
+        "group flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-accent/60",
+        selected && "bg-accent text-accent-foreground hover:bg-accent",
+      )}
+      onClick={handleSelect}
+      role="button"
+      tabIndex={0}
+      title={commit.message}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleSelect();
+        }
+      }}
+    >
+      <GitCommitHorizontal className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1.5">
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+            {commit.shortSha}
+          </span>
+          <span className="truncate text-[12px] font-medium">
+            {commit.message}
+          </span>
+        </span>
+        <span className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+          <span className="truncate">{commit.author}</span>
+          <span className="shrink-0">·</span>
+          <span className="shrink-0">
+            {formatRelativeTime(commit.timestamp)}
+          </span>
+        </span>
+      </span>
+    </li>
+  );
+}
+
+function formatRelativeTime(iso: string): string {
+  try {
+    const ms = Date.now() - new Date(iso).getTime();
+    const secs = Math.floor(ms / 1000);
+    if (secs < 60) return "just now";
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return `${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h`;
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return `${days}d`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months}mo`;
+    return `${Math.floor(months / 12)}y`;
+  } catch {
+    return "";
+  }
 }
 
 type GroupProps = {
