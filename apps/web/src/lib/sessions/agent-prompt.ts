@@ -16,6 +16,7 @@ export const PROMPT_VARIABLES = [
   "agent_name",
   "agent_model",
   "agent_execution_mode",
+  "agent_roster",
 ] as const;
 export type PromptVariable = (typeof PROMPT_VARIABLES)[number];
 
@@ -31,6 +32,10 @@ export interface PromptContext {
   agent_name: string;
   agent_model: string;
   agent_execution_mode: string;
+  // Rendered list of the workspace's agents (see buildAgentRoster). Only
+  // orchestrator templates reference {{agent_roster}}; other agents pass an
+  // empty string (the placeholder, if absent, is left untouched anyway).
+  agent_roster: string;
 }
 
 export function buildAgentPrompt(

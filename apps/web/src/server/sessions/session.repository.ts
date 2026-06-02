@@ -15,6 +15,9 @@ export type SessionWithAgent = {
   session: Session;
   agentName: string | null;
   agentIcon: string | null;
+  // Backing agent's MCP allowlist (null for sessions with no agent). Lets
+  // callers flag which session is an orchestrator without a second lookup.
+  agentAllowedTools: string[] | null;
 };
 
 // Joins the agents table so callers can label sessions with the backing
@@ -27,6 +30,7 @@ export async function listSessionsByIssue(
       session: sessions,
       agentName: agents.name,
       agentIcon: agents.icon,
+      agentAllowedTools: agents.mcpAllowedTools,
     })
     .from(sessions)
     .leftJoin(agents, eq(sessions.agentId, agents.id))
@@ -97,6 +101,7 @@ export async function findSessionWithAgentById(
       session: sessions,
       agentName: agents.name,
       agentIcon: agents.icon,
+      agentAllowedTools: agents.mcpAllowedTools,
     })
     .from(sessions)
     .leftJoin(agents, eq(sessions.agentId, agents.id))
