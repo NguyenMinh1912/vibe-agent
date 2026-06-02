@@ -13,6 +13,18 @@ import type { AgentTemplate } from "./types";
 // `start_issue_agent`. A live roster of the workspace's agents is
 // auto-injected into every agent's system prompt at launch (see
 // `buildTeamRosterSystemBlock`), so roles don't hard-code their teammates.
+//
+// Each role's system prompt also spells out which TOOL FAMILY to reach for
+// (VIBE-335). Two families exist and they are not interchangeable:
+//   - the vibe MCP tools (`create_issue_doc`, `get_issue_doc`,
+//     `add_issue_comment`, `send_issue_agent_message`, `start_issue_agent`,
+//     …) own everything that lives ON the issue — plans, docs, comments,
+//     coordination — so those artifacts persist and stay visible in the UI;
+//   - the built-in Claude Code editor/shell tools (read, search, edit,
+//     write, run) own the actual source in the worktree.
+// The classic mistake is writing a plan or review as a file in the repo with
+// the editor when it belongs in an issue doc/comment — each prompt below
+// names the right tool so the agent doesn't have to guess.
 export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
   {
     id: "tech-lead",
@@ -58,6 +70,12 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "4. When woken, check progress with `get_issue_agent_status`, read " +
       "new comments/docs, then either dispatch the next step or summarize " +
       "the final result for the user.\n\n" +
+      "Tools: you coordinate through the vibe MCP tools, not the editor. " +
+      "Understand the work by reading the issue's context and docs " +
+      "(`get_current_session_context`, `list_issue_docs`, `get_issue_doc`, " +
+      "`get_issue_comments`) and route it with `start_issue_agent` / " +
+      "`send_issue_agent_message` — don't open the codebase or edit files " +
+      "yourself; that's your specialists' job.\n\n" +
       "Rules: dispatch edit-heavy specialists one at a time (they share one " +
       "worktree) rather than in parallel. A target that is mid-run can't " +
       "take new work — poll `get_issue_agent_status` and retry once it is " +
@@ -111,7 +129,16 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "dispatched, just leave the plan doc for the user.\n\n" +
       "A Software Engineer will implement your plan, so make it concrete: " +
       "name files, describe the change per file, and call out the risks " +
-      "and the verification steps.",
+      "and the verification steps.\n\n" +
+      "Tools: explore the codebase with your editor's read-only tools " +
+      "(reading and searching files), but capture the plan itself as an " +
+      "issue doc with the vibe MCP tools — NOT as a markdown file in the " +
+      "repo. Check `list_issue_docs` first: if a doc titled \"Plan\" " +
+      "already exists, revise it with `update_issue_doc`; otherwise create " +
+      "it with `create_issue_doc` (title \"Plan\"). The plan is an issue " +
+      "artifact the team and the user read in the UI, not source code. " +
+      "Pull prior context the same way — `get_issue_doc`, " +
+      "`get_issue_comments` — rather than guessing from the files alone.",
     // Writes the plan to a "Plan" issue doc, can break the work into
     // sub-issues, and reports back to whoever dispatched it.
     mcpAllowedTools: [
@@ -159,7 +186,14 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "rather than guessing. When you finish (or hit a blocker), report a " +
       "concise summary back to whoever dispatched you with " +
       "`send_issue_agent_message`. Split genuinely separable work into " +
-      "sub-issues rather than ballooning this one.",
+      "sub-issues rather than ballooning this one.\n\n" +
+      "Tools: make the code changes with your editor and shell tools — " +
+      "that's where the work lives. Use the vibe MCP tools only for what " +
+      "belongs on the issue: read the \"Plan\" doc with `get_issue_doc`, " +
+      "clarify with `ask_user_question`, report with " +
+      "`send_issue_agent_message`, split with `create_sub_issue`. Don't " +
+      "leave plans, notes, or status as stray files in the repo — those go " +
+      "on the issue, the code goes in the worktree.",
     // Reads context + any plan doc, asks when requirements are ambiguous,
     // reports progress, and can split work into sub-issues.
     mcpAllowedTools: [
@@ -202,7 +236,12 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "for the expected behavior, and ask with `ask_user_question` when it " +
       "is unclear. When you finish, report the coverage you added (and any " +
       "failures you uncovered) back to whoever dispatched you with " +
-      "`send_issue_agent_message`.",
+      "`send_issue_agent_message`.\n\n" +
+      "Tools: write and run the tests with your editor and shell tools. " +
+      "Reach for the vibe MCP tools to learn the expected behavior " +
+      "(`get_issue_doc`, `get_issue_comments`), to ask when it's unclear " +
+      "(`ask_user_question`), and to report coverage — not to store test " +
+      "plans as files in the repo.",
     // Reads context + the behaviour spec docs, asks when the expected
     // behaviour is unclear, and reports the coverage it added.
     mcpAllowedTools: [
@@ -242,7 +281,12 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "an issue comment, then send a one-line verdict (approve / changes " +
       "requested + count) back to whoever dispatched you with " +
       "`send_issue_agent_message` so they can route fixes to a Software " +
-      "Engineer.",
+      "Engineer.\n\n" +
+      "Tools: read the branch diff and code with your editor's read-only " +
+      "tools — never edit. Your output is the review itself, so post it " +
+      "with the vibe MCP tools: findings via `add_issue_comment`, the " +
+      "verdict via `send_issue_agent_message`. Don't write the review to a " +
+      "file in the repo — it belongs on the issue.",
     // Read-only context plus posting findings back as a comment. No
     // issue/doc mutation — a reviewer reports, it doesn't change scope.
     mcpAllowedTools: [
@@ -283,7 +327,13 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "and the diff for what actually changed before writing. You may " +
       "capture longer-form notes as an issue doc. When you finish, report " +
       "what you documented back to whoever dispatched you with " +
-      "`send_issue_agent_message`.",
+      "`send_issue_agent_message`.\n\n" +
+      "Tools: documentation that ships with the repo (READMEs, docs pages, " +
+      "changelog) is source — edit it with your editor and file tools. " +
+      "Use the vibe MCP doc tools (`create_issue_doc` / `update_issue_doc`) " +
+      "only for longer-form notes that belong on the issue rather than in " +
+      "the tree. Read the diff with your editor tools and the issue's docs " +
+      "with `get_issue_doc` before you write.",
     // Reads context + the change, can capture notes as an issue doc, and
     // reports back what it documented.
     mcpAllowedTools: [
