@@ -7,7 +7,7 @@ import type {
   SessionKind,
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
-import { renderMcpConfig } from "@/server/agents";
+import { renderMcpConfig, resolveAgentRoster } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import {
   currentHostId,
@@ -115,6 +115,19 @@ export async function startSession(
     ? await findAgentWithProviderById(input.agentId)
     : null;
 
+  // Rendered workspace roster, shared by the opening prompt and the system
+  // prompt below. Resolves to "" (and skips the DB read) unless one of those
+  // templates references {{agent_roster}} — i.e. only for orchestrators.
+  const agentRoster = agent
+    ? await resolveAgentRoster({
+        selfAgentId: agent.id,
+        templates: [
+          input.promptTemplateOverride ?? agent.promptTemplate,
+          agent.systemPromptTemplate,
+        ],
+      })
+    : "";
+
   // The opening prompt, shared by both runtimes (sent to the SDK run, or
   // handed to the CLI as its first turn). Empty when there's no agent.
   const agentPrompt = agent
@@ -130,6 +143,7 @@ export async function startSession(
         agent_name: agent.name,
         agent_model: agent.model,
         agent_execution_mode: agent.executionMode,
+        agent_roster: agentRoster,
       })
     : "";
 
@@ -153,6 +167,7 @@ export async function startSession(
           agent_name: agent.name,
           agent_model: agent.model,
           agent_execution_mode: agent.executionMode,
+          agent_roster: agentRoster,
         })
       : null;
     const mcpConfig =

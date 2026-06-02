@@ -22,6 +22,8 @@ import {
   type SessionWithAgent,
 } from "@/server/sessions/session.repository";
 
+import { isOrchestratorAgent } from "@/lib/sessions/agent-roster";
+
 import { parseArgs, textResult } from "./helpers";
 import type { ToolDefinition, ToolResult } from "./types";
 
@@ -67,6 +69,9 @@ type AgentSessionView = {
   currentTask: string | null;
   pendingQuestion: boolean;
   isSelf: boolean;
+  // True when the backing agent can dispatch work (carries start_issue_agent)
+  // — i.e. it is the coordinator other agents report back to.
+  isOrchestrator: boolean;
   updatedAt: string;
 };
 
@@ -83,6 +88,7 @@ function toAgentSessionView(
     currentTask: row.session.currentTask,
     pendingQuestion: row.session.pendingQuestionAt !== null,
     isSelf: row.session.id === selfSessionId,
+    isOrchestrator: isOrchestratorAgent(row.agentAllowedTools ?? []),
     updatedAt: row.session.updatedAt.toISOString(),
   };
 }
@@ -90,9 +96,10 @@ function toAgentSessionView(
 function summarizeAgentSession(view: AgentSessionView): string {
   const name = view.agentName ?? "(unnamed agent)";
   const self = view.isSelf ? " (you)" : "";
+  const role = view.isOrchestrator ? " [orchestrator]" : "";
   const task = view.currentTask ? ` — "${view.currentTask}"` : "";
   const waiting = view.pendingQuestion ? " [waiting on user]" : "";
-  return `${name}${self}: ${view.agentRunStatus}${waiting}${task} [session ${view.sessionId}]`;
+  return `${name}${self}${role}: ${view.agentRunStatus}${waiting}${task} [session ${view.sessionId}]`;
 }
 
 // True when the agent is actively driving a turn, checked both against the
@@ -110,7 +117,7 @@ async function isTargetRunning(target: Session): Promise<boolean> {
 const listIssueAgentsTool: ToolDefinition = {
   name: "list_issue_agents",
   description:
-    "List every agent session working on the issue the calling agent is currently running against, including the caller itself. Returns each session's id, backing agent id/name, run status, current task and whether it is waiting on the user. Use `get_issue_agent_status` for a single agent and `send_issue_agent_message` to message one. Only available from inside a vibe-agent session.",
+    "List every agent session working on the issue the calling agent is currently running against, including the caller itself. Returns each session's id, backing agent id/name, run status, current task, whether it is waiting on the user, and whether it is an orchestrator (the coordinator to report back to). Use `get_issue_agent_status` for a single agent and `send_issue_agent_message` to message one. Only available from inside a vibe-agent session.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
