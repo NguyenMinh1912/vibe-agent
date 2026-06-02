@@ -98,3 +98,67 @@ export function buildIssueDocsSystemBlock(
     formatIssueDocsIndex(docs)
   );
 }
+
+// Caps for the injected team roster. Same rationale as the docs index:
+// titles/ids only, never bodies, and a bounded count so a large workspace
+// can't blow past the 20 KB system-prompt ceiling.
+const MAX_ROSTER_AGENTS = 30;
+const MAX_ROSTER_DESC_CHARS = 160;
+
+// The minimal shape buildTeamRosterSystemBlock needs — a structural subset
+// of the `agents` row, so an Agent (or AgentDTO) satisfies it directly.
+export interface RosterAgent {
+  id: string;
+  name: string;
+  description: string | null;
+  executionMode: string;
+  mcpAllowedTools: readonly string[];
+}
+
+// An agent that can itself dispatch work is the team's orchestrator (Tech
+// Lead); everyone else is a specialist. Mirrors the recursion guard in
+// `start_issue_agent`.
+export function isOrchestratorAgent(tools: readonly string[]): boolean {
+  return tools.includes("start_issue_agent");
+}
+
+function truncate(text: string, max: number): string {
+  const t = text.trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
+// Build the team-roster section appended to every agent's system prompt at
+// launch, so each agent knows who its teammates are (name, id, role,
+// execution mode, routing-hint description) without hard-coding them. The
+// calling agent is annotated "(you)". Returns "" when there are no agents to
+// list besides nothing — callers should skip injecting it. Unlike the
+// reverted VIBE-331 approach this is an injected block, not a
+// `{{agent_roster}}` template placeholder, so there is nothing a template
+// author can forget.
+export function buildTeamRosterSystemBlock(
+  agents: ReadonlyArray<RosterAgent>,
+  selfAgentId?: string,
+): string {
+  if (agents.length === 0) return "";
+  const lines = agents.slice(0, MAX_ROSTER_AGENTS).map((a) => {
+    const role = isOrchestratorAgent(a.mcpAllowedTools)
+      ? "Tech Lead / orchestrator"
+      : "specialist";
+    const self = a.id === selfAgentId ? " (you)" : "";
+    const desc = a.description
+      ? ` — ${truncate(a.description, MAX_ROSTER_DESC_CHARS)}`
+      : "";
+    return `- **${a.name}**${self} \`${a.id}\` — ${role}, mode: ${a.executionMode}${desc}`;
+  });
+  if (agents.length > MAX_ROSTER_AGENTS) {
+    lines.push(
+      `- …and ${agents.length - MAX_ROSTER_AGENTS} more (use \`list_agents\` to see all).`,
+    );
+  }
+  return (
+    "Your team — the agents configured in this workspace. The Tech Lead " +
+    "routes work to specialists with `start_issue_agent`; specialists " +
+    "report back with `send_issue_agent_message`:\n" +
+    lines.join("\n")
+  );
+}

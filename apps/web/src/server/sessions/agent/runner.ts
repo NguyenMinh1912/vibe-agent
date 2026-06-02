@@ -12,7 +12,7 @@ import type {
   SendAgentMessageInput,
 } from "@/lib/validations/session-schema";
 import { env } from "@/config/env";
-import { renderMcpConfig } from "@/server/agents";
+import { renderMcpConfig, resolveTeamRoster } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import { createAgentIssueComment } from "@/server/comments";
 import { listDocuments } from "@/server/documents";
@@ -169,7 +169,8 @@ export class AgentRunner {
           })
         : null;
 
-    // Build the agent's system prompt: the rendered template (if any) plus an
+    // Build the agent's system prompt: the rendered template (if any), the
+    // live team roster so the agent knows its teammates, and an
     // auto-injected index of the issue's knowledge docs so the agent knows
     // which context exists and can read it via `get_issue_doc`. The user
     // prompt is left untouched. Empty/whitespace → null so the launcher skips
@@ -194,11 +195,15 @@ export class AgentRunner {
           agent_execution_mode: agent.executionMode,
         });
       }
-      const issueDocs = await listDocuments({
-        linkEntity: "issue",
-        linkId: issue.id,
-      });
-      const combined = [rendered, buildIssueDocsSystemBlock(issueDocs)]
+      const [teamRoster, issueDocs] = await Promise.all([
+        resolveTeamRoster(agent.id),
+        listDocuments({ linkEntity: "issue", linkId: issue.id }),
+      ]);
+      const combined = [
+        rendered,
+        teamRoster,
+        buildIssueDocsSystemBlock(issueDocs),
+      ]
         .filter((s) => s.length > 0)
         .join("\n\n");
       systemPrompt = combined.length > 0 ? combined : null;

@@ -47,9 +47,16 @@ export function AgentTemplateGallery({ templates, disabled }: Props) {
                   icon={template.icon ?? null}
                   className="mt-0.5 size-4 shrink-0"
                 />
-                <CardTitle className="truncate text-base">
-                  {template.name}
-                </CardTitle>
+                <div className="min-w-0">
+                  <CardTitle className="truncate text-base">
+                    {template.name}
+                  </CardTitle>
+                  {template.title && template.title !== template.name ? (
+                    <span className="block truncate text-xs font-normal text-muted-foreground">
+                      {template.title}
+                    </span>
+                  ) : null}
+                </div>
               </div>
               <CardDescription className="space-y-2 pt-1">
                 <span className="block text-xs text-muted-foreground">

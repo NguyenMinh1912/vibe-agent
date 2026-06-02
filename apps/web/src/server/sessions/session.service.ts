@@ -7,7 +7,7 @@ import type {
   SessionKind,
   SessionWithIssueDTO,
 } from "@/lib/validations/session-schema";
-import { renderMcpConfig } from "@/server/agents";
+import { renderMcpConfig, resolveTeamRoster } from "@/server/agents";
 import { findAgentWithProviderById } from "@/server/agents/agent.repository";
 import {
   currentHostId,
@@ -164,12 +164,13 @@ export async function startSession(
           agent_execution_mode: agent.executionMode,
         })
       : "";
-    const issueDocs = await listDocuments({
-      linkEntity: "issue",
-      linkId: issue.id,
-    });
+    const [teamRoster, issueDocs] = await Promise.all([
+      resolveTeamRoster(agent.id),
+      listDocuments({ linkEntity: "issue", linkId: issue.id }),
+    ]);
     const combinedSystemPrompt = [
       renderedSystemPrompt,
+      teamRoster,
       buildIssueDocsSystemBlock(issueDocs),
     ]
       .filter((s) => s.length > 0)
