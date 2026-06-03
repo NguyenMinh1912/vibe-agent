@@ -52,9 +52,8 @@ export const CreateAgentSchema = z.object({
     .min(1, { message: "Model is required" })
     .max(100),
   executionMode: AgentExecutionModeSchema,
-  // Defaults to "sdk" server-side when omitted, preserving prior behavior.
-  runtime: AgentRuntimeSchema.optional(),
-  // Only used when runtime = "cli". Null/absent means derive from executionMode.
+  // Only used when the app runs in "cli" mode (VIBE_AGENT_RUNTIME). Null/absent
+  // means derive from executionMode.
   cliPermissionMode: CliPermissionModeSchema.nullable().optional(),
   promptTemplate: z.string().trim().max(10_000).optional(),
   // Appended to Claude Code's default system prompt at session launch.
@@ -75,7 +74,6 @@ export const UpdateAgentSchema = z
     aiProviderId: z.string().uuid().optional(),
     model: z.string().trim().min(1).max(100).optional(),
     executionMode: AgentExecutionModeSchema.optional(),
-    runtime: AgentRuntimeSchema.optional(),
     cliPermissionMode: CliPermissionModeSchema.nullable().optional(),
     promptTemplate: z.string().trim().min(1).max(10_000).optional(),
     // Nullable so the UI can clear the field by sending null.
@@ -113,7 +111,6 @@ export type AgentDTO = {
   aiProviderId: string;
   model: string;
   executionMode: AgentExecutionMode;
-  runtime: AgentRuntime;
   cliPermissionMode: CliPermissionMode | null;
   promptTemplate: string;
   systemPromptTemplate: string | null;

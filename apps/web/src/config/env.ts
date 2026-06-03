@@ -10,6 +10,14 @@ const EnvSchema = z
 
     DATABASE_URL: z.string().url().optional(),
 
+    // App-wide coding-agent runtime (VIBE-346). "sdk" = headless Claude
+    // Agent SDK loop; "cli" = interactive `claude` TUI in the session's
+    // PTY. Replaces the old per-agent `agents.runtime` column — the whole
+    // app runs in exactly one mode. Defaults to "cli" since the curated
+    // team templates are built for the interactive terminal; set
+    // VIBE_AGENT_RUNTIME=sdk to run sessions headless instead.
+    VIBE_AGENT_RUNTIME: z.enum(["sdk", "cli"]).default("cli"),
+
     AUTH_SECRET: z.string().min(32).optional(),
 
     AUTH_SESSION_COOKIE: z.string().min(1).default("vibe_session"),

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AgentDetailPage } from "@/components/features/agents/agent-detail-page";
+import { env } from "@/config/env";
 import { ErrorCode, isApiError } from "@/lib/api";
 import { IdSchema } from "@/lib/validations/common";
 import { getAgentById } from "@/server/agents";
@@ -37,7 +38,11 @@ export default async function AgentDetailRoute({
         All agents
       </Link>
 
-      <AgentDetailPage agent={agent} providers={providers} />
+      <AgentDetailPage
+        agent={agent}
+        providers={providers}
+        appRuntime={env.VIBE_AGENT_RUNTIME}
+      />
     </div>
   );
 }

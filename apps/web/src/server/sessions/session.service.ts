@@ -118,9 +118,12 @@ export async function startSession(
   const branchName = issueBranchName(issue.key);
   const host = getHostClient();
 
-  // Resolve the agent (if any) up front — its runtime decides whether the
-  // session's PTY runs a plain shell (with a headless SDK run fired
-  // out-of-band) or the interactive `claude` CLI directly.
+  // Resolve the agent (if any) up front. The app-wide runtime (VIBE-346)
+  // decides whether the session's PTY runs a plain shell (with a headless
+  // SDK run fired out-of-band) or the interactive `claude` CLI directly.
+  // It's snapshotted onto the session below so flipping the env var never
+  // reshapes an already-running session.
+  const runtime = env.VIBE_AGENT_RUNTIME;
   const agent = input.agentId
     ? await findAgentWithProviderById(input.agentId)
     : null;
@@ -151,7 +154,7 @@ export async function startSession(
   let command = SHELL_COMMAND;
   let launchEnv: Record<string, string> | undefined;
   let cliClaudeSessionId: string | undefined;
-  if (agent && agent.runtime === "cli") {
+  if (agent && runtime === "cli") {
     // System prompt = rendered template (if any) + an auto-injected index of
     // the issue's knowledge docs so the agent knows what context exists. The
     // user prompt (agentPrompt) is left untouched.
@@ -236,7 +239,7 @@ export async function startSession(
     ...(agent
       ? {
           agentId: agent.id,
-          agentRuntime: agent.runtime,
+          agentRuntime: runtime,
           agentModel: agent.model,
           agentMode: executionModeToAgentMode(agent.executionMode),
         }
@@ -287,7 +290,7 @@ export async function startSession(
       // SDK agents fire the first headless run out-of-band. CLI agents are
       // already running `claude` with the prompt in their PTY, so there's
       // nothing more to dispatch.
-      if (agent.runtime === "sdk") {
+      if (runtime === "sdk") {
         await sendAgentMessage(created.id, {
           prompt: agentPrompt,
           model: agent.model,

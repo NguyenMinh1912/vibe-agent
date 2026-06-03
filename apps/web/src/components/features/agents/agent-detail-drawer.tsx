@@ -131,7 +131,7 @@ function DrawerBody({
         <dd className="font-mono text-xs">{modelLabel}</dd>
         <dt className="text-muted-foreground">Mode</dt>
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
-        {agent.runtime === "cli" && agent.cliPermissionMode ? (
+        {agent.cliPermissionMode ? (
           <>
             <dt className="text-muted-foreground">Permission mode</dt>
             <dd>{CLI_PERMISSION_MODE_LABEL[agent.cliPermissionMode]}</dd>

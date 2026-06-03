@@ -40,11 +40,9 @@ export const agents = pgTable("agents", {
     .references(() => aiProviders.id, { onDelete: "restrict" }),
   model: text("model").notNull(),
   executionMode: agentExecutionModeEnum("execution_mode").notNull(),
-  // Coding-agent runtime this agent runs under. Defaults to the headless
-  // SDK so existing rows and the create flow keep today's behavior.
-  runtime: agentRuntimeEnum("runtime").notNull().default("sdk"),
-  // The claude CLI --permission-mode passed at launch. Only used when
-  // runtime = "cli"; null falls back to the mode derived from executionMode.
+  // The claude CLI --permission-mode passed at launch. Only used when the
+  // app runs in "cli" mode (VIBE_AGENT_RUNTIME); null falls back to the mode
+  // derived from executionMode.
   cliPermissionMode: cliPermissionModeEnum("cli_permission_mode"),
   promptTemplate: text("prompt_template").notNull(),
   // Appended to Claude Code's default system prompt via
