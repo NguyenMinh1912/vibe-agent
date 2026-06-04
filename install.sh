@@ -15,7 +15,18 @@
 #   --interactive          Run the guided prompt flow instead of zero-config.
 #   -h, --help             Show this help.
 #
+# Private repos: set GITHUB_TOKEN (a token with 'repo' read scope). The
+# script itself must also be fetched with auth — raw URLs 404 for private
+# repos. Bootstrap it through the API instead:
+#
+#   export GITHUB_TOKEN=ghp_xxx
+#   curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+#        -H "Accept: application/vnd.github.raw" \
+#        https://api.github.com/repos/NguyenMinh1912/vibe-agent/contents/install.sh \
+#     | bash
+#
 # Env overrides:
+#   GITHUB_TOKEN     Token used for private-repo metadata + asset downloads.
 #   VIBE_REPO        GitHub owner/repo to pull releases from.
 #   VIBE_VERSION     Release tag to install (same as --version).
 #   VIBE_INSTALL_DIR Install dir (same as --install-dir).
@@ -34,7 +45,7 @@ info() { printf '  %s\n' "$1"; }
 err() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; }
 
 usage() {
-  sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -100,22 +111,48 @@ api_get() {
   fi
 }
 
+# Resolve the release JSON (latest or a specific tag). Going through the API
+# — not the public download URL — is what makes private repos work: the
+# token authorises both the metadata read and the asset download below.
 if [ "$VERSION" = "latest" ]; then
   printf '  Resolving latest release of %s...\n' "$(bold "$REPO")"
-  TAG="$(api_get "https://api.github.com/repos/${REPO}/releases/latest" \
-    | grep -m1 '"tag_name"' \
-    | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
-  if [ -z "${TAG:-}" ]; then
-    err "could not resolve the latest release tag for ${REPO}."
-    info "Pass an explicit tag with --version <tag>, or check that a release exists."
-    exit 1
-  fi
+  REL_URL="https://api.github.com/repos/${REPO}/releases/latest"
 else
-  TAG="$VERSION"
+  REL_URL="https://api.github.com/repos/${REPO}/releases/tags/${VERSION}"
+fi
+
+REL_JSON="$(api_get "$REL_URL" 2>/dev/null || true)"
+if [ -z "$REL_JSON" ] || printf '%s' "$REL_JSON" | grep -q '"status": *"404"\|"message": *"Not Found"'; then
+  err "could not read release '${VERSION}' of ${REPO}."
+  info "If the repo is private, set GITHUB_TOKEN to a token with 'repo' read scope."
+  info "Otherwise pass --version <tag> or check that a release exists."
+  exit 1
+fi
+
+# Node (a prerequisite) parses JSON reliably — no jq needed.
+json_field() {
+  # $1 = top-level field name (e.g. tag_name)
+  printf '%s' "$REL_JSON" | FIELD="$1" node -e \
+    'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s)[process.env.FIELD]??""))}catch{}})'
+}
+asset_api_url() {
+  # $1 = asset name. Prints the API download URL for that asset, if present.
+  printf '%s' "$REL_JSON" | NAME="$1" node -e \
+    'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=(JSON.parse(s).assets||[]).find(x=>x.name===process.env.NAME);process.stdout.write(a?a.url:"")}catch{}})'
+}
+
+TAG="$(json_field tag_name)"
+if [ -z "${TAG:-}" ]; then
+  err "could not resolve the release tag for ${REPO}."
+  exit 1
 fi
 
 ASSET="vibe-agent-${TAG}-${OS}-${ARCH}.tar.gz"
-BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+ASSET_URL="$(asset_api_url "$ASSET")"
+if [ -z "$ASSET_URL" ]; then
+  err "release ${TAG} has no asset for ${OS}-${ARCH} (looked for ${ASSET})."
+  exit 1
+fi
 
 # --- Download + verify + unpack -------------------------------------------
 
@@ -123,15 +160,28 @@ TMP_DIR="$(mktemp -d)"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
+# Download through the API asset endpoint (Accept: octet-stream). This
+# resolves private-repo assets with the token; public repos work without one.
+dl_asset() {
+  # $1 = asset API url, $2 = output path
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    curl -fSL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+      -H "Accept: application/octet-stream" "$1" -o "$2"
+  else
+    curl -fSL -H "Accept: application/octet-stream" "$1" -o "$2"
+  fi
+}
+
 printf '  Downloading %s...\n' "$(bold "$ASSET")"
-if ! curl -fSL "${BASE_URL}/${ASSET}" -o "${TMP_DIR}/${ASSET}"; then
-  err "failed to download ${BASE_URL}/${ASSET}"
-  info "Verify the release ${TAG} ships an asset for ${OS}-${ARCH}."
+if ! dl_asset "$ASSET_URL" "${TMP_DIR}/${ASSET}"; then
+  err "failed to download asset ${ASSET}"
+  info "If the repo is private, set GITHUB_TOKEN to a token with 'repo' read scope."
   exit 1
 fi
 
 # Checksum is best-effort: verify when the release publishes one.
-if curl -fsSL "${BASE_URL}/${ASSET}.sha256" -o "${TMP_DIR}/${ASSET}.sha256" 2>/dev/null; then
+SUM_URL="$(asset_api_url "${ASSET}.sha256")"
+if [ -n "$SUM_URL" ] && dl_asset "$SUM_URL" "${TMP_DIR}/${ASSET}.sha256" 2>/dev/null; then
   printf '  Verifying checksum...\n'
   expected="$(awk '{print $1}' "${TMP_DIR}/${ASSET}.sha256")"
   if command -v sha256sum >/dev/null 2>&1; then
