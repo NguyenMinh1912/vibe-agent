@@ -6,14 +6,22 @@ import { config } from "dotenv";
 
 const envFile = ".env.prod";
 
-if (!existsSync(envFile)) {
-  console.error(`[start:prod] ${envFile} not found`);
-  process.exit(1);
-}
-
-const result = config({ path: envFile });
-if (result.error) {
-  console.error(`[start:prod] failed to load ${envFile}:`, result.error);
+// `.env.prod` is the standalone-deploy convenience: a developer running
+// `pnpm start:prod` keeps their config there. When the installer launches
+// us in release mode it injects every required var into the environment
+// directly (see web-runner.ts), so a missing file is fine — fall back to
+// the inherited process.env instead of bailing.
+if (existsSync(envFile)) {
+  const result = config({ path: envFile });
+  if (result.error) {
+    console.error(`[start:prod] failed to load ${envFile}:`, result.error);
+    process.exit(1);
+  }
+} else if (!process.env.DATABASE_URL) {
+  console.error(
+    `[start:prod] ${envFile} not found and DATABASE_URL is not set — ` +
+      `provide one or the other`,
+  );
   process.exit(1);
 }
 

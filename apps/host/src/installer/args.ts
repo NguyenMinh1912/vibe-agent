@@ -91,6 +91,9 @@ export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
       case "--non-interactive":
         out.nonInteractive = true;
         break;
+      case "--interactive":
+        out.interactive = true;
+        break;
       case "--skip-build":
         out.skipBuild = true;
         break;
@@ -104,6 +107,9 @@ export function parseInstallArgs(argv: readonly string[]): InstallParsedArgs {
       default:
         throw new Error(`unknown flag: ${arg}`);
     }
+  }
+  if (out.interactive && out.nonInteractive) {
+    throw new Error("--interactive and --non-interactive cannot be combined");
   }
   return out;
 }

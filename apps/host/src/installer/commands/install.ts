@@ -225,7 +225,17 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     );
   } else {
     await reporter.step("Building web app", async (note) => {
-      await ensureWebBuilt({ web, onProgress: note });
+      try {
+        await ensureWebBuilt({ web, onProgress: note });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `${detail}\n` +
+            `  The web build failed. Make sure dependencies are installed ` +
+            `(${pc.cyan("pnpm install")}) and retry, or pass ` +
+            `${pc.cyan("--skip-build")} if you've already built the bundle.`,
+        );
+      }
     });
   }
 
