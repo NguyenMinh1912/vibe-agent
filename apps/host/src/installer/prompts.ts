@@ -36,6 +36,12 @@ export type InstallFlagOverrides = {
   autostart?: boolean;
   yes?: boolean;
   nonInteractive?: boolean;
+  /**
+   * Opt into the guided prompt flow. When false (the default) install
+   * runs zero-config: no prompts, all defaults accepted, ports auto-picked,
+   * and an admin user is auto-provisioned.
+   */
+  interactive?: boolean;
   /** Skip the `next build` step. Use when the bundle is already built. */
   skipBuild?: boolean;
   /** Skip starting the web app at the end of install (DB + config only). */
@@ -52,6 +58,9 @@ const DEFAULTS: {
   dbListen: "127.0.0.1",
 };
 
+/** Email used for the auto-provisioned admin in the zero-config flow. */
+const DEFAULT_ADMIN_EMAIL = "admin@vibe-agent.local";
+
 /**
  * Drives the interactive install flow. CLI flags pre-fill any prompt;
  * with `--non-interactive` we error if any required answer is missing.
@@ -60,8 +69,12 @@ export async function runPromptFlow(
   overrides: InstallFlagOverrides,
   defaults: { dataDir: string },
 ): Promise<InstallAnswers> {
-  const ni = overrides.nonInteractive ?? false;
-  const accept = overrides.yes ?? false;
+  // Zero-config by default: no prompts, every default accepted, ports
+  // auto-picked. `--interactive` opts into the guided flow. `--non-interactive`
+  // / `--yes` remain accepted as explicit aliases of the default.
+  const interactive = overrides.interactive ?? false;
+  const ni = !interactive;
+  const accept = !interactive;
 
   const dataDir = await resolveValue({
     name: "data directory",
@@ -145,45 +158,50 @@ export async function runPromptFlow(
     });
   }
 
-  const wantsAdmin =
-    overrides.adminEmail || overrides.adminPassword
-      ? true
-      : ni
-        ? false
+  let adminEmail: string | null = null;
+  let adminPassword: string | null = null;
+  if (interactive) {
+    const wantsAdmin =
+      overrides.adminEmail || overrides.adminPassword
+        ? true
         : await confirm({
             message: "Create the first admin user now?",
             default: true,
           });
-
-  let adminEmail: string | null = null;
-  let adminPassword: string | null = null;
-  if (wantsAdmin) {
-    adminEmail = await resolveValue({
-      name: "admin email",
-      flagValue: overrides.adminEmail,
-      defaultValue: "",
-      ni,
-      accept: false,
-      prompt: () =>
-        input({
-          message: "Admin email:",
-          validate: (raw) =>
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) || "must look like an email",
-        }),
-    });
-    adminPassword = await resolveValue({
-      name: "admin password",
-      flagValue: overrides.adminPassword,
-      defaultValue: "",
-      ni,
-      accept: false,
-      prompt: () =>
-        passwordPrompt({
-          message: "Admin password (≥ 12 chars):",
-          validate: (raw) =>
-            raw.length >= 12 || "must be at least 12 characters",
-        }),
-    });
+    if (wantsAdmin) {
+      adminEmail = await resolveValue({
+        name: "admin email",
+        flagValue: overrides.adminEmail,
+        defaultValue: "",
+        ni,
+        accept: false,
+        prompt: () =>
+          input({
+            message: "Admin email:",
+            validate: (raw) =>
+              /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) || "must look like an email",
+          }),
+      });
+      adminPassword = await resolveValue({
+        name: "admin password",
+        flagValue: overrides.adminPassword,
+        defaultValue: "",
+        ni,
+        accept: false,
+        prompt: () =>
+          passwordPrompt({
+            message: "Admin password (≥ 12 chars):",
+            validate: (raw) =>
+              raw.length >= 12 || "must be at least 12 characters",
+          }),
+      });
+    }
+  } else {
+    // Zero-config: always provision an admin so the user can log in
+    // immediately. A null password makes seedAdminUser generate one and
+    // return it, which the installer prints once.
+    adminEmail = overrides.adminEmail ?? DEFAULT_ADMIN_EMAIL;
+    adminPassword = overrides.adminPassword ?? null;
   }
 
   const autostart = await resolveAutostart({ overrides, ni, accept });

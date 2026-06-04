@@ -26,136 +26,101 @@ The full architecture is described in
 
 ## Installation
 
-The supported install path is **clone the source and run the bundled
-installer**. It provisions an embedded Postgres, runs migrations, seeds
-your first admin user, and starts the web app — one command, no Docker,
-no system Postgres.
+The supported install path is a **one-line script** that downloads a
+prebuilt release and runs the bundled installer. No source clone, no
+`pnpm install`, no `next build` on your machine — the build already
+happened in CI. The installer provisions an embedded Postgres, runs
+migrations, auto-creates your admin user, and starts the web app.
 
-> **Supported platforms.** Linux (Ubuntu 22.04+) and Windows via WSL2.
-> The macOS code paths exist but are not yet verified on Darwin.
-> Native Windows is not supported.
+```bash
+curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash
+```
 
-### Step 1 — Prerequisites
+That's it — with no flags it installs with sensible defaults and prints
+the generated admin email + password **once** at the end. Copy it; it's
+not stored anywhere else.
 
-Install these on the machine before you start:
+> **Supported platforms.** Linux x64 (incl. Windows via WSL2). Other
+> platforms fall back to building from source (see *Manual setup* below).
+> A Docker-based install is planned.
+
+### Host prerequisites
+
+Only three, and `install.sh` checks them up front with a fix hint:
 
 | Tool | Version | Install (Ubuntu / WSL2) |
 | ---- | ------- | ----------------------- |
 | Node.js | 20+ | `nvm install 20 && nvm use 20` |
-| pnpm | 10+ | `corepack enable pnpm` |
-| git | any recent | `sudo apt-get install -y git` |
-| unzip | any | `sudo apt-get install -y unzip` |
-| tar with xz | any | `sudo apt-get install -y tar xz-utils` |
+| curl | any | `sudo apt-get install -y curl` |
+| tar | any | `sudo apt-get install -y tar` |
 | [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | follow upstream — needed at runtime, not install time |
 
-Optional:
+You do **not** need Docker, pnpm, a system Postgres, or the source tree —
+the release ships a prebuilt web app and the installer downloads and
+supervises an embedded Postgres 16 cluster in your data directory.
 
-- **`gh`** — only needed if you want vibe-agent to open pull requests.
-- **`code`** — VS Code CLI, only needed for "Open in editor".
+Optional: **`gh`** (only to open pull requests) and **`code`** (VS Code
+CLI, only for "Open in editor").
 
-You do **not** need Docker or a system Postgres install — the installer
-downloads and supervises an embedded Postgres 16 cluster in your data
-directory.
+### Default config
 
-The installer runs a prerequisite check at the start and fails fast
-with the exact `apt-get` / `nvm` command to fix anything missing.
+| Setting | Default |
+| ------- | ------- |
+| Data directory | `~/.vibe-agent` |
+| Install directory | `~/.vibe-agent/app` |
+| Web app port | `3000` (auto-bumps if busy) |
+| Embedded Postgres port | `54329`, loopback only (auto-bumps if busy) |
+| Admin | `admin@vibe-agent.local` + generated password (printed once) |
+| Autostart on boot | off |
 
-### Step 2 — Clone and install workspace dependencies
+### Guided install
 
-```bash
-git clone <repo-url> vibe-agent
-cd vibe-agent
-pnpm install
-```
-
-`pnpm install` may take 2–3 minutes the first time — it also compiles
-the `node-pty` native addon.
-
-### Step 3 — Run the installer
+Want to choose the data directory, ports, deployment mode, and your own
+admin credentials? Run the interactive flow:
 
 ```bash
-pnpm vibe install
+curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash -s -- --interactive
 ```
 
-You'll be walked through six prompts:
+### `install.sh` flags
 
-| # | Prompt | Default |
-| - | ------ | ------- |
-| 1 | Data directory | `~/.vibe-agent` |
-| 2 | Web app port | `3000` |
-| 3 | Embedded Postgres port | `54329` (loopback only) |
-| 4 | Deployment mode | `Standalone` (recommended) |
-| 5 | Admin email + password | — |
-| 6 | Install systemd unit (boot on startup)? | No |
+```
+--install-dir <path>   Where to unpack the release (default ~/.vibe-agent/app).
+--version <tag>        Release tag to install (default: latest).
+--interactive          Run the guided prompt flow instead of the defaults.
+```
 
-The installer then:
+Anything else is forwarded to `vibe-agent install` — e.g.
+`--admin-email you@example.com --admin-password 'pickAStrongOne'`,
+`--port 3000`, `--autostart`, or `--postgres external --db-url postgres://…`
+to bring your own Postgres. Full reference:
+`~/.vibe-agent/app/cli.js install --help`.
 
-1. ✓ Checks prerequisites
-2. ✓ Downloads Postgres 16 binaries (~30 MB, one-time)
-3. ✓ Initialises the cluster and starts it on the chosen port
-4. ✓ Creates the `vibe_agent` database
-5. ✓ Writes `~/.vibe-agent/secrets.env` (mode `0600`)
-6. ✓ Runs 64 Drizzle migrations
-7. ✓ Inserts your admin user
-8. ✓ Builds the Next.js production bundle
-9. ✓ Starts the web app and probes `http://localhost:<port>/` until it responds
+### Log in
 
-At the end you'll see the admin password printed **once** — copy it.
-It's not stored anywhere else.
+Open `http://localhost:<port>` (default `http://localhost:3000`) and sign
+in with the admin email + password from the install summary.
 
-### Step 4 — Log in
+### Lifecycle commands
 
-Open `http://localhost:<port>` (default `http://localhost:3000`) and
-sign in with the admin email + password from the summary.
-
-### Step 5 — Lifecycle commands
+Run them through the unpacked CLI (or symlink it onto your `PATH`):
 
 ```bash
-pnpm vibe status              # show what's running (pids + ports)
-pnpm vibe stop                # stop web + postgres
-pnpm vibe start               # bring them back up
-pnpm vibe logs --follow       # tail web + postgres logs
-pnpm vibe logs --service web  # only the web log
-pnpm vibe uninstall           # stop services (data dir preserved)
-pnpm vibe uninstall --purge   # stop services AND delete the data dir
+alias vibe='node ~/.vibe-agent/app/cli.js'
+vibe status              # show what's running (pids + ports)
+vibe stop                # stop web + postgres
+vibe start               # bring them back up
+vibe logs --follow       # tail web + postgres logs
+vibe uninstall           # stop services (data dir preserved)
+vibe uninstall --purge   # stop services AND delete the data dir
 ```
 
-`pnpm vibe …` auto-rebuilds the installer CLI when its source is newer
-than `apps/host/dist/cli.js`, so you never have to remember
-`pnpm host:build` separately.
+### Autostart on boot
 
-### Non-interactive / scripted installs
-
-Every prompt has a CLI flag. For CI or unattended provisioning:
-
-```bash
-pnpm vibe install \
-  --non-interactive --yes \
-  --data-dir /var/lib/vibe-agent \
-  --port 3000 --db-port 54329 \
-  --admin-email you@example.com \
-  --admin-password 'pickAStrongOne' \
-  --autostart
-```
-
-Other useful flags:
-
-- `--postgres external --db-url postgres://…` — bring your own Postgres
-  instead of the embedded one
-- `--skip-build` — skip `next build` (when the bundle is already built)
-- `--skip-start` — provision DB + config only; don't launch the web app
-- `--db-listen <ip>` — bind embedded Postgres to a non-loopback address
-  (you'll get a warning — only do this if you know what you're doing)
-
-Full flag reference: `pnpm vibe install --help`.
-
-### Optional: autostart on boot
-
-Pass `--autostart` (or answer yes to prompt 6) to have the installer
-render a systemd unit (`/etc/systemd/system/vibe-agent.service`) on
-Linux or a launchd plist (`~/Library/LaunchAgents/com.vibeagent.app.plist`)
-on macOS. When not running as root the installer can't install the unit
-itself — it prints the exact `sudo systemctl …` commands to copy/paste.
+Pass `--autostart` to have the installer render a systemd unit
+(`/etc/systemd/system/vibe-agent.service`) on Linux or a launchd plist on
+macOS. When not running as root it prints the exact `sudo systemctl …`
+commands to copy/paste.
 
 ---
 

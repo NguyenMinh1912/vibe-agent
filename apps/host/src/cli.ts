@@ -23,8 +23,10 @@ Usage (from inside a cloned vibe-agent repo):
   pnpm vibe <command> [options]
 
 Commands:
-  install                   Interactive first-time setup. Provisions an
-                            embedded Postgres + writes config and secrets.
+  install                   Zero-config first-time setup: provisions an
+                            embedded Postgres, writes config + secrets, and
+                            auto-creates an admin. Use --interactive for the
+                            guided prompt flow.
   start                     Start the services this install owns.
   stop                      Stop the services this install owns.
   status                    Show what's running for this install.
@@ -50,7 +52,8 @@ Common options:
   --no-systemd              Skip OS service install.
   --skip-build              Skip \`next build\` (assume already built).
   --skip-start              Provision DB only; don't start the web app.
-  --non-interactive         Fail if any prompt would fire.
+  --interactive             Run the guided prompt flow instead of defaults.
+  --non-interactive         Alias of the default (no prompts; accept defaults).
   --yes, -y                 Accept defaults for unanswered prompts.
 
 \`update\` flags:

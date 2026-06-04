@@ -18,11 +18,11 @@ export type WebLocation = {
  *                 Walks up from this file looking for a pnpm-workspace.yaml +
  *                 apps/web/package.json. This is the path used today.
  *
- *   release     — we were installed via `npx vibe-agent` and the web bundle
- *                 was unpacked at <data-dir>/web/current/. Not yet wired
- *                 (release pipeline lands in a later phase) but the shape
- *                 of the contract is fixed here so the call sites can use
- *                 the same locator regardless of mode.
+ *   release     — we were installed from a prebuilt release tarball. The
+ *                 web bundle ships beside the CLI as `<cli-dir>/web/`, so we
+ *                 resolve it relative to this module (works regardless of the
+ *                 chosen data dir). A `<data-dir>/web/current/` layout is also
+ *                 accepted as a fallback.
  */
 export function locateWeb(
   dataDir: string,
@@ -44,22 +44,30 @@ export function locateWeb(
     }
   }
 
-  const releaseDir = join(dataDir, "web", "current");
-  if (existsSync(join(releaseDir, "package.json"))) {
-    return {
-      mode: "release",
-      appDir: releaseDir,
-      workspaceRoot: null,
-      migrationsDir: join(releaseDir, "drizzle"),
-    };
+  // Release (bundled): the published tarball lays the web bundle next to
+  // the CLI as `<cli-dir>/web/`. `startFrom` defaults to this module's
+  // directory (the unpacked CLI's dir), so this resolves without relying
+  // on the data dir the operator picked.
+  const bundledDir = join(resolve(startFrom), "web");
+  const currentDir = join(dataDir, "web", "current");
+  for (const releaseDir of [bundledDir, currentDir]) {
+    if (existsSync(join(releaseDir, "package.json"))) {
+      return {
+        mode: "release",
+        appDir: releaseDir,
+        workspaceRoot: null,
+        migrationsDir: join(releaseDir, "drizzle"),
+      };
+    }
   }
 
   throw new Error(
     "Could not find a vibe-agent web app to run.\n" +
-      `Looked for:\n  - a workspace root above ${startFrom}\n  - ${releaseDir}\n` +
+      `Looked for:\n  - a workspace root above ${startFrom}\n` +
+      `  - a bundled web app at ${bundledDir}\n  - ${currentDir}\n` +
       "If you're developing inside the monorepo, run the CLI from the repo. " +
-      "If this is a fresh `npx vibe-agent` install, the web bundle download " +
-      "step hasn't run yet — re-run `vibe-agent install`.",
+      "If this is a release install, the web bundle is missing from the " +
+      "tarball — re-run install.sh.",
   );
 }
 

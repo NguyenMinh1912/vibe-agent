@@ -1,0 +1,60 @@
+name: release
+
+# Build a self-contained vibe-agent release tarball and attach it to the
+# GitHub Release for the pushed tag. Users install it with install.sh — no
+# clone, no pnpm, no build on their machine (see README).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (without leading v), e.g. 0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # linux-x64 only for now. To also publish arm64, add a matrix:
+    #   strategy: { matrix: { include: [
+    #     { runner: ubuntu-latest,    platform: linux-x64 },
+    #     { runner: ubuntu-24.04-arm, platform: linux-arm64 } ] } }
+    # and run on ${{ matrix.runner }} with --platform ${{ matrix.platform }}.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install workspace deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release tarball
+        run: node scripts/build-release.mjs --version "${{ steps.ver.outputs.version }}"
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          files: |
+            dist-release/*.tar.gz
+            dist-release/*.tar.gz.sha256
