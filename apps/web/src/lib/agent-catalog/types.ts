@@ -7,7 +7,6 @@
 
 import type {
   AgentExecutionMode,
-  AgentRuntime,
   CliPermissionMode,
 } from "@/lib/validations/agent-schema";
 
@@ -42,9 +41,8 @@ export type AgentTemplate = {
   featured?: boolean;
   // Pre-filled execution mode.
   executionMode: AgentExecutionMode;
-  // Pre-filled runtime. Defaults to "sdk" in the form when omitted.
-  runtime?: AgentRuntime;
-  // Only meaningful for cli-runtime templates; ignored otherwise.
+  // Only meaningful when the app runs in "cli" mode (VIBE_AGENT_RUNTIME);
+  // ignored otherwise.
   cliPermissionMode?: CliPermissionMode | null;
   // Preferred model NAME (not id). Resolved against the chosen
   // provider's models in the form; falls back to the first model when

@@ -13,7 +13,6 @@ import { ApiClientError, createAgentRequest } from "@/lib/api-client";
 import {
   CreateAgentSchema,
   type AgentExecutionMode,
-  type AgentRuntime,
 } from "@/lib/validations/agent-schema";
 import type { AiProviderDTO } from "@/lib/validations/ai-provider-schema";
 import { cn } from "@/lib/utils";
@@ -78,9 +77,6 @@ export function AgentCreatePage({ providers, template }: Props) {
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     template?.executionMode ?? "execute",
   );
-  const [runtime, setRuntime] = useState<AgentRuntime>(
-    template?.runtime ?? "sdk",
-  );
   const [promptTemplate, setPromptTemplate] = useState(
     template?.promptTemplate ?? "",
   );
@@ -115,11 +111,11 @@ export function AgentCreatePage({ providers, template }: Props) {
         aiProviderId,
         model,
         executionMode,
-        runtime,
         // Carried from the template; the form has no icon input today.
         ...(template?.icon ? { icon: template.icon } : {}),
-        // Only meaningful for cli runtime; the server ignores it for sdk.
-        ...(runtime === "cli" && template?.cliPermissionMode
+        // Only meaningful when the app runs in "cli" mode; the server
+        // ignores it under "sdk". Carried straight from the template.
+        ...(template?.cliPermissionMode
           ? { cliPermissionMode: template.cliPermissionMode }
           : {}),
         ...(promptTemplate ? { promptTemplate } : {}),
@@ -250,24 +246,6 @@ export function AgentCreatePage({ providers, template }: Props) {
             ))}
           </select>
         </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-runtime">Runtime</Label>
-        <select
-          id="agent-runtime"
-          className={selectClass}
-          value={runtime}
-          onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
-        >
-          <option value="sdk">Headless SDK</option>
-          <option value="cli">Interactive CLI</option>
-        </select>
-        <p className="text-xs text-muted-foreground">
-          {runtime === "cli"
-            ? "Runs the interactive `claude` CLI inside the session terminal."
-            : "Runs the headless Claude Agent SDK (default)."}
-        </p>
       </div>
 
       <div className="space-y-2">

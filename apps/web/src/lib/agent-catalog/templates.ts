@@ -39,9 +39,8 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     // Coordinates and reports; it delegates code changes rather than making
     // them itself, so it runs in the approval-gated "ask" mode.
     executionMode: "ask",
-    // Runs as the interactive `claude` TUI in the session PTY, on the
-    // latest Opus. cliPermissionMode is left to derive from executionMode.
-    runtime: "cli",
+    // Runs on the latest Opus. cliPermissionMode is left to derive from
+    // executionMode (only consulted when the app runs in "cli" mode).
     modelHint: "claude-opus-4-8",
     // The user's message is the goal the Tech Lead orchestrates around; the
     // issue title/description are supporting context. {{user_message}} is
@@ -115,7 +114,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     category: "planning",
     featured: true,
     executionMode: "plan",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are the Software Architect on this team.\n\n" +
@@ -173,7 +171,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     category: "engineering",
     featured: true,
     executionMode: "execute",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are a Software Engineer on this team.\n\n" +
@@ -229,7 +226,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     category: "testing",
     featured: true,
     executionMode: "execute",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are the QA Engineer on this team.\n\n" +
@@ -275,7 +271,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "Reviews the issue's changes for correctness, edge cases, and clarity — reports findings without editing code.",
     category: "review",
     executionMode: "plan",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are a Staff Engineer reviewing this team's work.\n\n" +
@@ -323,7 +318,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
       "Documents the change — updates READMEs, docs, and changelog entries so the work is discoverable.",
     category: "docs",
     executionMode: "execute",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are the Technical Writer on this team.\n\n" +
@@ -376,7 +370,6 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     // destructive `delete_agent`, so it runs in the approval-gated "ask"
     // mode where it can confirm changes with the user before acting.
     executionMode: "ask",
-    runtime: "cli",
     modelHint: "claude-opus-4-8",
     promptTemplate:
       "You are the HR for this workspace — you manage the roster of " +

@@ -39,6 +39,9 @@ import {
 type Props = {
   agent: AgentDTO;
   providers: AiProviderDTO[];
+  // App-wide coding-agent runtime (VIBE_AGENT_RUNTIME). Read-only here —
+  // it's a deployment-level setting, not a per-agent choice.
+  appRuntime: AgentRuntime;
 };
 
 const selectClass = cn(
@@ -52,7 +55,7 @@ const tokenFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
-export function AgentDetailPage({ agent, providers }: Props) {
+export function AgentDetailPage({ agent, providers, appRuntime }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -116,6 +119,7 @@ export function AgentDetailPage({ agent, providers }: Props) {
         <AgentEditForm
           agent={agent}
           providers={providers}
+          appRuntime={appRuntime}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -123,7 +127,7 @@ export function AgentDetailPage({ agent, providers }: Props) {
           }}
         />
       ) : (
-        <AgentView agent={agent} providers={providers} />
+        <AgentView agent={agent} providers={providers} appRuntime={appRuntime} />
       )}
 
       <DeleteAgentDialog
@@ -149,9 +153,11 @@ export function AgentDetailPage({ agent, providers }: Props) {
 function AgentView({
   agent,
   providers,
+  appRuntime,
 }: {
   agent: AgentDTO;
   providers: AiProviderDTO[];
+  appRuntime: AgentRuntime;
 }) {
   const provider = providers.find((p) => p.id === agent.aiProviderId) ?? null;
   const modelLabel =
@@ -180,8 +186,13 @@ function AgentView({
         <dt className="text-muted-foreground">Mode</dt>
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
         <dt className="text-muted-foreground">Runtime</dt>
-        <dd>{agent.runtime === "cli" ? "Interactive CLI" : "Headless SDK"}</dd>
-        {agent.runtime === "cli" && agent.cliPermissionMode ? (
+        <dd>
+          {appRuntime === "cli" ? "Interactive CLI" : "Headless SDK"}
+          <span className="ml-1 text-xs text-muted-foreground">
+            (app-wide)
+          </span>
+        </dd>
+        {appRuntime === "cli" && agent.cliPermissionMode ? (
           <>
             <dt className="text-muted-foreground">Permission mode</dt>
             <dd>{CLI_PERMISSION_MODE_LABEL[agent.cliPermissionMode]}</dd>
@@ -274,11 +285,13 @@ function AgentView({
 function AgentEditForm({
   agent,
   providers,
+  appRuntime,
   onCancel,
   onSaved,
 }: {
   agent: AgentDTO;
   providers: AiProviderDTO[];
+  appRuntime: AgentRuntime;
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -294,7 +307,6 @@ function AgentEditForm({
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     agent.executionMode,
   );
-  const [runtime, setRuntime] = useState<AgentRuntime>(agent.runtime);
   const [cliPermissionMode, setCliPermissionMode] = useState<CliPermissionMode | null>(
     agent.cliPermissionMode ?? null,
   );
@@ -332,7 +344,6 @@ function AgentEditForm({
       if (model !== agent.model) patch.model = model;
       if (executionMode !== agent.executionMode)
         patch.executionMode = executionMode;
-      if (runtime !== agent.runtime) patch.runtime = runtime;
       if (cliPermissionMode !== (agent.cliPermissionMode ?? null))
         patch.cliPermissionMode = cliPermissionMode;
       if (promptTemplate !== agent.promptTemplate)
@@ -457,25 +468,7 @@ function AgentEditForm({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="agent-runtime">Runtime</Label>
-        <select
-          id="agent-runtime"
-          className={selectClass}
-          value={runtime}
-          onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
-        >
-          <option value="sdk">Headless SDK</option>
-          <option value="cli">Interactive CLI</option>
-        </select>
-        <p className="text-xs text-muted-foreground">
-          {runtime === "cli"
-            ? "Runs the interactive `claude` CLI inside the session terminal."
-            : "Runs the headless Claude Agent SDK (default)."}
-        </p>
-      </div>
-
-      {runtime === "cli" ? (
+      {appRuntime === "cli" ? (
         <div className="space-y-2">
           <Label htmlFor="agent-cli-permission-mode">Permission mode</Label>
           <select

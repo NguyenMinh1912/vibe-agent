@@ -126,6 +126,11 @@ DATABASE_URL=postgresql://...
 # Encrypts secrets at rest (CI/CD SSH creds) with AES-256-GCM.
 # Base64-encoded 32-byte key: `openssl rand -base64 32`.
 VIBE_CICD_SECRET_KEY=...
+
+# App-wide coding-agent runtime (VIBE-346): "cli" (default) runs the
+# interactive `claude` TUI in each session's PTY; "sdk" runs the headless
+# Agent SDK loop. The whole app runs in exactly one mode.
+VIBE_AGENT_RUNTIME=cli
 ```
 
 Worktree paths are derived from each project's own `repoPath` (configured
@@ -197,9 +202,10 @@ Lifecycle: the SDK loop dies with the owning process. The web
 reconciler marks any session still flagged "running" at startup as
 failed — there's nothing to reattach to.
 
-The `VIBE_AGENT_RUNTIME` env var still exists but has no effect; the
-legacy CLI launcher has been deleted (Phase 4b). Rolling back is
-`git revert` of the deletion commit.
+The legacy CLI launcher has been deleted (Phase 4b); rolling back is
+`git revert` of the deletion commit. (The `VIBE_AGENT_RUNTIME` env var,
+inert under VIBE-178, was later given real meaning as the app-wide
+runtime switch — see VIBE-346 below.)
 
 Auth for the SDK runtime matches the CLI's auth matrix because the SDK
 still execs the `claude` binary internally:
@@ -221,14 +227,22 @@ To spike the SDK against a real worktree:
 pnpm --filter vibe-agent sdk-spike "summarize this repo"
 ```
 
-### Coding-agent runtime — `sdk` vs `cli` (VIBE-243)
+### Coding-agent runtime — `sdk` vs `cli` (VIBE-243, app-wide via VIBE-346)
 
-Each agent has a `runtime` column (`agents.runtime`, enum `agent_runtime` =
-`"sdk" | "cli"`, default `"sdk"`). It's snapshotted onto the session at
-creation (`sessions.agent_runtime`) so editing the agent never mutates a
-running session. Both runtimes are dispatched through the
-`CodingAgentRuntime` registry (`@vibe/host-protocol` interface; in-process
-impls under `apps/web/src/server/host/runtime/`).
+The runtime is chosen **app-wide** by the `VIBE_AGENT_RUNTIME` env var
+(enum `"sdk" | "cli"`, default `"cli"`) — the whole app runs in exactly
+one mode, there is no per-agent picker. At session creation the env value
+is snapshotted onto `sessions.agent_runtime` so flipping the env var never
+mutates an already-running session (only new sessions follow the new
+value). Both runtimes are dispatched through the `CodingAgentRuntime`
+registry (`@vibe/host-protocol` interface; in-process impls under
+`apps/web/src/server/host/runtime/`).
+
+> History: VIBE-243 introduced this as a per-agent `agents.runtime`
+> column; VIBE-346 replaced it with the app-wide env var and dropped the
+> column. The `agent_runtime` pgEnum and the `sessions.agent_runtime`
+> snapshot column are unchanged. `agents.cli_permission_mode` stays a
+> per-agent field, consulted only in `cli` mode.
 
 - **`sdk`** — the headless Agent SDK loop described above. Unchanged.
 - **`cli`** — the **interactive `claude` TUI runs as the session's PTY**
