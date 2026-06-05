@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 
+import { env } from "@/config/env";
 import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { sessions } from "@/lib/db/schema/sessions";
@@ -122,11 +123,27 @@ export async function getHostContextForUserStrict(
   return { client: ctx.client, hostId: ctx.hostId };
 }
 
+/**
+ * Resolve the host client for a route that needs real host-side access
+ * (filesystem browse / create-folder). Prefers the user's selected host.
+ *
+ * When the user has no host configured, behaviour depends on the
+ * deployment: a self-hosted / in-process install (`VIBE_IN_PROCESS_HOST`,
+ * the install.sh default — VIBE-357) falls back to the in-process client
+ * so the user never has to pair a host, because the web server's
+ * filesystem IS their machine. A multi-tenant deployment leaves the flag
+ * off and this throws `HOST_NOT_CONFIGURED`, preserving the VIBE-169
+ * guarantee that users can't browse the web server's filesystem.
+ */
 export async function getHostClientForUserStrict(
   userId: string,
 ): Promise<HostClient> {
-  const ctx = await getHostContextForUserStrict(userId);
-  return ctx.client;
+  const ctx = await getHostContextForUser(userId);
+  if (ctx.hostId) return ctx.client;
+  if (env.VIBE_IN_PROCESS_HOST) return inProcessHostClient;
+  throw ApiError.badRequest(
+    "HOST_NOT_CONFIGURED: select a host before performing this action",
+  );
 }
 
 /**
