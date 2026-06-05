@@ -15,6 +15,7 @@ import {
   ListBranchesResponseSchema,
   ListRunningSessionsResponseSchema,
   OpenEditorResponseSchema,
+  SaveUploadResponseSchema,
   SearchProjectFilesResponseSchema,
   type AgentRunChunk,
   type BrowseFolderRequest,
@@ -30,6 +31,7 @@ import {
   type ProcessResizeRequest,
   type ProcessStartRequest,
   type ProcessWriteRequest,
+  type SaveUploadRequest,
   type SearchProjectFilesRequest,
 } from "@vibe/host-protocol";
 import { and, eq } from "drizzle-orm";
@@ -275,6 +277,15 @@ export function createWsRpcHostClient(hostId: string): HostClient {
       };
       return rpc("filesystem.search", body).then((raw) =>
         SearchProjectFilesResponseSchema.parse(raw),
+      );
+    },
+
+    // ---- Uploads -------------------------------------------------------
+
+    saveUpload: (input) => {
+      const body: SaveUploadRequest = input;
+      return rpc("upload.save", body).then((raw) =>
+        SaveUploadResponseSchema.parse(raw),
       );
     },
 

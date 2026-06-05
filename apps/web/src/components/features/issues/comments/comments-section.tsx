@@ -155,10 +155,11 @@ export function CommentsSection({
                   busy={busy}
                   onStartReply={() => setReplyingTo(comment.id)}
                   onCancelReply={() => setReplyingTo(null)}
-                  onSubmitReply={async (content) => {
+                  onSubmitReply={async (content, attachmentIds) => {
                     const created = await create({
                       content,
                       parentId: comment.id,
+                      attachmentIds,
                     });
                     if (created) setReplyingTo(null);
                     return Boolean(created);
@@ -202,8 +203,9 @@ export function CommentsSection({
         <CommentForm
           compact={stickyCompactForm}
           busy={busy}
-          onSubmit={async (content) => {
-            const created = await create({ content });
+          enableAttachments
+          onSubmit={async (content, attachmentIds) => {
+            const created = await create({ content, attachmentIds });
             if (created && /(?:^|\s)@[A-Za-z0-9_.-]+/.test(content)) {
               window.dispatchEvent(
                 new CustomEvent("vibe:session-loading", {

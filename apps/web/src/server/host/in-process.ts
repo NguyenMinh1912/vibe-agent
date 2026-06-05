@@ -30,6 +30,7 @@ import {
 } from "@/server/issues";
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import { processHost } from "@/server/process";
+import { pathForKey, writeUploadBytes } from "@/server/uploads/storage";
 import * as agent from "@/server/sessions/agent";
 import * as cliTranscript from "@/server/sessions/cli-transcript";
 import * as sessionService from "@/server/sessions/session.service";
@@ -137,6 +138,17 @@ export const inProcessHostClient: HostClient = {
   browseFolder,
   createFolder,
   searchProjectFiles,
+
+  // ---- Uploads --------------------------------------------------------
+  // In-process: the host IS the web app, so write to the same uploads dir
+  // the canonical bytes already live in and hand back the absolute path.
+  saveUpload: async (input) => {
+    await writeUploadBytes(
+      input.storageKey,
+      Buffer.from(input.contentBase64, "base64"),
+    );
+    return { absPath: pathForKey(input.storageKey) };
+  },
 
   // ---- Worktrees ------------------------------------------------------
   ensureIssueWorktree,

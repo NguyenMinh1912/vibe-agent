@@ -1,15 +1,21 @@
 import { z } from "zod";
 
 import type { AgentRunStatus } from "./session-schema";
+import type { UploadDTO } from "./upload-schema";
 
-export const CreateCommentSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, { message: "Comment cannot be empty" })
-    .max(5000),
-  parentId: z.string().uuid().optional(),
-});
+export const CreateCommentSchema = z
+  .object({
+    // May be empty when the comment carries image attachments only.
+    content: z.string().trim().max(5000).default(""),
+    parentId: z.string().uuid().optional(),
+    // Ids of uploads (created via POST /api/v1/uploads) to attach to this
+    // comment. Linked to the comment on create.
+    attachmentIds: z.array(z.string().uuid()).max(10).optional(),
+  })
+  .refine((v) => v.content.length > 0 || (v.attachmentIds?.length ?? 0) > 0, {
+    message: "Comment cannot be empty",
+    path: ["content"],
+  });
 export type CreateCommentInput = z.infer<typeof CreateCommentSchema>;
 
 export const UpdateCommentSchema = z.object({
@@ -56,4 +62,6 @@ export type CommentDTO = {
   actorType: CommentActorType;
   type: CommentType;
   author: CommentAuthorDTO;
+  // Image uploads attached to this comment (empty for most comments).
+  attachments: UploadDTO[];
 };

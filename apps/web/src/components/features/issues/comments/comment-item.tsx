@@ -52,6 +52,7 @@ const STATUS_BADGE: Record<
 };
 
 import { AgentQuestionComment } from "./agent-question-comment";
+import { CommentAttachments } from "./comment-attachments";
 import { CommentContent } from "./comment-content";
 import { CommentForm } from "./comment-form";
 import { useSwipeToReply } from "./use-swipe-to-reply";
@@ -79,7 +80,10 @@ type Props = {
   busy: boolean;
   onStartReply: () => void;
   onCancelReply: () => void;
-  onSubmitReply: (content: string) => Promise<boolean>;
+  onSubmitReply: (
+    content: string,
+    attachmentIds: string[],
+  ) => Promise<boolean>;
   onEdit: (content: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
   onOpenSession?: (sessionId: string) => void;
@@ -328,10 +332,15 @@ export function CommentItem({
               // that case rather than surfacing a 409 to the user.
               disabled={comment.sessionStatus === "running"}
               busy={busy}
-              onSubmit={onSubmitReply}
+              onSubmit={(content) => onSubmitReply(content, [])}
             />
           ) : (
-            <CommentContent content={comment.content} />
+            <>
+              {comment.content ? (
+                <CommentContent content={comment.content} />
+              ) : null}
+              <CommentAttachments attachments={comment.attachments} />
+            </>
           )}
         </div>
       </div>
@@ -353,6 +362,7 @@ export function CommentItem({
             }
             submitLabel={isAgent ? "Send to agent" : "Reply"}
             busy={busy}
+            enableAttachments
             onSubmit={onSubmitReply}
             onCancel={onCancelReply}
           />

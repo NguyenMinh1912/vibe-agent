@@ -19,12 +19,20 @@ type Props = {
   onSubmit: () => void;
   onCancel?: () => void;
   onBlur?: () => void;
+  // Called with image files pulled from a paste or drop. When provided, the
+  // editor intercepts image clipboard/drag items instead of inserting them.
+  onAddFiles?: (files: File[]) => void;
   disabled?: boolean;
   autoFocus?: boolean;
   placeholder?: string;
   compact?: boolean;
   className?: string;
 };
+
+function imageFilesFrom(list: FileList | null | undefined): File[] {
+  if (!list) return [];
+  return Array.from(list).filter((f) => f.type.startsWith("image/"));
+}
 
 // Serialize the editor back to the markdown wire string. The mention node's
 // `renderText` emits the `[@Name](agent:id)` token; hard breaks become a
@@ -78,6 +86,7 @@ export function CommentInput({
   onSubmit,
   onCancel,
   onBlur,
+  onAddFiles,
   disabled = false,
   autoFocus = false,
   placeholder = "Write a comment… mention an agent with @name",
@@ -85,6 +94,10 @@ export function CommentInput({
   className,
 }: Props) {
   const suggestion = useMemo(() => buildAgentMentionSuggestion(), []);
+  const onAddFilesRef = useRef(onAddFiles);
+  useEffect(() => {
+    onAddFilesRef.current = onAddFiles;
+  }, [onAddFiles]);
   // Latest serialized value the editor emitted, so external value changes
   // (reset after submit, edit hydration) can be told apart from the user's
   // own typing and not clobber the cursor mid-keystroke.
@@ -127,6 +140,26 @@ export function CommentInput({
     editorProps: {
       attributes: {
         class: cn("rte-content rte-comment-content"),
+      },
+      handlePaste: (_view, event) => {
+        const handler = onAddFilesRef.current;
+        if (!handler) return false;
+        const files = imageFilesFrom(event.clipboardData?.files);
+        if (files.length === 0) return false;
+        // Intercept image paste: hand the files to the form, don't insert
+        // them into the plain-text composer.
+        event.preventDefault();
+        handler(files);
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const handler = onAddFilesRef.current;
+        if (!handler) return false;
+        const files = imageFilesFrom(event.dataTransfer?.files);
+        if (files.length === 0) return false;
+        event.preventDefault();
+        handler(files);
+        return true;
       },
       handleKeyDown: (view, event) => {
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

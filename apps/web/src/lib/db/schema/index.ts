@@ -11,6 +11,7 @@ export * from "./issue-circles";
 export * from "./issues";
 export * from "./sessions";
 export * from "./comments";
+export * from "./upload-attachments";
 export * from "./ai-providers";
 export * from "./agents";
 export * from "./api-keys";

@@ -24,6 +24,7 @@ import {
   ProcessWriteRequestSchema,
   PROTOCOL_VERSION,
   RemoveIssueWorktreeRequestSchema,
+  SaveUploadRequestSchema,
   SearchProjectFilesRequestSchema,
 } from "@vibe/host-protocol";
 import type { z } from "zod";
@@ -44,6 +45,7 @@ import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { createPullRequest } from "./pr";
 import { processHost } from "./process";
+import { saveUpload } from "./uploads";
 import {
   ensureIssueWorktree,
   removeIssueWorktree,
@@ -106,6 +108,9 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
     CreateFolderRequestSchema,
     createFolder,
   ),
+
+  // ---- Uploads -------------------------------------------------------
+  defineMethod("upload.save", SaveUploadRequestSchema, saveUpload),
 
   // ---- Editor --------------------------------------------------------
   defineMethod("editor.open", OpenEditorRequestSchema, openInVSCode),
