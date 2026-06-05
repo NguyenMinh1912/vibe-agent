@@ -55,6 +55,7 @@ export {
   listCommentsRequest,
   updateCommentRequest,
 } from "./comments";
+export { uploadImageRequest } from "./uploads";
 export {
   cloneAgentRequest,
   createAgentRequest,

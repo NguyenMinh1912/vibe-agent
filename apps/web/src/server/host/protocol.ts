@@ -23,6 +23,8 @@ import type {
   ListBranchesResponse,
   ListRunningSessionsResponse,
   ProcessStartRequest,
+  SaveUploadRequest,
+  SaveUploadResponse,
 } from "@vibe/host-protocol";
 
 import type { Step } from "@/lib/ci-cd/spec-schema";
@@ -157,6 +159,12 @@ export interface HostClient {
     projectId: string,
     query: SearchProjectFilesQuery,
   ): Promise<ProjectFileEntryDTO[]>;
+
+  // ---- Uploads ---------------------------------------------------------
+  // Writes a user-uploaded file (comment image) onto this host's
+  // filesystem so a forwarded prompt can reference it by absolute path
+  // for the interactive `claude` CLI to read (VIBE-368).
+  saveUpload(input: SaveUploadRequest): Promise<SaveUploadResponse>;
 
   // ---- Worktrees -------------------------------------------------------
   ensureIssueWorktree(input: {

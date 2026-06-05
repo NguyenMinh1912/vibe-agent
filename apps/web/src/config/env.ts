@@ -29,6 +29,13 @@ const EnvSchema = z
     // Defaults to ~/.vibe-agent/providers.
     PROVIDER_CONFIGS_DIR: z.string().optional(),
 
+    // Directory where user-uploaded files (pasted/dropped comment images)
+    // are stored on the web app's local filesystem. The browser fetches
+    // thumbnails from here via /api/v1/uploads/<id>; the bytes are also
+    // pushed to the session's host on demand so the CLI can read them.
+    // Defaults to ~/.vibe-agent/uploads.
+    VIBE_UPLOADS_DIR: z.string().optional(),
+
     // Symmetric key for encrypting 3rd-party MCP server headers at
     // rest. Base64-encoded 32 bytes (`openssl rand -base64 32`).
     // Optional at boot — MCP-server CRUD throws when headers are

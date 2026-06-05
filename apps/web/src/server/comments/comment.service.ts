@@ -8,6 +8,12 @@ import type {
   UpdateCommentInput,
 } from "@/lib/validations/comment-schema";
 import { findIssueById } from "@/server/issues/issue.repository";
+import {
+  getAttachmentsByCommentIds,
+  getCommentAttachments,
+  linkCommentUploads,
+} from "@/server/uploads";
+import type { UploadDTO } from "@/lib/validations/upload-schema";
 
 import {
   type CommentWithAuthor,
@@ -25,7 +31,10 @@ import {
 
 const PROCESSING_ACK = "Got it — processing your message…";
 
-function toCommentDTO(row: CommentWithAuthor): CommentDTO {
+function toCommentDTO(
+  row: CommentWithAuthor,
+  attachments: UploadDTO[] = [],
+): CommentDTO {
   const author: CommentDTO["author"] =
     row.actorType === "agent"
       ? {
@@ -56,6 +65,7 @@ function toCommentDTO(row: CommentWithAuthor): CommentDTO {
     actorType: row.actorType,
     type: row.type,
     author,
+    attachments,
   };
 }
 
@@ -65,13 +75,18 @@ export async function listIssueComments(
   const issue = await findIssueById(issueId);
   if (!issue) throw ApiError.notFound("Issue not found");
   const rows = await listCommentsByIssue(issueId);
-  return rows.map(toCommentDTO);
+  const attachmentsByComment = await getAttachmentsByCommentIds(
+    rows.map((r) => r.id),
+  );
+  return rows.map((row) =>
+    toCommentDTO(row, attachmentsByComment.get(row.id) ?? []),
+  );
 }
 
 export async function getCommentById(id: string): Promise<CommentDTO> {
   const row = await findCommentWithAuthorById(id);
   if (!row) throw ApiError.notFound("Comment not found");
-  return toCommentDTO(row);
+  return toCommentDTO(row, await getCommentAttachments(id));
 }
 
 export async function createIssueComment(
@@ -104,9 +119,17 @@ export async function createIssueComment(
     parentId: input.parentId ?? null,
     content: input.content,
   });
+
+  // Attach any uploads the composer staged (paste/drop images). Linking is
+  // owner-scoped and only affects still-unlinked rows, so a bad id is a
+  // no-op rather than an error.
+  if (input.attachmentIds && input.attachmentIds.length > 0) {
+    await linkCommentUploads(input.attachmentIds, inserted.id, authorId);
+  }
+
   const withAuthor = await findCommentWithAuthorById(inserted.id);
   if (!withAuthor) throw ApiError.internal("Comment vanished after insert");
-  const dto = toCommentDTO(withAuthor);
+  const dto = toCommentDTO(withAuthor, await getCommentAttachments(inserted.id));
   publishCommentEvent(issueId, {
     type: "comment.created",
     comment: dto,
@@ -204,7 +227,7 @@ export async function updateComment(
   if (!updated) throw ApiError.notFound("Comment not found");
   const withAuthor = await findCommentWithAuthorById(updated.id);
   if (!withAuthor) throw ApiError.internal("Comment vanished after update");
-  const dto = toCommentDTO(withAuthor);
+  const dto = toCommentDTO(withAuthor, await getCommentAttachments(updated.id));
   publishCommentEvent(existing.issueId, {
     type: "comment.updated",
     comment: dto,

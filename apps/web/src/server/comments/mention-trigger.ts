@@ -6,6 +6,7 @@ import {
   findAgentsByIds,
   findAgentsByNames,
 } from "@/server/agents/agent.repository";
+import { getHostClient, getHostClientForSession } from "@/server/host";
 import { createLogger } from "@/server/log";
 import {
   isAgentRunning,
@@ -13,6 +14,10 @@ import {
   startSession,
 } from "@/server/sessions";
 import { findLatestAgentSessionByAgent } from "@/server/sessions/session.repository";
+import {
+  appendAttachmentPaths,
+  materializeCommentAttachmentsOnHost,
+} from "@/server/uploads";
 
 import {
   createAgentIssueComment,
@@ -34,6 +39,16 @@ const NOT_FOUND_NOTICE = (handle: string) =>
 // comments and project chat conversations. The comment trigger writes
 // notices/acks as agent comments; the chat trigger writes them as
 // assistant chat messages.
+// Host with just the upload surface — enough to materialize a comment's
+// images so the prompt can reference them by a host-local path.
+type UploadCapableHost = {
+  saveUpload(input: {
+    storageKey: string;
+    filename: string;
+    contentBase64: string;
+  }): Promise<{ absPath: string }>;
+};
+
 export type MentionDispatchHandlers = {
   postNotice: (
     body: string,
@@ -43,6 +58,10 @@ export type MentionDispatchHandlers = {
   // Sessions already handled upstream (e.g. parent-reply forwarding) — we
   // skip mentions that resolve to the same session so we don't double-send.
   skipSessionIds?: Set<string>;
+  // Pushes any image attachments onto the target's host and returns their
+  // absolute paths there, so they can be appended to the forwarded prompt.
+  // Omitted by callers without attachments (e.g. project chat).
+  resolveAttachmentPaths?: (host: UploadCapableHost) => Promise<string[]>;
 };
 
 export async function dispatchAgentMentions(
@@ -142,6 +161,8 @@ export async function triggerCommentMentions(
       );
     },
     skipSessionIds: opts.skipSessionIds,
+    resolveAttachmentPaths: (host) =>
+      materializeCommentAttachmentsOnHost(parentCommentId, host),
   });
 }
 
@@ -159,17 +180,21 @@ async function dispatchToAgent(args: {
   const existing = await findLatestAgentSessionByAgent(issueId, agent.id);
 
   if (!existing) {
-    // No session yet — start a new one. Pass the user's message through
-    // `userMessage` (not `promptTemplateOverride`) so the agent's configured
-    // prompt template is still applied: templates that reference
-    // `{{user_message}}` interpolate it, and templates that don't have it
-    // appended (see `buildOpeningAgentPrompt`) so it's never dropped.
-    if (contentWithoutMentions) {
+    // No session yet — start a new one. Resolve any attached images onto the
+    // ambient host (the one the new session will run on) and append their
+    // paths to the user's message. Pass the result through `userMessage` (not
+    // `promptTemplateOverride`) so the agent's configured prompt template is
+    // still applied.
+    const imagePaths = handlers.resolveAttachmentPaths
+      ? await handlers.resolveAttachmentPaths(getHostClient())
+      : [];
+    const userMessage = appendAttachmentPaths(contentWithoutMentions, imagePaths);
+    if (userMessage) {
       const started = await startSession({
         issueId,
         kind: "agent",
         agentId: agent.id,
-        userMessage: contentWithoutMentions,
+        userMessage,
       });
       await handlers.postAck(agent.id, started.id);
     } else {
@@ -193,7 +218,16 @@ async function dispatchToAgent(args: {
     return;
   }
 
-  if (!contentWithoutMentions) {
+  // Push attachments onto the existing session's host so the prompt can
+  // reference them by a path the CLI can read.
+  const imagePaths = handlers.resolveAttachmentPaths
+    ? await handlers.resolveAttachmentPaths(
+        await getHostClientForSession(existing.id),
+      )
+    : [];
+  const prompt = appendAttachmentPaths(contentWithoutMentions, imagePaths);
+
+  if (!prompt) {
     await handlers.postNotice(NEEDS_MESSAGE_NOTICE(agent.name), {
       agentId: agent.id,
       sessionId: existing.id,
@@ -201,8 +235,6 @@ async function dispatchToAgent(args: {
     return;
   }
 
-  await sendAgentMessage(existing.id, {
-    prompt: contentWithoutMentions,
-  });
+  await sendAgentMessage(existing.id, { prompt });
   await handlers.postAck(agent.id, existing.id);
 }

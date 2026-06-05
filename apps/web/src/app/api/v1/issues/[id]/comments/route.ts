@@ -20,6 +20,10 @@ import {
 } from "@/server/comments";
 import { findCommentById } from "@/server/comments/comment.repository";
 import {
+  appendAttachmentPaths,
+  materializeCommentAttachmentsOnHost,
+} from "@/server/uploads";
+import {
   getHostClient,
   getHostClientForSession,
   getHostContextForUser,
@@ -93,13 +97,22 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
       // sendAgentMessage drives the tmux + claude session on the host
       // that started it — never the replying user's active host.
       const sessionHost = await getHostClientForSession(forwardSessionId);
-      await withHostClient(sessionHost, () =>
-        sessionHost.sendAgentMessage(forwardSessionId, {
+      await withHostClient(sessionHost, async () => {
+        // Push any attached images onto the session's host and reference
+        // them by absolute path so the CLI can read them.
+        const imagePaths = await materializeCommentAttachmentsOnHost(
+          comment.id,
+          sessionHost,
+        );
+        await sessionHost.sendAgentMessage(forwardSessionId, {
           // Forward the human-readable form so the agent's prompt carries
           // `@Name` rather than the raw `[@Name](agent:id)` mention token.
-          prompt: renderMentionTokensAsText(input.content),
-        }),
-      );
+          prompt: appendAttachmentPaths(
+            renderMentionTokensAsText(input.content),
+            imagePaths,
+          ),
+        });
+      });
       await postAgentProcessingAck(
         id,
         comment.id,

@@ -113,6 +113,12 @@ export {
   type ProcessWriteRequest,
 } from "./schemas/process";
 export {
+  SaveUploadRequestSchema,
+  SaveUploadResponseSchema,
+  type SaveUploadRequest,
+  type SaveUploadResponse,
+} from "./schemas/uploads";
+export {
   TerminalOutputChunkSchema,
   TerminalOutputParamsSchema,
   type TerminalOutputChunk,
