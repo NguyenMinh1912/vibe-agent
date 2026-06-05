@@ -7,6 +7,7 @@ import {
   parseParams,
   requireSession,
 } from "@/lib/api";
+import { renderMentionTokensAsText } from "@/lib/comments/mentions";
 import { CreateCommentSchema } from "@/lib/validations/comment-schema";
 import { IdSchema } from "@/lib/validations/common";
 import { assertCanAccessIssue } from "@/server/auth/access";
@@ -94,7 +95,9 @@ export const POST = handler<{ id: string }>(async (req, ctx) => {
       const sessionHost = await getHostClientForSession(forwardSessionId);
       await withHostClient(sessionHost, () =>
         sessionHost.sendAgentMessage(forwardSessionId, {
-          prompt: input.content,
+          // Forward the human-readable form so the agent's prompt carries
+          // `@Name` rather than the raw `[@Name](agent:id)` mention token.
+          prompt: renderMentionTokensAsText(input.content),
         }),
       );
       await postAgentProcessingAck(
