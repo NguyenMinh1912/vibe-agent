@@ -9,6 +9,7 @@ import {
   readPidFile,
 } from "../postgres/manager";
 import { createReporter } from "../reporter";
+import { cliName } from "../cli-name";
 import { locateWeb } from "../web-locator";
 import { getWebStatus, startWebApp } from "../web-runner";
 import { ensureWebBuilt } from "../web-build";
@@ -22,7 +23,7 @@ export async function runStart(overrides: {
   if (!config) {
     reporter.fail(
       `no install detected at ${paths.root}. Run ` +
-        `${pc.bold("pnpm vibe install")} first.`,
+        `${pc.bold(`${cliName()} install`)} first.`,
     );
     process.exit(1);
   }

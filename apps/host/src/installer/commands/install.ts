@@ -22,6 +22,7 @@ import {
 } from "../postgres/manager";
 import { ensureDatabase } from "../postgres/database";
 import { createReporter } from "../reporter";
+import { cliName } from "../cli-name";
 import { locateWeb } from "../web-locator";
 import { runMigrations } from "../migrate";
 import { seedAdminUser } from "../admin-seed";
@@ -244,7 +245,7 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   if (overrides.skipStart) {
     reporter.warn(
       `Skipping web app start (per --skip-start). Run ` +
-        `${pc.bold("pnpm vibe start")} when ready.`,
+        `${pc.bold(`${cliName()} start`)} when ready.`,
     );
   } else {
     webPid = await reporter.step(
@@ -357,10 +358,7 @@ function printSummary(args: {
     process.stdout.write("\n");
   }
 
-  // install.sh sets VIBE_CLI_NAME to the command it wired onto PATH (e.g.
-  // `vibe`) so the manage hints match this machine; inside the workspace it
-  // is unset and we fall back to `pnpm vibe`.
-  const cli = process.env.VIBE_CLI_NAME?.trim() || "pnpm vibe";
+  const cli = cliName();
   process.stdout.write(`  Manage:\n`);
   process.stdout.write(`    ${pc.cyan(`${cli} status`)}\n`);
   process.stdout.write(`    ${pc.cyan(`${cli} stop`)}\n`);

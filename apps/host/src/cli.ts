@@ -14,13 +14,16 @@ import { runStatus } from "./installer/commands/status";
 import { runLogs } from "./installer/commands/logs";
 import { runUninstall } from "./installer/commands/uninstall";
 import { runUpdate } from "./installer/commands/update";
+import { cliName } from "./installer/cli-name";
 import { startHostService } from "./index";
+
+const CLI = cliName();
 
 const USAGE = `
 vibe-agent — install + run vibe-agent on this machine
 
-Usage (from inside a cloned vibe-agent repo):
-  pnpm vibe <command> [options]
+Usage:
+  ${CLI} <command> [options]
 
 Commands:
   install                   Zero-config first-time setup: provisions an
