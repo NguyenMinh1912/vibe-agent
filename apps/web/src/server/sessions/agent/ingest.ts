@@ -15,7 +15,9 @@ import {
   insertAgentEvent,
   nextAgentSeq,
 } from "../agent.repository";
+import { updateSession } from "../session.repository";
 
+import type { CliTurnStatus } from "@vibe/cli-agents";
 import { getCliAdapter } from "@vibe/cli-agents";
 
 import {
@@ -154,6 +156,64 @@ function pickTodoFromAssistantEvent(rawEvent: unknown): string | null | undefine
   return next;
 }
 
+// Apply one CLI turn-lifecycle signal in the ingest path, mirroring the
+// in-process watcher's per-line handling: toggle the pending-question dot,
+// drive `agentRunStatus` (auto-committing on the running→succeeded edge), and
+// accumulate the turn's final-message comment. Fed by both the generic
+// event-line path (status re-derived from the persisted event via parseLine)
+// and the codex `cli-turn` marker (status carried directly, no event). The
+// end-of-batch flush in {@link ingestAgentEvents} posts any comment left
+// buffered when the batch drained.
+async function applyCliTurnSignal(
+  sessionId: string,
+  meta: { issueId: string; agentId: string | null },
+  signal: {
+    status: CliTurnStatus | null;
+    turnText: string | null;
+    eventForPendingQuestion: unknown;
+  },
+): Promise<void> {
+  await applyPendingQuestionForEvent({
+    sessionId,
+    issueId: meta.issueId,
+    event: signal.eventForPendingQuestion,
+    status: signal.status,
+  });
+  if (signal.status && signal.status !== lastCliStatus.get(sessionId)) {
+    lastCliStatus.set(sessionId, signal.status);
+    try {
+      await updateSessionAndPublish(sessionId, {
+        agentRunStatus: signal.status,
+        ...(signal.status === "succeeded" ? { currentTask: null } : {}),
+      });
+    } catch (err) {
+      console.error(
+        "[ingest] failed to update cli run status",
+        err instanceof Error ? err.message : err,
+      );
+    }
+    // Auto-commit on the turn-end transition (deduped by the status guard).
+    // The final-message comment is accumulated below and posted once the
+    // end-of-turn group has drained — see the end-of-batch flush.
+    if (signal.status === "succeeded") {
+      await autoCommitCliTurn(sessionId, meta.issueId);
+    }
+  }
+  // Accumulate the turn's final message across its multi-line end-of-turn
+  // group. If a new turn started over a still-buffered end-of-turn, post that
+  // previous turn's comment before moving on.
+  const carried = recordTurn(sessionId, {
+    status: signal.status,
+    turnText: signal.turnText,
+  });
+  if (carried) {
+    await postCliTurnComment(
+      { sessionId, issueId: meta.issueId, agentId: meta.agentId },
+      carried,
+    );
+  }
+}
+
 /**
  * Persist a batch of host-side agent events into Postgres idempotently
  * (ON CONFLICT (event_id) DO NOTHING) and run the same downstream side
@@ -258,6 +318,47 @@ export async function ingestAgentEvents(
       continue;
     }
 
+    // codex turn-lifecycle marker (status / final text / discovered session
+    // id on a transcript line with no timeline event). Drive run-status +
+    // turn finalisation and ack WITHOUT persisting/broadcasting — like
+    // ai-title, it's metadata, not a timeline event.
+    if (
+      safePayload &&
+      typeof safePayload === "object" &&
+      (safePayload as { type?: unknown }).type === "cli-turn"
+    ) {
+      const meta = sessionMeta.get(entry.sessionId);
+      if (meta) {
+        const turn = safePayload as {
+          status?: CliTurnStatus | null;
+          turnText?: string | null;
+          agentSessionId?: string | null;
+        };
+        // Persist the CLI's own discovered conversation id (codex's rollout
+        // id) so a later resume can find it — once, when it first appears.
+        if (turn.agentSessionId) {
+          try {
+            await updateSession(entry.sessionId, {
+              agentClaudeSessionId: turn.agentSessionId,
+            });
+          } catch (err) {
+            console.error(
+              "[ingest] failed to persist discovered cli session id",
+              err instanceof Error ? err.message : err,
+            );
+          }
+        }
+        await applyCliTurnSignal(entry.sessionId, meta, {
+          status: turn.status ?? null,
+          turnText: turn.turnText ?? null,
+          eventForPendingQuestion: safePayload,
+        });
+        touchedCli.set(entry.sessionId, meta);
+      }
+      accepted.push(entry.eventId);
+      continue;
+    }
+
     let row;
     try {
       // Use the host's seq directly — it's per-session monotonic and
@@ -339,53 +440,15 @@ export async function ingestAgentEvents(
     const meta = sessionMeta.get(entry.sessionId);
     const cliAdapter = meta ? getCliAdapter(meta.runtime) : undefined;
     if (meta && cliAdapter) {
+      // Re-derive the turn signal from the persisted event (claude carries
+      // its status on the assistant line; codex's textEvents carry none —
+      // their status arrives via the `cli-turn` marker handled above).
       const parsed = cliAdapter.parseLine(safePayload);
-      const status = parsed?.status ?? null;
-      // Mirror the in-process watcher: toggle the pending-question dot as
-      // the turn pauses on / resumes from an AskUserQuestion prompt.
-      await applyPendingQuestionForEvent({
-        sessionId: entry.sessionId,
-        issueId: meta.issueId,
-        event: safePayload,
-        status,
-      });
-      if (status && status !== lastCliStatus.get(entry.sessionId)) {
-        lastCliStatus.set(entry.sessionId, status);
-        try {
-          await updateSessionAndPublish(entry.sessionId, {
-            agentRunStatus: status,
-            ...(status === "succeeded" ? { currentTask: null } : {}),
-          });
-        } catch (err) {
-          console.error(
-            "[ingest] failed to update cli run status",
-            err instanceof Error ? err.message : err,
-          );
-        }
-        // Auto-commit on the turn-end transition (deduped by the status
-        // guard). The final-message comment is accumulated below and posted
-        // once the end-of-turn group has drained — see the end-of-batch flush.
-        if (status === "succeeded") {
-          await autoCommitCliTurn(entry.sessionId, meta.issueId);
-        }
-      }
-      // Accumulate the turn's final message across its multi-line end-of-turn
-      // group. If a new turn started over a still-buffered end-of-turn, post
-      // that previous turn's comment before moving on.
-      const carried = recordTurn(entry.sessionId, {
-        status,
+      await applyCliTurnSignal(entry.sessionId, meta, {
+        status: parsed?.status ?? null,
         turnText: parsed?.turnText ?? null,
+        eventForPendingQuestion: safePayload,
       });
-      if (carried) {
-        await postCliTurnComment(
-          {
-            sessionId: entry.sessionId,
-            issueId: meta.issueId,
-            agentId: meta.agentId,
-          },
-          carried,
-        );
-      }
       touchedCli.set(entry.sessionId, meta);
     }
   }

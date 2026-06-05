@@ -42,6 +42,21 @@ const POLL_MS = 400;
 // persistence/broadcast.
 type RelayedAiTitle = { type: "ai-title"; aiTitle: string; session_id: string };
 
+// A turn-lifecycle marker for CLIs (codex) whose status / final-message /
+// discovered session id ride on transcript lines that carry NO timeline
+// event (codex `task_started`/`task_complete`/`session_meta`). Without this
+// the host's event-only relay would drop them and the web ingest could never
+// finalise a codex turn. Like `ai-title`, it's metadata: ingest routes it to
+// status/turn finalisation and skips persistence/broadcast. (claude never
+// emits one — its status always rides on an assistant event line.)
+type RelayedCliTurn = {
+  type: "cli-turn";
+  status: "running" | "succeeded" | null;
+  turnText: string | null;
+  agentSessionId: string | null;
+  session_id: string;
+};
+
 const tailers = new Map<string, { stop: () => void }>();
 
 async function resolveLocatorPath(
@@ -135,6 +150,25 @@ export function startCliTail(args: CliTailStartRequest): void {
         session_id: coords.agentSessionId ?? "",
       };
       payloads.push(aiTitle);
+    }
+    // Control lines carry turn lifecycle (status / final text / discovered
+    // session id) but no timeline event (codex). Relay them as a marker so
+    // the web ingest can drive run-status + finalisation; an event-bearing
+    // line already carries its status, so no marker is needed there.
+    if (
+      !result.event &&
+      (result.status != null ||
+        result.turnText != null ||
+        result.agentSessionId != null)
+    ) {
+      const turn: RelayedCliTurn = {
+        type: "cli-turn",
+        status: result.status ?? null,
+        turnText: result.turnText ?? null,
+        agentSessionId: result.agentSessionId ?? null,
+        session_id: coords.agentSessionId ?? "",
+      };
+      payloads.push(turn);
     }
 
     for (const payload of payloads) {

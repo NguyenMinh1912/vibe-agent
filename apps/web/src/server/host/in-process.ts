@@ -31,6 +31,7 @@ import {
 } from "@/server/issues";
 import { listProjectPullRequests, mergePullRequest } from "@/server/projects";
 import { processHost } from "@/server/process";
+import { applyProcessSeed } from "@/server/process/seed";
 import { pathForKey, writeUploadBytes } from "@/server/uploads/storage";
 import * as agent from "@/server/sessions/agent";
 import * as cliTranscript from "@/server/sessions/cli-transcript";
@@ -74,6 +75,10 @@ export const inProcessHostClient: HostClient = {
   // ProcessHost truncates the log on open, so callers always get a
   // file-tail that starts at byte 0 after a (re)start.
   processStart: async (input) => {
+    // Seed any isolated config home (codex CODEX_HOME) + adapter files before
+    // spawning. Same applier the paired host runs, so codex behaves the same
+    // whether the PTY is owned in-process or by a remote host.
+    await applyProcessSeed(input);
     await processHost.start({
       name: input.name,
       cwd: input.cwd,
