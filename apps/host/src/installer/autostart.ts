@@ -3,6 +3,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
+import { cliName } from "./cli-name";
 import type { DataPaths } from "./paths";
 
 export type AutostartPlan = {
@@ -33,7 +34,7 @@ export async function writeAutostartUnit(opts: {
   if (process.platform === "linux") return writeSystemdUnit(opts);
   if (process.platform === "darwin") return writeLaunchdPlist(opts);
   throw new Error(
-    `autostart not supported on ${process.platform} — run \`vibe-agent start\` manually.`,
+    `autostart not supported on ${process.platform} — run \`${cliName()} start\` manually.`,
   );
 }
 

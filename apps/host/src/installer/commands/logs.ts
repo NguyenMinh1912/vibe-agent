@@ -6,6 +6,7 @@ import pc from "picocolors";
 
 import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig } from "../config-store";
+import { cliName } from "../cli-name";
 
 type ServiceName = "web" | "postgres";
 
@@ -29,7 +30,7 @@ export async function runLogs(args: LogsArgs): Promise<void> {
   const config = await readConfig(paths.configFile);
   if (!config) {
     process.stderr.write(
-      `${pc.red("✗")} no install at ${paths.root}. Run ${pc.bold("vibe-agent install")} first.\n`,
+      `${pc.red("✗")} no install at ${paths.root}. Run ${pc.bold(`${cliName()} install`)} first.\n`,
     );
     process.exit(1);
   }
