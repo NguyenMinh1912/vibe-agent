@@ -38,13 +38,13 @@ async function checkNode(): Promise<Prerequisite> {
     process.versions.node.split(".")[0] ?? "",
     10,
   );
-  const ok = Number.isFinite(major) && major >= 20;
+  const ok = Number.isFinite(major) && major >= 22;
   return {
-    name: "Node.js >= 20",
+    name: "Node.js >= 22",
     ok,
     hint: ok
       ? undefined
-      : "Install Node 20+ (use nvm: `nvm install 20 && nvm use 20`).",
+      : "Install Node 22+ (use nvm: `nvm install 22 && nvm use 22`).",
     detail: `v${process.versions.node}`,
   };
 }

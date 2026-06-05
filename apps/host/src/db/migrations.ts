@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { HostDatabase } from "./sqlite";
 
 type Migration = {
   id: number;
@@ -139,7 +139,7 @@ const MIGRATIONS: Migration[] = [
   },
 ];
 
-export function runMigrations(db: Database.Database): {
+export function runMigrations(db: HostDatabase): {
   applied: number[];
 } {
   db.exec(`

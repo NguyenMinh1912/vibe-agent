@@ -50,7 +50,7 @@ Only three, and `install.sh` checks them up front with a fix hint:
 
 | Tool | Version | Install (Ubuntu / WSL2) |
 | ---- | ------- | ----------------------- |
-| Node.js | 20+ | `nvm install 20 && nvm use 20` |
+| Node.js | 22+ | `nvm install 22 && nvm use 22` |
 | curl | any | `sudo apt-get install -y curl` |
 | tar | any | `sudo apt-get install -y tar` |
 | [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | follow upstream — needed at runtime, not install time |
@@ -203,7 +203,7 @@ same person developing the web app — once `vibe-agent` is published to
 npm, they get a one-line install:
 
 ```bash
-# Anywhere with Node 20+
+# Anywhere with Node 22+
 npx vibe-agent --api-key <VIBE_HOST_KEY> --web-url http://localhost:3000
 
 # Or from inside the workspace, before publish:

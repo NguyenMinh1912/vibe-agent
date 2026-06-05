@@ -8,4 +8,3 @@ ignoredBuiltDependencies:
 
 onlyBuiltDependencies:
   - "@homebridge/node-pty-prebuilt-multiarch"
-  - better-sqlite3
