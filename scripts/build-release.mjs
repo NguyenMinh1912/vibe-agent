@@ -11,6 +11,8 @@
  *   <stage>/
  *     cli.js              the bundled host CLI (apps/host)
  *     node_modules/       the CLI's prod deps (postgres, bcryptjs, node-pty, …)
+ *     runtime/bin/node    a pinned, official Node binary — the installed app
+ *                         runs under this, never the user's PATH `node`
  *     web/                a deployed, runnable copy of apps/web
  *       .next/ src/ server.ts scripts/ public/ package.json tsconfig.json
  *       next.config.ts drizzle/ drizzle.config.ts node_modules/
@@ -33,6 +35,7 @@ import {
   readFileSync,
   writeFileSync,
   symlinkSync,
+  chmodSync,
   createReadStream,
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -66,6 +69,11 @@ function detectPlatform() {
 }
 const platform = flag("--platform", detectPlatform());
 
+// Pinned Node runtime bundled into the release tarball so the installed app
+// never depends on the user's `node`. Must satisfy apps/host's
+// `engines: ">=22"`. Bump deliberately (and re-verify against SHASUMS256).
+const NODE_VERSION = flag("--node-version", "22.20.0").replace(/^v/, "");
+
 const outDir = resolve(flag("--out", join(repoRoot, "dist-release")));
 const stage = join(outDir, "stage");
 const cliStage = join(outDir, ".cli-deploy");
@@ -92,6 +100,66 @@ function sha256(file) {
       .on("data", (d) => h.update(d))
       .on("end", () => res(h.digest("hex")));
   });
+}
+
+/**
+ * Download the official Node binary for the target platform, verify it
+ * against nodejs.org's published SHASUMS256.txt, and stage just the
+ * executable at `<stage>/runtime/bin/node`. The launcher and installer
+ * (install.sh) invoke cli.js with this binary, and every release-mode spawn
+ * uses `process.execPath`, so the installed app runs entirely on the bundled
+ * Node — never the user's PATH `node`.
+ *
+ * The build-host arch is irrelevant: nodejs.org serves a prebuilt binary for
+ * each `<os>-<arch>`, and `platform` already matches Node's naming 1:1
+ * (linux-x64, darwin-arm64, linux-arm64).
+ */
+async function stageNodeRuntime() {
+  const archiveName = `node-v${NODE_VERSION}-${platform}.tar.gz`;
+  const baseUrl = `https://nodejs.org/dist/v${NODE_VERSION}`;
+  const dl = join(outDir, ".node-dl");
+  rmSync(dl, { recursive: true, force: true });
+  mkdirSync(dl, { recursive: true });
+
+  const archivePath = join(dl, archiveName);
+  const sumsPath = join(dl, "SHASUMS256.txt");
+  run("curl", ["-fsSL", "-o", archivePath, `${baseUrl}/${archiveName}`]);
+  run("curl", ["-fsSL", "-o", sumsPath, `${baseUrl}/SHASUMS256.txt`]);
+
+  // Verify against the official checksum before trusting the binary. The
+  // file's lines are `<sha256>  <filename>` (two spaces, sha256sum format).
+  const sumLine = readFileSync(sumsPath, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.split(/\s+/)[1] === archiveName);
+  if (!sumLine) {
+    throw new Error(
+      `no SHASUMS256 entry for ${archiveName} at ${baseUrl}/SHASUMS256.txt`,
+    );
+  }
+  const expected = sumLine.split(/\s+/)[0];
+  const actual = await sha256(archivePath);
+  if (expected !== actual) {
+    throw new Error(
+      `Node ${archiveName} checksum mismatch:\n` +
+        `  expected: ${expected}\n  actual:   ${actual}`,
+    );
+  }
+
+  run("tar", ["-xzf", archivePath, "-C", dl]);
+  const extracted = join(dl, `node-v${NODE_VERSION}-${platform}`, "bin", "node");
+  if (!existsSync(extracted)) {
+    throw new Error(`extracted Node binary missing at ${extracted}`);
+  }
+  // Ship only the executable — it's self-contained (npm/npx/lib aren't
+  // needed to run the app), keeping the size bump to the binary alone.
+  const runtimeBin = join(stage, "runtime", "bin");
+  mkdirSync(runtimeBin, { recursive: true });
+  const dest = join(runtimeBin, "node");
+  cpSync(extracted, dest);
+  chmodSync(dest, 0o755);
+  rmSync(dl, { recursive: true, force: true });
+  console.log(`  bundled Node v${NODE_VERSION} (${platform}) -> runtime/bin/node`);
 }
 
 /**
@@ -178,6 +246,9 @@ cpSync(join(cliStage, "node_modules"), join(stage, "node_modules"), {
   recursive: true,
 });
 rmSync(cliStage, { recursive: true, force: true });
+
+// --- 4b. bundle a pinned Node runtime --------------------------------------
+await stageNodeRuntime();
 
 // --- 5. pack ---------------------------------------------------------------
 run("tar", ["-czf", tarball, "-C", stage, "."]);

@@ -46,18 +46,20 @@ not stored anywhere else.
 
 ### Host prerequisites
 
-Only three, and `install.sh` checks them up front with a fix hint:
+Just two, and `install.sh` checks them up front with a fix hint:
 
 | Tool | Version | Install (Ubuntu / WSL2) |
 | ---- | ------- | ----------------------- |
-| Node.js | 22+ | `nvm install 22 && nvm use 22` |
 | curl | any | `sudo apt-get install -y curl` |
 | tar | any | `sudo apt-get install -y tar` |
 | [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | follow upstream — needed at runtime, not install time |
 
-You do **not** need Docker, pnpm, a system Postgres, or the source tree —
-the release ships a prebuilt web app and the installer downloads and
-supervises an embedded Postgres 16 cluster in your data directory.
+You do **not** need Node.js — the release bundles its own pinned Node runtime
+(`runtime/bin/node`) and the installed app runs entirely on it, so it never
+depends on whatever Node you happen to have. You also don't need Docker,
+pnpm, a system Postgres, or the source tree — the release ships a prebuilt
+web app and the installer downloads and supervises an embedded Postgres 16
+cluster in your data directory.
 
 Optional: **`gh`** (only to open pull requests) and **`code`** (VS Code
 CLI, only for "Open in editor").
@@ -96,7 +98,7 @@ Anything else is forwarded to `vibe-agent install` — e.g.
 `--admin-email you@example.com --admin-password 'pickAStrongOne'`,
 `--port 3000`, `--autostart`, or `--postgres external --db-url postgres://…`
 to bring your own Postgres. Full reference:
-`~/.vibe-agent/app/cli.js install --help`.
+`~/.vibe-agent/app/runtime/bin/node ~/.vibe-agent/app/cli.js install --help`.
 
 ### Log in
 
@@ -119,8 +121,9 @@ vibe uninstall           # stop services (data dir preserved)
 vibe uninstall --purge   # stop services AND delete the data dir
 ```
 
-If you passed `--no-cli`, invoke the unpacked CLI directly instead — e.g.
-`node ~/.vibe-agent/app/cli.js status`.
+If you passed `--no-cli`, invoke the unpacked CLI directly instead, using the
+bundled Node — e.g.
+`~/.vibe-agent/app/runtime/bin/node ~/.vibe-agent/app/cli.js status`.
 
 ### Autostart on boot
 

@@ -47,9 +47,11 @@ export async function runMigrations(opts: {
     return;
   }
 
-  // Release mode — bundled drizzle-kit runs directly.
+  // Release mode — bundled drizzle-kit runs directly, under the same Node
+  // that's executing this CLI (the bundled `runtime/bin/node` in a release
+  // install), so migrations never depend on the user's PATH `node`.
   await runChild(
-    "node",
+    process.execPath,
     ["node_modules/drizzle-kit/bin.cjs", "migrate"],
     {
       cwd: opts.web.appDir,

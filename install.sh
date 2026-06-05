@@ -3,8 +3,9 @@
 # vibe-agent one-time installer.
 #
 # Downloads a prebuilt release tarball and runs the bundled installer. No
-# source clone, no pnpm, no build on this machine — the only host
-# prerequisites are Node 22+, curl, and tar.
+# source clone, no pnpm, no build on this machine, and no Node required —
+# the only host prerequisites are curl and tar. A pinned Node runtime ships
+# inside the release and the installed app runs entirely on it.
 #
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash -s -- --interactive
@@ -51,7 +52,7 @@ info() { printf '  %s\n' "$1"; }
 err() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; }
 
 usage() {
-  sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,36p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -88,14 +89,9 @@ require_cmd() {
 
 require_cmd curl "Install it with your package manager (e.g. sudo apt-get install -y curl)."
 require_cmd tar "Install it with your package manager (e.g. sudo apt-get install -y tar)."
-require_cmd node "Install Node 22+ (use nvm: nvm install 22 && nvm use 22)."
 
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
-  err "Node 22+ is required (found $(node --version 2>/dev/null || echo 'unknown'))."
-  info "Install a newer Node, e.g.: nvm install 22 && nvm use 22"
-  exit 1
-fi
+# Node is intentionally NOT required: the release bundles its own runtime
+# (runtime/bin/node) and we run the installer + launcher with it.
 
 # --- Platform detection ----------------------------------------------------
 
@@ -142,16 +138,29 @@ if [ -z "$REL_JSON" ] || printf '%s' "$REL_JSON" | grep -q '"status": *"404"\|"m
   exit 1
 fi
 
-# Node (a prerequisite) parses JSON reliably — no jq needed.
+# Parse the two fields we need straight out of the release JSON with POSIX
+# tools — install.sh runs before the bundled Node exists, so it can't depend
+# on node/jq.
 json_field() {
-  # $1 = top-level field name (e.g. tag_name)
-  printf '%s' "$REL_JSON" | FIELD="$1" node -e \
-    'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s)[process.env.FIELD]??""))}catch{}})'
+  # $1 = top-level scalar field name (e.g. tag_name).
+  printf '%s' "$REL_JSON" \
+    | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" \
+    | head -1 \
+    | sed "s/.*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/"
 }
 asset_api_url() {
-  # $1 = asset name. Prints the API download URL for that asset, if present.
-  printf '%s' "$REL_JSON" | NAME="$1" node -e \
-    'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=(JSON.parse(s).assets||[]).find(x=>x.name===process.env.NAME);process.stdout.write(a?a.url:"")}catch{}})'
+  # $1 = asset name. Prints the asset's API `url` (fetched with
+  # Accept: octet-stream — the form that resolves private-repo assets).
+  # GitHub returns compact JSON; split the assets array into one object per
+  # line, keep the one whose "name" matches exactly (the trailing quote in
+  # the pattern stops "<asset>.sha256" from matching "<asset>"), then take
+  # that object's first "url" field (its API url, before browser_download_url).
+  printf '%s' "$REL_JSON" \
+    | tr '{' '\n' \
+    | grep "\"name\":[[:space:]]*\"$1\"" \
+    | grep -o "\"url\":[[:space:]]*\"[^\"]*\"" \
+    | head -1 \
+    | sed "s/.*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/"
 }
 
 TAG="$(json_field tag_name)"
@@ -226,6 +235,15 @@ if [ ! -f "$CLI_ENTRY" ]; then
   exit 1
 fi
 
+# The bundled Node runs everything from here on — the installer below, the
+# `vibe` launcher, and (via process.execPath) the web app and migrations.
+NODE_BIN="${INSTALL_DIR}/runtime/bin/node"
+if [ ! -x "$NODE_BIN" ]; then
+  err "release tarball did not contain a bundled Node at ${NODE_BIN}"
+  info "Re-run install.sh; the release for ${OS}-${ARCH} must ship runtime/bin/node."
+  exit 1
+fi
+
 # --- Install the `vibe` command onto the user's PATH -----------------------
 
 # Pick the shell rc file new login shells will source, so the PATH edit
@@ -272,7 +290,8 @@ link_cli() {
 # Tell the CLI which command name to print in its hints so the guidance
 # matches how this machine was set up (e.g. \`vibe\`, not \`pnpm vibe\`).
 export VIBE_CLI_NAME="${CLI_NAME}"
-exec node "${CLI_ENTRY}" "\$@"
+# Run under the bundled Node so the CLI never depends on the user's \`node\`.
+exec "${NODE_BIN}" "${CLI_ENTRY}" "\$@"
 EOF
   chmod +x "$launcher"
   printf '  Installed the %s command to %s\n' "$(bold "$CLI_NAME")" "$(bold "$launcher")"
@@ -293,8 +312,8 @@ link_cli
 if [ "$LINK_CLI" -eq 1 ]; then
   export VIBE_CLI_NAME="$CLI_NAME"
 else
-  export VIBE_CLI_NAME="node ${CLI_ENTRY}"
+  export VIBE_CLI_NAME="${NODE_BIN} ${CLI_ENTRY}"
 fi
 
 printf '\n  %s\n\n' "$(bold "Running vibe-agent install...")"
-exec node "$CLI_ENTRY" install ${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"}
+exec "$NODE_BIN" "$CLI_ENTRY" install ${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"}
