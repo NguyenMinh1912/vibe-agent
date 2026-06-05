@@ -37,11 +37,13 @@ type Props = {
 
 export function CreateProjectDialog({ open, onOpenChange }: Props) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, inProcessHostMode } = useAuth();
   // VIBE-169: users without a configured host must not be able to pick
   // a repoPath — the folder picker would otherwise leak the web
   // server's filesystem (i.e. another user's host).
-  const hasHost = Boolean(user?.activeHostId);
+  // VIBE-357: except on a self-hosted / in-process deployment, where the
+  // web server's filesystem IS the user's machine, so no host is needed.
+  const hasHost = Boolean(user?.activeHostId) || inProcessHostMode;
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");

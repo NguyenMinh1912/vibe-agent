@@ -23,6 +23,14 @@ import type {
 
 type AuthContextValue = {
   user: PublicUser | null;
+  /**
+   * Self-hosted / in-process deployment (`VIBE_IN_PROCESS_HOST`, the
+   * install.sh default — VIBE-357). When true the app runs host-side
+   * calls in-process, so host-gated affordances (the folder picker /
+   * project creation) work without the user pairing a host. Mirrors the
+   * server-side fallback in `getHostClientForUserStrict`.
+   */
+  inProcessHostMode: boolean;
   login: (input: LoginInput) => Promise<PublicUser>;
   register: (input: RegisterInput) => Promise<PublicUser>;
   logout: () => Promise<void>;
@@ -32,9 +40,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({
   initialUser,
+  inProcessHostMode = false,
   children,
 }: {
   initialUser: PublicUser | null;
+  inProcessHostMode?: boolean;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -64,8 +74,8 @@ export function AuthProvider({
   }, [router]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, login, register, logout }),
-    [user, login, register, logout],
+    () => ({ user, inProcessHostMode, login, register, logout }),
+    [user, inProcessHostMode, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

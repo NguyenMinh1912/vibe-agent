@@ -20,6 +20,7 @@ import {
   type FormEvent,
 } from "react";
 
+import { useAuth } from "@/components/features/auth";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,7 +46,9 @@ type Props = {
    * The user's currently-selected host. When `null`/`undefined` the
    * picker can't browse anything (the backend would reject with
    * `HOST_NOT_CONFIGURED` — VIBE-169), so the dialog renders a
-   * "configure a host first" empty state instead.
+   * "configure a host first" empty state instead — unless the
+   * deployment runs in in-process host mode (VIBE-357), where no host
+   * is required.
    */
   activeHostId?: string | null;
   onOpenChange: (open: boolean) => void;
@@ -59,7 +62,8 @@ export function FolderPickerDialog({
   onOpenChange,
   onSelect,
 }: Props) {
-  const hasHost = Boolean(activeHostId);
+  const { inProcessHostMode } = useAuth();
+  const hasHost = Boolean(activeHostId) || inProcessHostMode;
   const [data, setData] = useState<BrowseFolderDTO | null>(null);
   const [pathInput, setPathInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");

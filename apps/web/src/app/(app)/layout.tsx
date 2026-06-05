@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { AuthProvider } from "@/components/features/auth";
+import { env } from "@/config/env";
 import { GlobalTerminalPanel } from "@/components/features/terminal/global-terminal-panel";
 import { GlobalTerminalProvider } from "@/components/features/terminal/global-terminal-provider";
 import { AppHeader } from "@/components/layout/app-header";
@@ -30,7 +31,10 @@ export default async function AppLayout({
   ]);
 
   return (
-    <AuthProvider initialUser={user}>
+    <AuthProvider
+      initialUser={user}
+      inProcessHostMode={env.VIBE_IN_PROCESS_HOST}
+    >
       <KeyboardShortcutsProvider>
         <SidebarProvider>
           <GlobalTerminalProvider>
