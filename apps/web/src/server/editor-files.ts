@@ -79,6 +79,79 @@ export async function listWorktreeTree({
   };
 }
 
+/** Max recursion depth when probing a directory for documentation files. */
+const DOC_PROBE_MAX_DEPTH = 24;
+
+/**
+ * True when `absDir` (or any non-hidden descendant) contains at least one
+ * file matching `isDoc`. Walks files first and bails on the first hit so a
+ * deeply-nested doc short-circuits the scan.
+ */
+async function directoryHasDocs(
+  absDir: string,
+  isDoc: (name: string) => boolean,
+  depth = 0,
+): Promise<boolean> {
+  if (depth > DOC_PROBE_MAX_DEPTH) return false;
+
+  let dirents;
+  try {
+    dirents = await readdir(absDir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+
+  const subdirs: string[] = [];
+  for (const d of dirents) {
+    if (HIDDEN_DIRS.has(d.name)) continue;
+    if (d.isDirectory()) {
+      subdirs.push(path.join(absDir, d.name));
+    } else if (isDoc(d.name)) {
+      return true;
+    }
+  }
+
+  for (const sub of subdirs) {
+    if (await directoryHasDocs(sub, isDoc, depth + 1)) return true;
+  }
+  return false;
+}
+
+/**
+ * Like {@link listWorktreeTree} but tailored for the Local docs browser:
+ * keeps only files whose name matches one of `docExtensions` and only the
+ * subdirectories that contain at least one such file somewhere underneath,
+ * so folders with no documentation are never shown to users.
+ */
+export async function listWorktreeDocsTree({
+  worktreePath,
+  relPath,
+  docExtensions,
+}: {
+  worktreePath: string;
+  relPath: string;
+  docExtensions: readonly string[];
+}): Promise<WorktreeTreeDTO> {
+  const base = await listWorktreeTree({ worktreePath, relPath });
+  const isDoc = (name: string): boolean => {
+    const lower = name.toLowerCase();
+    return docExtensions.some((ext) => lower.endsWith(ext.toLowerCase()));
+  };
+
+  const entries: WorktreeEntryDTO[] = [];
+  for (const entry of base.entries) {
+    if (entry.kind === "file") {
+      if (isDoc(entry.name)) entries.push(entry);
+    } else if (
+      await directoryHasDocs(resolveSafe(worktreePath, entry.path), isDoc)
+    ) {
+      entries.push(entry);
+    }
+  }
+
+  return { path: base.path, entries };
+}
+
 function looksBinary(buffer: Buffer): boolean {
   const sample = buffer.subarray(0, Math.min(buffer.length, 8000));
   for (let i = 0; i < sample.length; i++) {

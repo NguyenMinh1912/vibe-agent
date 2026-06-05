@@ -5,6 +5,7 @@ import { PROTOCOL_VERSION } from "@vibe/host-protocol";
 import * as ciCdHost from "@/server/ci-cd/host";
 import { openInVSCode } from "@/server/editor";
 import {
+  listWorktreeDocsTree,
   listWorktreeTree,
   readWorktreeFile,
   writeWorktreeFile,
@@ -156,6 +157,7 @@ export const inProcessHostClient: HostClient = {
 
   // ---- Worktree file editor -------------------------------------------
   listWorktreeTree,
+  listWorktreeDocsTree,
   readWorktreeFile,
   writeWorktreeFile,
 
