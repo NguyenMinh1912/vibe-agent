@@ -68,3 +68,27 @@ export async function linkUploadsToComment(
     )
     .returning();
 }
+
+// Links a set of still-unattached uploads owned by `userId` to an issue
+// (images embedded in its description). Same owner + still-unlinked scoping
+// as the comment variant, so re-saving a description leaves already-linked
+// uploads untouched and a foreign id is a no-op. Returns the linked rows.
+export async function linkUploadsToIssue(
+  uploadIds: string[],
+  issueId: string,
+  userId: string,
+): Promise<UploadAttachment[]> {
+  if (uploadIds.length === 0) return [];
+  return db
+    .update(uploadAttachments)
+    .set({ issueId })
+    .where(
+      and(
+        inArray(uploadAttachments.id, uploadIds),
+        eq(uploadAttachments.uploadedBy, userId),
+        isNull(uploadAttachments.commentId),
+        isNull(uploadAttachments.issueId),
+      ),
+    )
+    .returning();
+}

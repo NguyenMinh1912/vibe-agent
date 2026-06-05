@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { Editor } from "@tiptap/react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 
+import { uploadImageRequest } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 import { buildExtensions } from "./extensions";
@@ -53,6 +55,29 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function imageFilesFrom(list: FileList | null | undefined): File[] {
+  if (!list) return [];
+  return Array.from(list).filter((f) => f.type.startsWith("image/"));
+}
+
+// Uploads each image and inserts it as an image node at the current
+// selection once it resolves. The stored `src` is the upload's URL, so the
+// bytes are fetched on demand (and access-controlled) rather than inlined.
+async function uploadAndInsertImages(editor: Editor, files: File[]) {
+  for (const file of files) {
+    try {
+      const upload = await uploadImageRequest(file);
+      editor
+        .chain()
+        .focus()
+        .setImage({ src: upload.url, alt: upload.filename })
+        .run();
+    } catch (err) {
+      console.error("Image upload failed", err);
+    }
+  }
+}
+
 export function RichTextEditor({
   value,
   onChange,
@@ -67,6 +92,9 @@ export function RichTextEditor({
   projectId,
 }: RichTextEditorProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // Read inside the post-mount paste/drop handlers (which are created once in
+  // the editor config and can't close over `editor` directly).
+  const editorRef = useRef<Editor | null>(null);
 
   const slashSuggestion = useMemo(() => buildSlashSuggestion(), []);
   // The suggestion config is built once when the editor mounts so prop
@@ -102,6 +130,26 @@ export function RichTextEditor({
       attributes: {
         class: cn("rte-content", contentClassName),
       },
+      handlePaste: (_view, event) => {
+        const ed = editorRef.current;
+        if (!ed?.isEditable) return false;
+        const files = imageFilesFrom(event.clipboardData?.files);
+        if (files.length === 0) return false;
+        // Intercept image paste: upload and insert as an image node instead
+        // of letting ProseMirror drop a base64 data URI into the doc.
+        event.preventDefault();
+        void uploadAndInsertImages(ed, files);
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const ed = editorRef.current;
+        if (!ed?.isEditable) return false;
+        const files = imageFilesFrom(event.dataTransfer?.files);
+        if (files.length === 0) return false;
+        event.preventDefault();
+        void uploadAndInsertImages(ed, files);
+        return true;
+      },
     },
     onUpdate({ editor }) {
       if (!onChange) return;
@@ -112,6 +160,10 @@ export function RichTextEditor({
       onBlur?.();
     },
   });
+
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   // Sync external value into the editor when it changes from outside.
   useEffect(() => {

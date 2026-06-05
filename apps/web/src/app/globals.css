@@ -758,6 +758,20 @@
   border: 1px solid var(--border);
 }
 
+.rte-content .rte-image,
+.rte-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  margin: 0.25rem 0;
+}
+/* Selected image outline when editing. */
+.rte-content img.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .rte-content pre,
 .rte-content .rte-code-block {
   font-family: var(--font-mono);

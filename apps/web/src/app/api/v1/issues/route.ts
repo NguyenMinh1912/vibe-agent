@@ -35,6 +35,6 @@ export const POST = handler(async (req) => {
     input.projectId,
     "edit",
   );
-  const issue = await createIssue(input);
+  const issue = await createIssue(input, session.user.id);
   return created(issue);
 });

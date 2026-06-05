@@ -15,6 +15,7 @@ import {
   findUploadById,
   insertUpload,
   linkUploadsToComment,
+  linkUploadsToIssue,
   listUploadsByComment,
   listUploadsByCommentIds,
 } from "./upload.repository";
@@ -90,6 +91,36 @@ export async function linkCommentUploads(
   userId: string,
 ): Promise<void> {
   await linkUploadsToComment(uploadIds, commentId, userId);
+}
+
+// Matches the upload ids embedded in rich-text content as
+// `/api/v1/uploads/<uuid>` (the src of pasted/dropped description images).
+const UPLOAD_URL_RE =
+  /\/api\/v1\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+export function extractUploadIdsFromContent(
+  content: string | null | undefined,
+): string[] {
+  if (!content) return [];
+  const ids = new Set<string>();
+  for (const match of content.matchAll(UPLOAD_URL_RE)) {
+    ids.add(match[1].toLowerCase());
+  }
+  return [...ids];
+}
+
+// Links every upload referenced in an issue description to that issue, so
+// anyone who can view the issue can also fetch the image bytes. Best-effort:
+// owner-scoped linking means a foreign or already-linked id is silently
+// skipped. Called whenever a description is created or edited.
+export async function linkIssueDescriptionUploads(
+  issueId: string,
+  description: string | null | undefined,
+  userId: string,
+): Promise<void> {
+  const ids = extractUploadIdsFromContent(description);
+  if (ids.length === 0) return;
+  await linkUploadsToIssue(ids, issueId, userId);
 }
 
 export async function getCommentAttachments(
