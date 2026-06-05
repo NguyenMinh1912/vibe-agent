@@ -119,8 +119,13 @@ function buildSpawn(web: WebLocation): {
       cwd: web.workspaceRoot,
     };
   }
+  // Release mode: run under the same Node that's executing this CLI. In a
+  // release install that's the bundled `runtime/bin/node` (the launcher and
+  // installer invoke cli.js with it), so the web app never depends on the
+  // user's PATH `node`. start-prod.mjs re-spawns with `process.execPath`,
+  // carrying the bundled Node through to the Next.js server.
   return {
-    cmd: "node",
+    cmd: process.execPath,
     args: ["scripts/start-prod.mjs"],
     cwd: web.appDir,
   };
