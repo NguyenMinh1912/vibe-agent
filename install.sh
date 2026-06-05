@@ -16,6 +16,7 @@
 #   --version <tag>        Release tag to install (default: latest). Env: VIBE_VERSION.
 #   --bin-dir <path>       Where to put the `vibe` launcher (default ~/.local/bin).
 #   --no-cli               Don't install the `vibe` command onto your PATH.
+#   --no-cache             Ignore any cached release tarball and always download.
 #   --interactive          Run the guided prompt flow instead of zero-config.
 #   -h, --help             Show this help.
 #
@@ -35,6 +36,9 @@
 #   VIBE_VERSION     Release tag to install (same as --version).
 #   VIBE_INSTALL_DIR Install dir (same as --install-dir).
 #   VIBE_BIN_DIR     Where to put the `vibe` launcher (same as --bin-dir).
+#   VIBE_CACHE_DIR   Where to cache downloaded release tarballs
+#                    (default ~/.vibe-agent/cache).
+#   VIBE_NO_CACHE    Set to any value to disable the download cache.
 
 set -euo pipefail
 
@@ -42,8 +46,14 @@ REPO="${VIBE_REPO:-NguyenMinh1912/vibe-agent}"
 VERSION="${VIBE_VERSION:-latest}"
 INSTALL_DIR="${VIBE_INSTALL_DIR:-$HOME/.vibe-agent/app}"
 BIN_DIR="${VIBE_BIN_DIR:-$HOME/.local/bin}"
+CACHE_DIR="${VIBE_CACHE_DIR:-$HOME/.vibe-agent/cache}"
 CLI_NAME="vibe"
 LINK_CLI=1
+# Reuse a previously downloaded release tarball on re-runs; opt out with
+# --no-cache or VIBE_NO_CACHE. Avoids re-fetching the release when an install
+# fails partway (e.g. a missing dependency) and the user re-runs the script.
+USE_CACHE=1
+[ -n "${VIBE_NO_CACHE:-}" ] && USE_CACHE=0
 
 # Args we consume here; the rest pass through to `vibe-agent install`.
 PASSTHROUGH=()
@@ -53,7 +63,7 @@ info() { printf '  %s\n' "$1"; }
 err() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; }
 
 usage() {
-  sed -n '3,37p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,41p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -75,6 +85,8 @@ while [ "$#" -gt 0 ]; do
       BIN_DIR="${1#*=}"; shift ;;
     --no-cli)
       LINK_CLI=0; shift ;;
+    --no-cache)
+      USE_CACHE=0; shift ;;
     -h|--help)
       usage; exit 0 ;;
     *)
@@ -281,31 +293,63 @@ dl_asset() {
   fi
 }
 
-printf '  Downloading %s...\n' "$(bold "$ASSET")"
-if ! dl_asset "$ASSET_URL" "${TMP_DIR}/${ASSET}"; then
-  err "failed to download asset ${ASSET}"
-  info "If the repo is private, set GITHUB_TOKEN to a token with 'repo' read scope."
-  exit 1
+sha256_of() {
+  # $1 = file. Print its SHA-256, preferring sha256sum then shasum.
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+# Fetch the published checksum up front (best-effort) — it's both how we
+# verify a fresh download and how we decide a cached tarball is still good.
+SUM_URL="$(asset_api_url "${ASSET}.sha256")"
+SUM_FILE=""
+if [ -n "$SUM_URL" ] && dl_asset "$SUM_URL" "${TMP_DIR}/${ASSET}.sha256" 2>/dev/null; then
+  SUM_FILE="${TMP_DIR}/${ASSET}.sha256"
 fi
 
-# Checksum is best-effort: verify when the release publishes one.
-SUM_URL="$(asset_api_url "${ASSET}.sha256")"
-if [ -n "$SUM_URL" ] && dl_asset "$SUM_URL" "${TMP_DIR}/${ASSET}.sha256" 2>/dev/null; then
-  printf '  Verifying checksum...\n'
-  expected="$(awk '{print $1}' "${TMP_DIR}/${ASSET}.sha256")"
-  if command -v sha256sum >/dev/null 2>&1; then
-    actual="$(sha256sum "${TMP_DIR}/${ASSET}" | awk '{print $1}')"
-  else
-    actual="$(shasum -a 256 "${TMP_DIR}/${ASSET}" | awk '{print $1}')"
-  fi
-  if [ "$expected" != "$actual" ]; then
-    err "checksum mismatch for ${ASSET}"
-    info "expected: ${expected}"
-    info "actual:   ${actual}"
+# Returns 0 when $1 matches the published checksum, or when none was
+# published (nothing to verify against).
+checksum_ok() {
+  [ -n "$SUM_FILE" ] || return 0
+  [ "$(awk '{print $1}' "$SUM_FILE")" = "$(sha256_of "$1")" ]
+}
+
+# Cache the release tarball under CACHE_DIR keyed by its (version- and
+# platform-specific) asset name, so re-running after a failed install reuses
+# the download instead of fetching it again.
+CACHED_ASSET="${CACHE_DIR}/${ASSET}"
+
+if [ "$USE_CACHE" -eq 1 ] && [ -f "$CACHED_ASSET" ] && checksum_ok "$CACHED_ASSET"; then
+  printf '  Using cached %s\n' "$(bold "$ASSET")"
+  ASSET_FILE="$CACHED_ASSET"
+else
+  printf '  Downloading %s...\n' "$(bold "$ASSET")"
+  if ! dl_asset "$ASSET_URL" "${TMP_DIR}/${ASSET}"; then
+    err "failed to download asset ${ASSET}"
+    info "If the repo is private, set GITHUB_TOKEN to a token with 'repo' read scope."
     exit 1
   fi
-else
-  info "No .sha256 published for this release — skipping checksum verification."
+  # Checksum is best-effort: verify when the release publishes one.
+  if [ -n "$SUM_FILE" ]; then
+    printf '  Verifying checksum...\n'
+    if ! checksum_ok "${TMP_DIR}/${ASSET}"; then
+      err "checksum mismatch for ${ASSET}"
+      info "expected: $(awk '{print $1}' "$SUM_FILE")"
+      info "actual:   $(sha256_of "${TMP_DIR}/${ASSET}")"
+      exit 1
+    fi
+  else
+    info "No .sha256 published for this release — skipping checksum verification."
+  fi
+  ASSET_FILE="${TMP_DIR}/${ASSET}"
+  # Save the verified tarball to the cache for next time (best-effort; a
+  # read-only or full cache dir must never fail the install).
+  if [ "$USE_CACHE" -eq 1 ] && mkdir -p "$CACHE_DIR" 2>/dev/null; then
+    cp "$ASSET_FILE" "$CACHED_ASSET" 2>/dev/null || true
+  fi
 fi
 
 printf '  Unpacking to %s...\n' "$(bold "$INSTALL_DIR")"
@@ -314,7 +358,7 @@ mkdir -p "$INSTALL_DIR"
 # Resolve to an absolute path so the launcher we generate below keeps
 # working no matter which directory `vibe` is invoked from.
 INSTALL_DIR="$(cd "$INSTALL_DIR" && pwd)"
-tar -xzf "${TMP_DIR}/${ASSET}" -C "$INSTALL_DIR"
+tar -xzf "$ASSET_FILE" -C "$INSTALL_DIR"
 
 CLI_ENTRY="${INSTALL_DIR}/cli.js"
 if [ ! -f "$CLI_ENTRY" ]; then
