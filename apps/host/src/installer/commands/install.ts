@@ -3,7 +3,12 @@ import { randomBytes } from "node:crypto";
 
 import pc from "picocolors";
 
-import { buildPaths, resolveDataDir, type DataPaths } from "../paths";
+import {
+  buildPaths,
+  resolveDataDir,
+  resolveSelfCliPath,
+  type DataPaths,
+} from "../paths";
 import {
   INSTALLER_CONFIG_VERSION,
   readConfig,
@@ -30,6 +35,13 @@ import { startWebApp } from "../web-runner";
 import { ensureWebBuilt } from "../web-build";
 import { writeAutostartUnit, type AutostartPlan } from "../autostart";
 import { checkPrerequisites, summarisePrereqs } from "../prerequisites";
+import { startHostAgent } from "../host-runner";
+import {
+  generateHostKey,
+  seedLocalHost,
+  waitForHostConnected,
+  type GeneratedHostKey,
+} from "../host-seed";
 
 const DB_USER = "vibe";
 const DB_NAME = "vibe_agent";
@@ -70,6 +82,17 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   const answers = await runPromptFlow(overrides, { dataDir: defaultDataDir });
   const paths = buildPaths(answers.dataDir);
   await ensureSkeleton(paths);
+
+  // VIBE-362: pair-mode-by-default. When we have an admin to own it, this
+  // install auto-provisions a "local" host and runs a paired host daemon
+  // so the app works out of the box without manual pairing — and the web
+  // app runs with VIBE_IN_PROCESS_HOST=false (the single supported method).
+  // Without an admin (interactive install that declined one) there's no
+  // owner for the host, so we leave the legacy in-process default in place.
+  const provisionLocalHost = Boolean(answers.adminEmail);
+  const localHostKey: GeneratedHostKey | null = provisionLocalHost
+    ? generateHostKey()
+    : null;
 
   // Resolve where the web app lives before we touch Postgres — if we
   // can't find it, fail early before downloading 30 MB of binaries.
@@ -152,6 +175,9 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
       AUTH_SECRET: authSecret,
       MCP_SECRET_KEY: mcpSecretKey,
       ...(dbPassword ? { POSTGRES_PASSWORD: dbPassword } : {}),
+      // The paired host daemon reads this on start; written now so a later
+      // `vibe-agent start` can bring the daemon up even after --skip-start.
+      ...(localHostKey ? { VIBE_HOST_KEY: localHostKey.plaintext } : {}),
     });
   });
 
@@ -182,6 +208,23 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     );
   }
 
+  // 4b) Provision the auto-paired "local" host (VIBE-362). Owned by the
+  //     admin seeded above; selected as their active host so requests route
+  //     to the paired daemon instead of the in-process fallback.
+  let localHostId: string | null = null;
+  if (provisionLocalHost && localHostKey && answers.adminEmail) {
+    const seed = await reporter.step(
+      `Provisioning local host`,
+      async () =>
+        await seedLocalHost({
+          databaseUrl,
+          ownerEmail: answers.adminEmail!,
+          key: localHostKey,
+        }),
+    );
+    localHostId = seed.hostId;
+  }
+
   // 5) Persist config now that the DB-side work succeeded.
   const config: InstallerConfig = {
     version: INSTALLER_CONFIG_VERSION,
@@ -199,6 +242,7 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
       email: adminSeedResult?.email ?? null,
       seeded: adminSeedResult?.created ?? false,
     },
+    host: { local: localHostId !== null, id: localHostId },
     autostart: { enabled: answers.autostart, kind: null },
     telemetry: { enabled: false },
   };
@@ -264,8 +308,42 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
           mcpSecretKey,
           pidFile: paths.web.pidFile,
           logFile: paths.web.log,
+          // Pair mode is the supported method when we provisioned a local
+          // host — turn off the in-process fallback so routes use the host
+          // daemon and the /hosts UI is reachable (VIBE-362).
+          extraEnv: localHostId ? { VIBE_IN_PROCESS_HOST: "false" } : undefined,
         }),
     );
+
+    // Web is HTTP-ready (startWebApp waited) — now bring up the paired host
+    // daemon and confirm its WS handshake landed.
+    if (localHostId && localHostKey) {
+      const connected = await reporter.step(
+        "Starting local host agent",
+        async (note) => {
+          const pid = await startHostAgent({
+            nodePath: process.execPath,
+            cliPath: resolveSelfCliPath(),
+            hostKey: localHostKey.plaintext,
+            webUrl: `http://localhost:${answers.webPort}`,
+            dbPath: paths.host.dbFile,
+            pidFile: paths.host.pidFile,
+            logFile: paths.host.log,
+          });
+          note(`pid ${pid}; waiting for connection…`);
+          return await waitForHostConnected({
+            databaseUrl,
+            hostId: localHostId!,
+          });
+        },
+      );
+      if (!connected) {
+        reporter.warn(
+          `Local host did not connect yet — it will keep retrying. ` +
+            `Check ${paths.host.log} if it stays disconnected.`,
+        );
+      }
+    }
   }
 
   printSummary({
@@ -277,15 +355,6 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     usingEmbedded,
     autostartPlan,
   });
-}
-
-function resolveSelfCliPath(): string {
-  // process.argv[1] points at the JS that's running us. In an `npx
-  // vibe-agent` install that's `<npm cache>/.../dist/cli.js`. In dev
-  // (`node apps/host/dist/cli.js install`) it points at the
-  // already-correct path. Either way, the absolute path is safe to
-  // embed in the systemd ExecStart line.
-  return process.argv[1] ?? "vibe-agent";
 }
 
 async function ensureSkeleton(paths: DataPaths): Promise<void> {
@@ -306,7 +375,8 @@ function printSummary(args: {
   usingEmbedded: boolean;
   autostartPlan: AutostartPlan | null;
 }): void {
-  const { paths, answers, webPid, adminSeed, usingEmbedded, autostartPlan } = args;
+  const { paths, answers, config, webPid, adminSeed, usingEmbedded, autostartPlan } =
+    args;
   process.stdout.write("\n");
   const header = webPid !== null
     ? pc.bold(pc.green("vibe-agent is running."))
@@ -325,6 +395,13 @@ function printSummary(args: {
     process.stdout.write(
       `    ${pc.dim("postgres ")}${pc.italic("external (DATABASE_URL in secrets.env)")}\n`,
     );
+  }
+  if (config.host.local) {
+    const hostState =
+      webPid !== null
+        ? `${pc.dim("local")} ${pc.dim("(paired)")}`
+        : `${pc.dim("local")} ${pc.italic("(not started)")}`;
+    process.stdout.write(`    ${pc.dim("host     ")}${hostState}\n`);
   }
   process.stdout.write(`    ${pc.dim("data     ")}${paths.root}\n\n`);
 

@@ -5,6 +5,7 @@ import { readConfig } from "../config-store";
 import { stopPostgres } from "../postgres/manager";
 import { createReporter } from "../reporter";
 import { stopWebApp } from "../web-runner";
+import { stopHostAgent } from "../host-runner";
 
 export async function runStop(overrides: { dataDir?: string }): Promise<void> {
   const reporter = createReporter();
@@ -15,7 +16,15 @@ export async function runStop(overrides: { dataDir?: string }): Promise<void> {
     process.exit(1);
   }
 
-  // Web first so it cleanly drops its DB connection pool before pg
+  // Host daemon first so it stops issuing RPCs / draining its outbox
+  // before the web app (its WS peer) goes away.
+  if (config.host.local) {
+    await reporter.step("Stopping local host agent", async (note) => {
+      await stopHostAgent({ pidFile: paths.host.pidFile, onProgress: note });
+    });
+  }
+
+  // Web next so it cleanly drops its DB connection pool before pg
   // goes away.
   await reporter.step("Stopping web app", async (note) => {
     await stopWebApp({ pidFile: paths.web.pidFile, onProgress: note });

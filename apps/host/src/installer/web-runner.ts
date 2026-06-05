@@ -182,7 +182,7 @@ export async function stopWebApp(opts: {
  * lone pid if the kernel rejects the group form (e.g. the leader is
  * gone but children remain — process.kill(-pgid) returns ESRCH then).
  */
-function signalGroup(pgid: number, signal: NodeJS.Signals): boolean {
+export function signalGroup(pgid: number, signal: NodeJS.Signals): boolean {
   try {
     process.kill(-pgid, signal);
     return true;
@@ -208,7 +208,7 @@ function signalGroup(pgid: number, signal: NodeJS.Signals): boolean {
   }
 }
 
-function isGroupAlive(pgid: number): boolean {
+export function isGroupAlive(pgid: number): boolean {
   try {
     process.kill(-pgid, 0);
     return true;

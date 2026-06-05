@@ -83,16 +83,17 @@ const EnvSchema = z
       .default("true")
       .transform((v) => v === "true"),
 
-    // VIBE-357: in-process host mode. A self-hosted install (install.sh,
-    // standalone deployment) runs the web app on the same machine the user
-    // works on — the web server's filesystem IS the user's filesystem — so
-    // host-side calls can safely run in-process and the user never has to
-    // pair a separate host to use the app. When on, routes that would
+    // VIBE-357 / VIBE-362: in-process host mode. When on, routes that would
     // otherwise hard-require a configured host (filesystem browse /
     // create-folder, and thus project creation) fall back to the in-process
-    // client instead of rejecting with `HOST_NOT_CONFIGURED`.
+    // client instead of rejecting with `HOST_NOT_CONFIGURED`, and the /hosts
+    // UI is hidden — the web server's filesystem IS the user's machine.
     //
-    // Defaults `true` for self-hosted; a multi-tenant SaaS deployment MUST
+    // Defaults `true` so a bare co-located web process (dev, an install that
+    // declined an admin) stays usable without pairing. The install.sh flow
+    // no longer relies on this: it auto-provisions a paired "local" host and
+    // runs the web app with VIBE_IN_PROCESS_HOST=false (pair mode is the one
+    // supported method — VIBE-362). A multi-tenant SaaS deployment MUST also
     // set this `false` (alongside VIBE_ALLOW_LOCAL_INSTALL=false) so users
     // can't browse the web server's filesystem (the VIBE-169 guarantee).
     VIBE_IN_PROCESS_HOST: z

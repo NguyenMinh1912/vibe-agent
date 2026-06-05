@@ -40,6 +40,8 @@ export type DataPaths = {
   host: {
     root: string;
     dbFile: string;
+    log: string;
+    pidFile: string;
   };
 };
 
@@ -67,6 +69,19 @@ export function buildPaths(dataDir: string): DataPaths {
     host: {
       root: join(dataDir, "host"),
       dbFile: join(dataDir, "host", "host.db"),
+      log: join(dataDir, "host", "host.log"),
+      pidFile: join(dataDir, "host", "host.pid"),
     },
   };
+}
+
+/**
+ * Absolute path to the cli.js that is currently executing us. In an
+ * `npx vibe-agent` / release install that's `<install-dir>/cli.js`; in
+ * dev it's `apps/host/dist/cli.js`. Used to (re)spawn long-lived
+ * children — the paired host daemon, the systemd ExecStart line — under
+ * the same Node + bundle that ran the installer.
+ */
+export function resolveSelfCliPath(): string {
+  return process.argv[1] ?? "vibe-agent";
 }

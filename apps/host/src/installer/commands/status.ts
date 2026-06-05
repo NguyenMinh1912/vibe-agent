@@ -5,6 +5,7 @@ import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig } from "../config-store";
 import { readPidFile } from "../postgres/manager";
 import { getWebStatus } from "../web-runner";
+import { getHostStatus } from "../host-runner";
 import { cliName } from "../cli-name";
 
 export async function runStatus(overrides: {
@@ -57,6 +58,23 @@ export async function runStatus(overrides: {
     }
   } else {
     process.stdout.write(`  postgres         ${pc.dim("external")}\n`);
+  }
+
+  if (config.host.local) {
+    const hostStatus = await getHostStatus(paths.host.pidFile);
+    if (hostStatus.running) {
+      process.stdout.write(
+        `  host             ${pc.green("running")} pid=${hostStatus.pid} ${pc.dim("(local, paired)")}\n`,
+      );
+    } else if (hostStatus.pid !== null) {
+      process.stdout.write(
+        `  host             ${pc.yellow("stale pid")} ${hostStatus.pid} ${pc.dim("(local)")}\n`,
+      );
+    } else {
+      process.stdout.write(
+        `  host             ${pc.yellow("stopped")} ${pc.dim("(local)")}\n`,
+      );
+    }
   }
 
   if (config.admin.email) {
