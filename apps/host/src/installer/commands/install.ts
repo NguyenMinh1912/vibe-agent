@@ -40,24 +40,6 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
     `${pc.bold(pc.cyan("vibe-agent installer"))} — setting up vibe-agent on this machine\n`,
   );
 
-  // Fail fast on missing prereqs — every subsequent step assumes these.
-  const prereqs = await checkPrerequisites();
-  const { ok, failed } = summarisePrereqs(prereqs);
-  for (const r of prereqs) {
-    const mark = r.ok ? pc.green("✓") : pc.red("✗");
-    const detail = r.detail ? pc.dim(` (${r.detail})`) : "";
-    reporter.log(`  ${mark} ${r.name}${detail}`);
-  }
-  if (!ok) {
-    reporter.log("");
-    reporter.fail("missing prerequisites — install the items above and re-run:");
-    for (const f of failed) {
-      if (f.hint) reporter.log(`    ${pc.cyan(f.hint)}`);
-    }
-    process.exit(1);
-  }
-  reporter.log("");
-
   const defaultDataDir = resolveDataDir(overrides.dataDir);
   const provisionalPaths = buildPaths(defaultDataDir);
 
@@ -99,6 +81,28 @@ export async function runInstall(overrides: InstallFlagOverrides): Promise<void>
   let databaseUrl: string;
   let dbPassword: string | null = null;
   const usingEmbedded = answers.deploymentMode !== "custom";
+
+  // Gate on prerequisites now that we know how this install will actually run:
+  // a prebuilt release needs no pnpm, and an external DB needs no unzip/tar-xz.
+  const prereqs = await checkPrerequisites({
+    webMode: web.mode,
+    needEmbeddedPostgres: usingEmbedded,
+  });
+  const { ok, failed } = summarisePrereqs(prereqs);
+  for (const r of prereqs) {
+    const mark = r.ok ? pc.green("✓") : pc.red("✗");
+    const detail = r.detail ? pc.dim(` (${r.detail})`) : "";
+    reporter.log(`  ${mark} ${r.name}${detail}`);
+  }
+  if (!ok) {
+    reporter.log("");
+    reporter.fail("missing prerequisites — install the items above and re-run:");
+    for (const f of failed) {
+      if (f.hint) reporter.log(`    ${pc.cyan(f.hint)}`);
+    }
+    process.exit(1);
+  }
+  reporter.log("");
 
   if (usingEmbedded) {
     const { password } = await reporter.step(
