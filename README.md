@@ -46,13 +46,19 @@ not stored anywhere else.
 
 ### Host prerequisites
 
-Just two, and `install.sh` checks them up front with a fix hint:
+`install.sh` checks these up front and, when a package manager is available
+(`apt-get`, `dnf`/`yum`, `pacman`, `zypper`, `apk`, or `brew`), installs any
+that are missing automatically — so on a fresh box you usually don't install
+anything by hand:
 
-| Tool | Version | Install (Ubuntu / WSL2) |
-| ---- | ------- | ----------------------- |
-| curl | any | `sudo apt-get install -y curl` |
-| tar | any | `sudo apt-get install -y tar` |
-| [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | follow upstream — needed at runtime, not install time |
+| Tool | Version | Used for | Install (Ubuntu / WSL2) |
+| ---- | ------- | -------- | ----------------------- |
+| curl | any | downloading the release | `sudo apt-get install -y curl` |
+| tar | any | unpacking the release | `sudo apt-get install -y tar` |
+| git | any | per-issue worktrees | `sudo apt-get install -y git` |
+| unzip | any | embedded-Postgres extractor | `sudo apt-get install -y unzip` |
+| xz | any | `tar -J` for embedded Postgres | `sudo apt-get install -y xz-utils` |
+| [Claude Code CLI](https://github.com/anthropics/claude-code) | latest | running agent sessions | follow upstream — needed at runtime, not install time |
 
 You do **not** need Node.js — the release bundles its own pinned Node runtime
 (`runtime/bin/node`) and the installed app runs entirely on it, so it never

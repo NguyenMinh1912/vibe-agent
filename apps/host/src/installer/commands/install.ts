@@ -36,8 +36,9 @@ const DB_NAME = "vibe_agent";
 
 export async function runInstall(overrides: InstallFlagOverrides): Promise<void> {
   const reporter = createReporter();
+  const cli = cliName();
   reporter.log(
-    `${pc.bold(pc.cyan("vibe-agent installer"))} — setting up vibe-agent on this machine\n`,
+    `${pc.bold(pc.cyan(`${cli} installer`))} — setting up ${cli} on this machine\n`,
   );
 
   const defaultDataDir = resolveDataDir(overrides.dataDir);
