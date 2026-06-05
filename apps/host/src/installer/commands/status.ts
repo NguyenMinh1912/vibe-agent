@@ -5,6 +5,7 @@ import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig } from "../config-store";
 import { readPidFile } from "../postgres/manager";
 import { getWebStatus } from "../web-runner";
+import { cliName } from "../cli-name";
 
 export async function runStatus(overrides: {
   dataDir?: string;
@@ -13,7 +14,7 @@ export async function runStatus(overrides: {
   const config = await readConfig(paths.configFile);
   if (!config) {
     process.stdout.write(
-      `${pc.red("✗")} no install at ${paths.root} (run ${pc.bold("pnpm vibe install")})\n`,
+      `${pc.red("✗")} no install at ${paths.root} (run ${pc.bold(`${cliName()} install`)})\n`,
     );
     process.exit(1);
   }

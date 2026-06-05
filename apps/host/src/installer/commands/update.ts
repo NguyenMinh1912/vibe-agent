@@ -7,6 +7,7 @@ import pc from "picocolors";
 import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig, readSecretsEnv } from "../config-store";
 import { createReporter } from "../reporter";
+import { cliName } from "../cli-name";
 import { locateWeb, type WebLocation } from "../web-locator";
 import { ensureWebBuilt } from "../web-build";
 import { runMigrations } from "../migrate";
@@ -45,7 +46,7 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
   if (!config) {
     reporter.fail(
       `no install detected at ${paths.root}. Run ` +
-        `${pc.bold("pnpm vibe install")} first.`,
+        `${pc.bold(`${cliName()} install`)} first.`,
     );
     process.exit(1);
   }
@@ -164,7 +165,7 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
   if (opts.noRestart) {
     reporter.warn(
       `Skipping web app restart (per --no-restart). Run ` +
-        `${pc.bold("pnpm vibe start")} when ready.`,
+        `${pc.bold(`${cliName()} start`)} when ready.`,
     );
   } else if (previouslyRunning) {
     const pid = await reporter.step(
@@ -184,7 +185,7 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
   } else {
     reporter.log(
       pc.dim(
-        `  Web app left stopped. Run ${pc.bold("pnpm vibe start")} when ready.`,
+        `  Web app left stopped. Run ${pc.bold(`${cliName()} start`)} when ready.`,
       ),
     );
   }

@@ -10,6 +10,7 @@ import { stopPostgres } from "../postgres/manager";
 import { stopWebApp } from "../web-runner";
 import { uninstallAutostart } from "../autostart";
 import { createReporter } from "../reporter";
+import { cliName } from "../cli-name";
 
 export type UninstallArgs = {
   dataDir?: string;
@@ -92,9 +93,7 @@ export async function runUninstall(args: UninstallArgs): Promise<void> {
       await rm(paths.root, { recursive: true, force: true });
     });
   } else {
-    // Match the command name this machine was set up with (install.sh sets
-    // VIBE_CLI_NAME on the launcher); fall back to `pnpm vibe` in the workspace.
-    const cli = process.env.VIBE_CLI_NAME?.trim() || "pnpm vibe";
+    const cli = cliName();
     reporter.log(
       `\n  ${pc.dim("Data directory left in place:")} ${paths.root}\n` +
         `  ${pc.dim("To wipe it: ")} ${pc.cyan(`${cli} uninstall --purge --yes`)}\n`,
