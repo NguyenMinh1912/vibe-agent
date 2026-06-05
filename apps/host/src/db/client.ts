@@ -1,14 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 
-import Database from "better-sqlite3";
-
 import { createLogger } from "../lib/log";
 import { runMigrations } from "./migrations";
+import { openSqlite, type HostDatabase } from "./sqlite";
 
 const log = createLogger("db");
 
-let cached: Database.Database | null = null;
+let cached: HostDatabase | null = null;
 let cachedPath: string | null = null;
 
 /**
@@ -27,13 +26,13 @@ export function resolveDbPath(): string {
 // migrations. Idempotent — safe to call once at boot. Crashes on failure
 // because there is no recovery path: without the DB, the host cannot
 // safely persist agent events.
-export function openHostDb(path?: string): Database.Database {
+export function openHostDb(path?: string): HostDatabase {
   if (cached) return cached;
 
   const dbPath = path ?? resolveDbPath();
   mkdirSync(dirname(dbPath), { recursive: true });
 
-  const db = new Database(dbPath);
+  const db = openSqlite(dbPath);
   // WAL gives us concurrent readers + a single writer without lock storms,
   // which matches the "runner writes, relay reads" access pattern.
   db.pragma("journal_mode = WAL");
@@ -60,7 +59,7 @@ export function closeHostDb(): void {
   cachedPath = null;
 }
 
-export function getHostDb(): Database.Database {
+export function getHostDb(): HostDatabase {
   if (!cached) {
     throw new Error(
       "Host DB has not been opened — call openHostDb() during bootstrap",

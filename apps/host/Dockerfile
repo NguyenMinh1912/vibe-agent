@@ -11,15 +11,14 @@
 #   docker build -f apps/host/Dockerfile -t vibe-agent:host .
 
 # ---------- Base image ----------
-# Debian slim gives a glibc base that better-sqlite3's and node-pty's
-# prebuilt binaries resolve cleanly against, and the runtime tools the
-# host shells out to (git, gh, claude) all install via apt or npm here.
-FROM node:20-bookworm-slim AS base
+# Debian slim gives a glibc base that node-pty's prebuilt binary resolves
+# cleanly against, and the runtime tools the host shells out to (git, gh,
+# claude) all install via apt or npm here. Node 22 is the floor — the
+# host's SQLite layer uses the built-in `node:sqlite` (VIBE-350).
+FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-# Pin pnpm to a version that supports both Node 20 and lockfile v9.
-# Corepack's "latest" pnpm now requires Node 22+, so leaving this
-# unpinned breaks the build.
+# Pin pnpm to a known-good version (lockfile v9) for reproducible builds.
 ARG PNPM_VERSION=10.30.2
 RUN corepack enable \
  && corepack prepare pnpm@${PNPM_VERSION} --activate
@@ -27,12 +26,10 @@ WORKDIR /app
 
 # ---------- Dependencies ----------
 # Install the full workspace (incl. devDeps) so we can build the host
-# bundle with tsup. better-sqlite3 may need to compile from source when
-# no prebuilt is available — keep python3/make/g++ around for that.
+# bundle with tsup. No native toolchain needed — the only native dep is
+# node-pty, which ships a prebuilt binary inside its npm package, and
+# SQLite is Node's built-in `node:sqlite` (VIBE-350).
 FROM base AS deps
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 make g++ \
- && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/host/package.json ./apps/host/
 COPY apps/web/package.json ./apps/web/
@@ -42,8 +39,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 # ---------- Build ----------
 # tsup bundles @vibe/host-protocol (noExternal) and emits dist/cli.js
-# with a node shebang. External runtime deps (better-sqlite3, ws, hono,
-# @hono/node-server, zod) are resolved from node_modules at runtime.
+# with a node shebang. External runtime deps (ws, hono, @hono/node-server,
+# zod) are resolved from node_modules at runtime.
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/host/node_modules ./apps/host/node_modules
@@ -59,9 +56,6 @@ RUN pnpm --filter vibe-agent build
 # dist/cli.js, etc.) so the runtime image only carries what the bundle
 # actually requires.
 FROM base AS prod-deps
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 make g++ \
- && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/host/package.json ./apps/host/
 COPY apps/web/package.json ./apps/web/
@@ -70,7 +64,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod --filter vibe-agent...
 
 # ---------- Runtime ----------
-FROM node:20-bookworm-slim AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app/apps/host
 
 # Runtime tools the host shells out to via child_process:
@@ -114,10 +108,9 @@ ENV NODE_ENV=production \
     HOST_DB_PATH=/data/host.db \
     CLAUDE_BIN=claude
 
-# Bundled CLI + the production node_modules it resolves at runtime.
-# better-sqlite3's compiled .node binding is in apps/host/node_modules
-# and was built against the same node:20-bookworm-slim base, so it
-# loads cleanly here without a rebuild.
+# Bundled CLI + the production node_modules it resolves at runtime. The
+# only native dep is node-pty (prebuilt binary shipped in its package);
+# SQLite is Node's built-in `node:sqlite`, so nothing here is compiled.
 COPY --from=builder   /app/apps/host/dist          ./dist
 COPY --from=prod-deps /app/node_modules            /app/node_modules
 COPY --from=prod-deps /app/apps/host/node_modules  ./node_modules

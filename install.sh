@@ -4,7 +4,7 @@
 #
 # Downloads a prebuilt release tarball and runs the bundled installer. No
 # source clone, no pnpm, no build on this machine — the only host
-# prerequisites are Node 20+, curl, and tar.
+# prerequisites are Node 22+, curl, and tar.
 #
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash -s -- --interactive
@@ -88,12 +88,12 @@ require_cmd() {
 
 require_cmd curl "Install it with your package manager (e.g. sudo apt-get install -y curl)."
 require_cmd tar "Install it with your package manager (e.g. sudo apt-get install -y tar)."
-require_cmd node "Install Node 20+ (use nvm: nvm install 20 && nvm use 20)."
+require_cmd node "Install Node 22+ (use nvm: nvm install 22 && nvm use 22)."
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  err "Node 20+ is required (found $(node --version 2>/dev/null || echo 'unknown'))."
-  info "Install a newer Node, e.g.: nvm install 20 && nvm use 20"
+if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+  err "Node 22+ is required (found $(node --version 2>/dev/null || echo 'unknown'))."
+  info "Install a newer Node, e.g.: nvm install 22 && nvm use 22"
   exit 1
 fi
 

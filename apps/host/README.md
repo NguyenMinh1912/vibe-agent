@@ -39,7 +39,7 @@ modal still works for those. Hide the wizard with
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - `git` and `claude` (the [Claude Code CLI](https://github.com/anthropics/claude-code)) on `PATH`
 - `gh` if you want PR creation
 - PTY support is bundled (the prebuilt `node-pty` addon) — no system
