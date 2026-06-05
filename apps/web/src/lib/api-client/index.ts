@@ -107,6 +107,10 @@ export {
   saveWorktreeFileRequest,
 } from "./editor-files";
 export {
+  getProjectFileRequest,
+  getProjectFileTreeRequest,
+} from "./project-files";
+export {
   listIssueDocsRequest,
   saveIssueDocRequest,
 } from "./docs";

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import {
-  BookText,
   ChevronRight,
   CircleDashed,
   CircleDot,
+  Cloud,
   FolderKanban,
   GitPullRequest,
+  HardDrive,
   Layers,
   MessageSquare,
   PlayCircle,
@@ -17,6 +18,7 @@ import {
 import { useState } from "react";
 
 import { ProjectCirclesNav } from "@/components/features/circles/project-circles-nav";
+import { ProjectDocsNav } from "@/components/layout/project-docs-nav";
 import { CreateProjectDialog } from "@/components/features/projects/create-project-dialog";
 import {
   Tooltip,
@@ -119,6 +121,9 @@ function ProjectNavItem({
 
   const circlesPath = `${basePath}/circles`;
   const circlesActive = isSidebarLinkActive(pathname, circlesPath);
+  const docsBasePath = `/docs/${project.key}`;
+  const docsLocalPath = `${docsBasePath}/local`;
+  const docsActive = isSidebarLinkActive(pathname, docsBasePath);
   const subItems: SidebarNavItem[] = [
     { href: basePath, label: "Issues", icon: CircleDot },
     {
@@ -129,7 +134,8 @@ function ProjectNavItem({
     { href: `${basePath}/chat`, label: "Chat", icon: MessageSquare },
     { href: circlesPath, label: "Circles", icon: CircleDashed },
     { href: `${basePath}/ci-cd`, label: "CI/CD", icon: PlayCircle },
-    { href: `/docs/${project.key}`, label: "Docs", icon: BookText },
+    { href: docsBasePath, label: "Remote docs", icon: Cloud },
+    { href: docsLocalPath, label: "Local docs", icon: HardDrive },
     { href: `${basePath}/settings`, label: "Settings", icon: Settings },
   ];
 
@@ -230,7 +236,14 @@ function ProjectNavItem({
                 pathname={pathname}
                 active={circlesActive}
               />
-            ) : (
+            ) : item.href === docsBasePath ? (
+              <ProjectDocsNav
+                key={item.href}
+                projectKey={project.key}
+                pathname={pathname}
+                active={docsActive}
+              />
+            ) : item.href === docsLocalPath ? null : (
               <SidebarLink
                 key={item.href}
                 item={item}
