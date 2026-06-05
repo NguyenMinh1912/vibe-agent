@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { useAuth } from "@/components/features/auth";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
@@ -41,8 +42,16 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/ai-providers", label: "AI Providers", icon: Cpu },
   { href: "/mcp-servers", label: "MCP Servers", icon: Plug },
-  { href: "/hosts", label: "Hosts", icon: Server },
 ];
+
+// The Hosts page only matters in paired-host mode. In in-process mode
+// (the install.sh default, VIBE_IN_PROCESS_HOST) there's nothing to
+// pair, so hide it to avoid distracting the user (VIBE-360).
+const hostsNavItem: SidebarNavItem = {
+  href: "/hosts",
+  label: "Hosts",
+  icon: Server,
+};
 
 const favorites: SidebarNavItem[] = [
   { href: "/issues?fav=triage", label: "Triage", icon: Star },
@@ -60,6 +69,11 @@ export function SidebarContent({
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
+  const { inProcessHostMode } = useAuth();
+
+  const navItems = inProcessHostMode
+    ? primaryNav
+    : [...primaryNav, hostsNavItem];
 
   return (
     <>
@@ -67,13 +81,15 @@ export function SidebarContent({
         <SidebarWorkspace collapsed={collapsed} />
       </div>
 
-      <div className={cn("pt-2", collapsed ? "px-2" : "px-3")}>
-        <SidebarHostSelector
-          hosts={hosts}
-          activeHostId={activeHostId}
-          collapsed={collapsed}
-        />
-      </div>
+      {!inProcessHostMode && (
+        <div className={cn("pt-2", collapsed ? "px-2" : "px-3")}>
+          <SidebarHostSelector
+            hosts={hosts}
+            activeHostId={activeHostId}
+            collapsed={collapsed}
+          />
+        </div>
+      )}
 
       <div className={cn("pt-3", collapsed ? "px-2" : "px-3")}>
         {collapsed ? (
@@ -110,7 +126,7 @@ export function SidebarContent({
         )}
       >
         <SidebarSection
-          items={primaryNav}
+          items={navItems}
           pathname={pathname}
           collapsed={collapsed}
         />
