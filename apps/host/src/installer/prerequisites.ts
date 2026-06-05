@@ -12,17 +12,34 @@ export type Prerequisite = {
 };
 
 /**
- * Runs all checks in parallel and returns the full list, including
- * successes. Callers decide whether any failures should block.
+ * What this install actually needs, so we only gate on the tools the chosen
+ * path will use. A prebuilt release install never builds (no pnpm), and the
+ * embedded-Postgres extractor (unzip + tar -J) is irrelevant with an external
+ * database.
  */
-export async function checkPrerequisites(): Promise<Prerequisite[]> {
-  return await Promise.all([
-    checkNode(),
-    checkPnpm(),
-    checkUnzip(),
-    checkTarXz(),
-    checkGit(),
-  ]);
+export type PrereqContext = {
+  /** "workspace" builds from source with pnpm; "release" ships prebuilt. */
+  webMode: "workspace" | "release";
+  /** True when embedded Postgres binaries will be downloaded + extracted. */
+  needEmbeddedPostgres: boolean;
+};
+
+/**
+ * Runs the checks relevant to this install in parallel and returns the full
+ * list, including successes. Callers decide whether any failures should block.
+ */
+export async function checkPrerequisites(
+  ctx: PrereqContext,
+): Promise<Prerequisite[]> {
+  const checks: Array<Promise<Prerequisite>> = [checkNode()];
+  // pnpm is only used to build/run from a source workspace; a release bundle
+  // is prebuilt and runs under its own bundled Node.
+  if (ctx.webMode === "workspace") checks.push(checkPnpm());
+  // unzip + tar(xz) only extract the embedded Postgres bundle.
+  if (ctx.needEmbeddedPostgres) checks.push(checkUnzip(), checkTarXz());
+  // git is needed at runtime for per-issue worktrees, regardless of mode.
+  checks.push(checkGit());
+  return await Promise.all(checks);
 }
 
 export function summarisePrereqs(results: Prerequisite[]): {
