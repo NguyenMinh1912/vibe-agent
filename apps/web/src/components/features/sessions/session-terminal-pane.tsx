@@ -55,10 +55,11 @@ export function SessionTerminalPane({
   onSessionUpdate,
 }: Props) {
   const isPreview = session.kind === "preview";
-  // CLI-runtime agents drive their work in the PTY itself, so the terminal
-  // is the primary surface. Preview sessions are terminal-only too. SDK
-  // agents default to the headless agent panel.
-  const isCli = session.agentRuntime === "cli";
+  // CLI-runtime agents (claude `cli`, `codex`) drive their work in the PTY
+  // itself, so the terminal is the primary surface. Preview sessions are
+  // terminal-only too. SDK agents default to the headless agent panel.
+  const isCli =
+    session.agentRuntime === "cli" || session.agentRuntime === "codex";
   const defaultTab = isPreview || isCli ? "terminal" : "agent";
   const [tab, setTab] = useState<"agent" | "terminal">(defaultTab);
   const [prevSessionId, setPrevSessionId] = useState(session.id);

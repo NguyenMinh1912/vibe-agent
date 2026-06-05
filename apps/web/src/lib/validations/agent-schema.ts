@@ -6,8 +6,9 @@ export const AgentExecutionModeSchema = z.enum(["plan", "execute", "ask"]);
 export type AgentExecutionMode = z.infer<typeof AgentExecutionModeSchema>;
 
 // Coding-agent runtime: "sdk" = headless Claude Agent SDK (default),
-// "cli" = interactive `claude` TUI in the session PTY. See VIBE-243.
-export const AgentRuntimeSchema = z.enum(["sdk", "cli"]);
+// "cli" = interactive `claude` TUI in the session PTY (VIBE-243),
+// "codex" = interactive OpenAI `codex` TUI (VIBE-374).
+export const AgentRuntimeSchema = z.enum(["sdk", "cli", "codex"]);
 export type AgentRuntime = z.infer<typeof AgentRuntimeSchema>;
 
 // The claude CLI --permission-mode values (VIBE-258). Only relevant for

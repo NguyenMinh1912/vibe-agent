@@ -221,45 +221,84 @@ To spike the SDK against a real worktree:
 pnpm --filter vibe-agent sdk-spike "summarize this repo"
 ```
 
-### Coding-agent runtime — `sdk` vs `cli` (VIBE-243)
+### Coding-agent runtime — `sdk` vs interactive CLIs (VIBE-243 / VIBE-374)
 
 Each agent has a `runtime` column (`agents.runtime`, enum `agent_runtime` =
-`"sdk" | "cli"`, default `"sdk"`). It's snapshotted onto the session at
-creation (`sessions.agent_runtime`) so editing the agent never mutates a
+`"sdk" | "cli" | "codex"`, default `"sdk"`). It's snapshotted onto the session
+at creation (`sessions.agent_runtime`) so editing the agent never mutates a
 running session. Both runtimes are dispatched through the
 `CodingAgentRuntime` registry (`@vibe/host-protocol` interface; in-process
 impls under `apps/web/src/server/host/runtime/`).
 
 - **`sdk`** — the headless Agent SDK loop described above. Unchanged.
-- **`cli`** — the **interactive `claude` TUI runs as the session's PTY**
-  (not `claude -p`, not the SDK). `startSession` builds the invocation in
-  `cli-launch.ts` (`--session-id <uuid>`, `--model`, `--permission-mode`
-  from the execution mode, optional `--append-system-prompt`, inline
-  `--mcp-config` JSON) and launches it via `startSessionProcess` with the
-  provider's `CLAUDE_CONFIG_DIR` passed through the new `env` field on
-  `processStart`. The user sees and drives it in the browser terminal;
-  keystrokes and PTY resize flow over the existing WS actions.
+- **`cli`** (claude) / **`codex`** — an **interactive CLI TUI runs as the
+  session's PTY** (not `claude -p`, not the SDK). The user sees and drives it
+  in the browser terminal; keystrokes and PTY resize flow over the existing
+  WS actions.
 
-CLI event reconstruction (no hooks): a tailer reads claude's session JSONL
-— located deterministically at
-`${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-with-non-alnum→->/<session-id>.jsonl`
-— and maps `assistant`/`user` lines to the normal event store (which extracts
-`currentTask` from `TodoWrite`). Run status derives from the assistant
-`stop_reason` (`running` mid-turn, `succeeded` on `end_turn` — the same
-terminal status the SDK runtime reports, VIBE-253) via shared
-`deriveCliStatus`/`finalizeCliTurn` in `agent/cli-finalize.ts`. On each
-`end_turn` it runs the same best-effort finalisation the SDK runner does per
-run: posts the agent's final message as an issue comment, auto-commits
-worktree changes (shared `agent/auto-commit.ts`, routed to the session's host
-via `getHostClientForSession`), and bumps an `in_progress` issue to
-`in_review` (VIBE-246).
+#### Interactive-CLI abstraction — `@vibe/cli-agents` (VIBE-374)
+
+Everything CLI-specific lives behind one pure interface, the
+`InteractiveCliAdapter` in **`packages/cli-agents`** (`@vibe/cli-agents`) —
+importable by both `apps/web` (the engine) and `apps/host` (the paired-host
+tailer). Adding a new coding CLI = **one adapter file + one `agent_runtime`
+enum value + one `register()` call** in `registry.ts`. The adapter owns:
+
+- `buildLaunch(args)` / `buildResume(args)` → the PTY command + env (+ a spec
+  of files/dirs the engine seeds; the package itself does no fs).
+- `locateTranscript(coords)` → a `TranscriptLocator`: a concrete `file`
+  (claude) or a `newest-in-dir` directory to watch (codex).
+- `parseLine(raw)` → the engine-neutral pieces of one transcript line: a
+  timeline `event`, a turn `status` (running/succeeded), the `turnText` that
+  line contributes to the turn-end comment, an auto `title`, and/or the CLI's
+  own discovered `agentSessionId`.
+
+The **engine is agent-neutral** and web-side: the transcript watcher
+(`cli-transcript.ts`), the turn-comment accumulator + finalise pipeline
+(`agent/cli-finalize.ts`, `recordTurn`/`takeCliTurnComment`), and the launch
+dispatch (`session.service.ts`) all resolve the adapter via
+`getCliAdapter(runtime)` and call only the interface. Finalisation (post the
+agent's final message as a comment, auto-commit via `agent/auto-commit.ts`,
+bump `in_progress`→`in_review`, VIBE-246/253) is shared across all CLIs.
+
+- **`cli` (claude)** — `claude --session-id <uuid> --model --permission-mode`
+  (from the execution mode) + optional `--append-system-prompt` + inline
+  `--mcp-config` JSON, with the provider's `CLAUDE_CONFIG_DIR`. Transcript is
+  the deterministic file
+  `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-non-alnum→->/<session-id>.jsonl`;
+  status derives from the assistant `stop_reason` (`end_turn`→succeeded).
+- **`codex`** — `codex -m <model> -s <sandbox> -a <approval>` (sandbox/approval
+  mapped from the execution mode: plan→`read-only`/`on-request`,
+  execute→`workspace-write`/`on-request`, ask→`read-only`/`untrusted`), the
+  vibe MCP server wired via `-c mcp_servers.vibe.url=… -c
+  mcp_servers.vibe.bearer_token_env_var=VIBE_MCP_TOKEN` (codex HTTP MCP only
+  carries a bearer token, no `X-Vibe-Session-Id` → session-aware vibe tools are
+  out of scope for codex). Codex has no system-prompt flag, so the system
+  prompt is prepended to the opening prompt. Auth: each session gets an
+  **isolated `CODEX_HOME`** (`~/.vibe-agent/codex-home/<sessionId>`) seeded by
+  copying `auth.json`/`config.toml` from the provider's base codex home
+  (`ai_providers.codex_home`, or `~/.codex`); that isolation means the
+  session's `sessions/` tree holds exactly one rollout, so the locator watches
+  it for the newest `rollout-*.jsonl`. Status/turn-end come from the
+  `event_msg` `task_started`/`task_complete` markers (the latter's
+  `last_agent_message` is the comment text); messages come from `user_message`
+  /`agent_message`; the session id from `session_meta.payload.id` (for
+  resume). Binaries: `CLAUDE_BIN` / `CODEX_BIN` override the resolved
+  executable. **v1 limitation:** codex seeds its `CODEX_HOME` on the web's
+  local fs, so codex agents require the in-process host (paired-host codex is
+  rejected at session start).
 
 The tailer runs wherever the PTY lives, dispatched through the
-`HostClient.startCliTranscriptTail`/`stopCliTranscriptTail` methods:
-- **in-process** (`cli-transcript.ts`): the web tails the local file and
-  finalises inline as it sees each `succeeded` (turn-end) transition.
+`HostClient.startCliTranscriptTail`/`stopCliTranscriptTail` methods (the
+request carries `runtime` + a transcript locator: `agentSessionId`, `cwd`,
+`stateDir`, `configDir`):
+- **in-process** (`cli-transcript.ts`): the web tails the local file (or
+  newest rollout) and finalises inline as it sees each `succeeded` (turn-end)
+  transition, via `adapter.parseLine`.
 - **paired host** (`apps/host/src/agent/cli-tailer.ts`): the host tails the
-  file and appends each line to its `agent_events` + `event_outbox`; the
-  outbox relay ships them to `/agent-events/ingest`, which reconstructs run
-  status and finalises there (`ingest.ts`). No `run_status` flows over this
-  channel — turn lifecycle is derived from the relayed transcript events.
+  file and appends each parsed timeline event to its `agent_events` +
+  `event_outbox`; the outbox relay ships them to `/agent-events/ingest`, which
+  re-derives run status (`adapter.parseLine`) and finalises there
+  (`ingest.ts`). No `run_status` flows over this channel — turn lifecycle is
+  derived from the relayed transcript events. (claude only; paired-host codex
+  is not supported in v1.)

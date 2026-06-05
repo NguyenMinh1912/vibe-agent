@@ -1,5 +1,16 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+import type { AgentRuntimeId } from "@vibe/host-protocol";
+import type { AgentRuntime } from "@/lib/validations/agent-schema";
+import type { AiProvider } from "@/lib/db/schema/ai-providers";
+import type { CliLaunch } from "@vibe/cli-agents";
+import { getCliAdapter } from "@vibe/cli-agents";
+
 import { ApiError } from "@/lib/api";
 import type {
   CreateSessionInput,
@@ -33,7 +44,6 @@ import {
   buildOpeningAgentPrompt,
   executionModeToAgentMode,
 } from "./agent-prompt";
-import { buildCliResumeLaunch, buildCliSessionLaunch } from "./cli-launch";
 import { toSessionDTO } from "./session.dto";
 import { publishSessionEvent } from "./session.events";
 import {
@@ -57,6 +67,48 @@ import {
 // into a shell or manually resume the headless claude session via
 // `claude --resume <id>` if they want.
 const SHELL_COMMAND = 'exec "${SHELL:-bash}" -l';
+
+// The provider's base config home for a runtime: claude reads CLAUDE_CONFIG_DIR
+// (claudeConfigDir), codex reads CODEX_HOME (codexHome). Null falls back to the
+// CLI's default (~/.claude / ~/.codex).
+function providerConfigDir(
+  runtime: AgentRuntime,
+  provider: AiProvider | null | undefined,
+): string | null {
+  if (!provider) return null;
+  return runtime === "codex"
+    ? (provider.codexHome ?? null)
+    : (provider.claudeConfigDir ?? null);
+}
+
+// Stable, per-session config home for adapters that need an isolated one
+// (codex CODEX_HOME). Deterministic from the session id so a later resume
+// recomputes the same path. claude ignores it.
+function cliStateDir(sessionId: string): string {
+  return join(homedir(), ".vibe-agent", "codex-home", sessionId);
+}
+
+// Execute an adapter launch spec's filesystem side effects before launch:
+// seed an isolated config home (copy auth/config out of the base dir) and
+// write any adapter-provided files. Best-effort copies; missing source files
+// are skipped. Runs on the web fs, so it only applies to in-process hosts.
+async function applyLaunchSeed(launch: CliLaunch): Promise<void> {
+  if (launch.seed) {
+    await mkdir(launch.seed.homeDir, { recursive: true });
+    await Promise.all(
+      launch.seed.copy.map((name) =>
+        copyFile(
+          join(launch.seed!.baseDir, name),
+          join(launch.seed!.homeDir, name),
+        ).catch(() => undefined),
+      ),
+    );
+  }
+  for (const file of launch.files ?? []) {
+    await mkdir(dirname(file.path), { recursive: true });
+    await writeFile(file.path, file.content, "utf8");
+  }
+}
 
 export async function listSessionsByIssue(
   issueId: string,
@@ -146,12 +198,26 @@ export async function startSession(
       )
     : "";
 
-  // Pick the PTY command. A "cli" agent runs `claude` interactively; every
-  // other session gets a login shell.
+  // Pick the PTY command. An interactive-CLI agent (claude/codex/…) runs its
+  // TUI directly; every other session gets a login shell. The adapter for the
+  // agent's runtime shapes the launch; a null adapter means the headless SDK
+  // (or no agent), which keeps the plain shell.
+  const cliAdapter = agent ? getCliAdapter(agent.runtime) : undefined;
   let command = SHELL_COMMAND;
   let launchEnv: Record<string, string> | undefined;
   let cliClaudeSessionId: string | undefined;
-  if (agent && agent.runtime === "cli") {
+  let cliTailRuntime: AgentRuntimeId | undefined;
+  let cliStateDirPath: string | undefined;
+  let cliConfigDir: string | null = null;
+  if (agent && cliAdapter) {
+    // Codex seeds an isolated CODEX_HOME on the local fs; that only works when
+    // the web process owns the PTY. Paired-host codex is not yet supported.
+    if (cliAdapter.id === "codex" && ambientHostId) {
+      await updateSession(created.id, { status: "stopped" });
+      throw ApiError.unprocessable(
+        "Codex agents require the in-process host for now (paired-host codex is not yet supported).",
+      );
+    }
     // System prompt = rendered template (if any) + an auto-injected index of
     // the issue's knowledge docs so the agent knows what context exists. The
     // user prompt (agentPrompt) is left untouched.
@@ -184,26 +250,34 @@ export async function startSession(
       .join("\n\n");
     const systemPrompt =
       combinedSystemPrompt.length > 0 ? combinedSystemPrompt : null;
-    const mcpConfig =
-      agent.mcpToken && agent.mcpAllowedTools.length > 0
-        ? renderMcpConfig({
-            token: agent.mcpToken,
-            baseUrl: env.VIBE_WEB_URL,
-            sessionId: created.id,
-          })
-        : null;
-    const launch = buildCliSessionLaunch({
+    const mcpInstalled = !!agent.mcpToken && agent.mcpAllowedTools.length > 0;
+    const mcpConfig = mcpInstalled
+      ? renderMcpConfig({
+          token: agent.mcpToken!,
+          baseUrl: env.VIBE_WEB_URL,
+          sessionId: created.id,
+        })
+      : null;
+    cliConfigDir = providerConfigDir(agent.runtime, agent.provider);
+    cliStateDirPath = cliStateDir(created.id);
+    const launch = cliAdapter.buildLaunch({
+      sessionId: randomUUID(),
+      stateDir: cliStateDirPath,
       model: agent.model,
       executionMode: agent.executionMode,
       cliPermissionMode: agent.cliPermissionMode ?? null,
       prompt: agentPrompt,
       systemPrompt,
+      mcpToken: mcpInstalled ? agent.mcpToken : null,
+      mcpUrl: mcpConfig?.mcpServers.vibe.url ?? null,
       mcpConfig,
-      claudeConfigDir: agent.provider?.claudeConfigDir ?? null,
+      configDir: cliConfigDir,
     });
+    await applyLaunchSeed(launch);
     command = launch.command;
     launchEnv = launch.env;
-    cliClaudeSessionId = launch.claudeSessionId;
+    cliClaudeSessionId = launch.agentSessionId ?? undefined;
+    cliTailRuntime = cliAdapter.id;
   }
 
   let name: string;
@@ -241,16 +315,15 @@ export async function startSession(
           agentMode: executionModeToAgentMode(agent.executionMode),
         }
       : {}),
-    // For CLI sessions, persist the generated --session-id so resume-in-
-    // terminal and transcript discovery can find the claude session, and
-    // mark the run "running" — the watcher below flips it to succeeded when
-    // the first turn ends.
+    // For CLI sessions, persist the pinned agent session id (when the CLI
+    // pins one — claude's `--session-id`) so resume-in-terminal and
+    // transcript discovery can find it. Mark any interactive-CLI run
+    // "running" — the watcher below flips it to succeeded when the first
+    // turn ends.
     ...(cliClaudeSessionId
-      ? {
-          agentClaudeSessionId: cliClaudeSessionId,
-          agentRunStatus: "running" as const,
-        }
+      ? { agentClaudeSessionId: cliClaudeSessionId }
       : {}),
+    ...(cliTailRuntime ? { agentRunStatus: "running" as const } : {}),
   });
   if (!updated) throw ApiError.internal("Failed to finalize session");
 
@@ -259,13 +332,15 @@ export async function startSession(
   // lives: in-process the web tails locally and finalises inline; on a
   // paired host the host tails and ships events through the agent-events
   // outbox, with finalisation happening in the web ingest path.
-  if (cliClaudeSessionId) {
+  if (cliTailRuntime) {
     try {
       await host.startCliTranscriptTail({
         sessionId: created.id,
-        claudeSessionId: cliClaudeSessionId,
+        runtime: cliTailRuntime,
+        agentSessionId: cliClaudeSessionId ?? null,
         cwd: worktreePath,
-        configDir: agent?.provider?.claudeConfigDir ?? null,
+        stateDir: cliStateDirPath ?? null,
+        configDir: cliConfigDir,
       });
     } catch (err) {
       // Tailing is best-effort observability — never fail session creation
@@ -551,15 +626,20 @@ async function relaunchSessionProcess(row: Session): Promise<Session> {
   const agent = row.agentId
     ? await findAgentWithProviderById(row.agentId)
     : null;
-  const configDir = agent?.provider?.claudeConfigDir ?? null;
+  const configDir = providerConfigDir(
+    row.agentRuntime as AgentRuntime,
+    agent?.provider ?? null,
+  );
+  const stateDir = cliStateDir(row.id);
 
-  // CLI sessions resume the claude conversation by id (restoring context);
-  // anything else comes back as a plain interactive login shell.
-  const claudeSessionId =
-    row.agentRuntime === "cli" ? row.agentClaudeSessionId : null;
-  const launch = claudeSessionId
-    ? buildCliResumeLaunch({ claudeSessionId, claudeConfigDir: configDir })
-    : null;
+  // Interactive-CLI sessions resume the conversation by id (restoring
+  // context); anything else comes back as a plain interactive login shell.
+  const cliAdapter = getCliAdapter(row.agentRuntime);
+  const agentSessionId = cliAdapter ? row.agentClaudeSessionId : null;
+  const launch =
+    cliAdapter && agentSessionId
+      ? cliAdapter.buildResume({ agentSessionId, stateDir, configDir })
+      : null;
   const command = launch?.command ?? SHELL_COMMAND;
 
   const host = getHostClient();
@@ -578,12 +658,14 @@ async function relaunchSessionProcess(row: Session): Promise<Session> {
   if (!updated) throw ApiError.internal("Failed to relaunch session process");
 
   // Resume the transcript tail so CLI agent-event reconstruction continues.
-  if (claudeSessionId) {
+  if (cliAdapter && agentSessionId) {
     try {
       await host.startCliTranscriptTail({
         sessionId: row.id,
-        claudeSessionId,
+        runtime: cliAdapter.id,
+        agentSessionId,
         cwd: row.worktreePath,
+        stateDir,
         configDir,
       });
     } catch {

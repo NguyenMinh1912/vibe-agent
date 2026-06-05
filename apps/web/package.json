@@ -41,6 +41,7 @@
     "@tiptap/react": "^3.22.4",
     "@tiptap/starter-kit": "^3.22.4",
     "@tiptap/suggestion": "^3.22.4",
+    "@vibe/cli-agents": "workspace:*",
     "@vibe/host-protocol": "workspace:*",
     "@vibe/scm": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",

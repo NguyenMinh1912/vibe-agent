@@ -71,6 +71,7 @@ export function toAiProviderDTO(row: AiProviderWithModels): AiProviderDTO {
     name: row.name,
     baseUrl: row.baseUrl ?? null,
     claudeConfigDir: row.claudeConfigDir ?? null,
+    codexHome: row.codexHome ?? null,
     models: row.models.map(toModelDTO),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -130,6 +131,7 @@ export async function createAiProvider(
       name: input.name,
       baseUrl: input.baseUrl ?? null,
       claudeConfigDir: configDir,
+      codexHome: input.codexHome ?? null,
     },
     input.models.map((m) => ({
       name: m.name,
@@ -150,11 +152,14 @@ export async function updateAiProvider(
     name: string;
     baseUrl: string | null;
     claudeConfigDir: string | null;
+    codexHome: string | null;
   }> = {};
   if (patch.name !== undefined) fieldPatch.name = patch.name;
   if (patch.baseUrl !== undefined) fieldPatch.baseUrl = patch.baseUrl ?? null;
   if (patch.claudeConfigDir !== undefined)
     fieldPatch.claudeConfigDir = patch.claudeConfigDir ?? null;
+  if (patch.codexHome !== undefined)
+    fieldPatch.codexHome = patch.codexHome ?? null;
 
   // If baseUrl or apiKey changed, update the settings file in the config dir.
   if (patch.baseUrl !== undefined || patch.apiKey !== undefined) {

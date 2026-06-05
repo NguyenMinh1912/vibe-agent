@@ -261,12 +261,15 @@ export function AgentCreatePage({ providers, template }: Props) {
           onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
         >
           <option value="sdk">Headless SDK</option>
-          <option value="cli">Interactive CLI</option>
+          <option value="cli">Claude CLI</option>
+          <option value="codex">Codex CLI</option>
         </select>
         <p className="text-xs text-muted-foreground">
           {runtime === "cli"
             ? "Runs the interactive `claude` CLI inside the session terminal."
-            : "Runs the headless Claude Agent SDK (default)."}
+            : runtime === "codex"
+              ? "Runs the interactive OpenAI `codex` CLI inside the session terminal."
+              : "Runs the headless Claude Agent SDK (default)."}
         </p>
       </div>
 
