@@ -357,11 +357,15 @@ function printSummary(args: {
     process.stdout.write("\n");
   }
 
+  // install.sh sets VIBE_CLI_NAME to the command it wired onto PATH (e.g.
+  // `vibe`) so the manage hints match this machine; inside the workspace it
+  // is unset and we fall back to `pnpm vibe`.
+  const cli = process.env.VIBE_CLI_NAME?.trim() || "pnpm vibe";
   process.stdout.write(`  Manage:\n`);
-  process.stdout.write(`    ${pc.cyan("pnpm vibe status")}\n`);
-  process.stdout.write(`    ${pc.cyan("pnpm vibe stop")}\n`);
-  process.stdout.write(`    ${pc.cyan("pnpm vibe start")}\n`);
-  process.stdout.write(`    ${pc.cyan("pnpm vibe logs --follow")}\n\n`);
+  process.stdout.write(`    ${pc.cyan(`${cli} status`)}\n`);
+  process.stdout.write(`    ${pc.cyan(`${cli} stop`)}\n`);
+  process.stdout.write(`    ${pc.cyan(`${cli} start`)}\n`);
+  process.stdout.write(`    ${pc.cyan(`${cli} logs --follow`)}\n\n`);
   process.stdout.write(
     `  Web app log: ${pc.dim(paths.web.log)}\n`,
   );

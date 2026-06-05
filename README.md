@@ -87,6 +87,8 @@ curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/inst
 ```
 --install-dir <path>   Where to unpack the release (default ~/.vibe-agent/app).
 --version <tag>        Release tag to install (default: latest).
+--bin-dir <path>       Where to put the `vibe` launcher (default ~/.local/bin).
+--no-cli               Don't install the `vibe` command onto your PATH.
 --interactive          Run the guided prompt flow instead of the defaults.
 ```
 
@@ -103,10 +105,12 @@ in with the admin email + password from the install summary.
 
 ### Lifecycle commands
 
-Run them through the unpacked CLI (or symlink it onto your `PATH`):
+`install.sh` puts a `vibe` launcher on your `PATH` (in `~/.local/bin` by
+default — override with `--bin-dir`, or skip it with `--no-cli`). If that
+directory wasn't already on your `PATH`, the installer adds it to your shell
+rc (`~/.bashrc` / `~/.zshrc`); run `source <rc>` or open a new shell, then:
 
 ```bash
-alias vibe='node ~/.vibe-agent/app/cli.js'
 vibe status              # show what's running (pids + ports)
 vibe stop                # stop web + postgres
 vibe start               # bring them back up
@@ -114,6 +118,9 @@ vibe logs --follow       # tail web + postgres logs
 vibe uninstall           # stop services (data dir preserved)
 vibe uninstall --purge   # stop services AND delete the data dir
 ```
+
+If you passed `--no-cli`, invoke the unpacked CLI directly instead — e.g.
+`node ~/.vibe-agent/app/cli.js status`.
 
 ### Autostart on boot
 
