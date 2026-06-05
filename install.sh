@@ -161,11 +161,14 @@ json_field() {
 asset_api_url() {
   # $1 = asset name. Prints the asset's API `url` (fetched with
   # Accept: octet-stream — the form that resolves private-repo assets).
-  # GitHub returns compact JSON; split the assets array into one object per
-  # line, keep the one whose "name" matches exactly (the trailing quote in
-  # the pattern stops "<asset>.sha256" from matching "<asset>"), then take
-  # that object's first "url" field (its API url, before browser_download_url).
+  # The GitHub API returns pretty-printed JSON, so first flatten newlines,
+  # then split the assets array into one object per line on `{`. Each asset's
+  # "url" (its API url) and "name" both precede its nested "uploader" object,
+  # so they land on the same line; keep the object whose "name" matches
+  # exactly (the trailing quote in the pattern stops "<asset>.sha256" from
+  # matching "<asset>"), then take that object's first "url" field.
   printf '%s' "$REL_JSON" \
+    | tr -d '\n\r' \
     | tr '{' '\n' \
     | grep "\"name\":[[:space:]]*\"$1\"" \
     | grep -o "\"url\":[[:space:]]*\"[^\"]*\"" \
