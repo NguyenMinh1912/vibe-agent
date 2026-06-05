@@ -131,6 +131,16 @@ else
 fi
 
 REL_JSON="$(api_get "$REL_URL" 2>/dev/null || true)"
+
+# GitHub's /releases/latest only returns the latest *stable* release — it
+# 404s when the newest (or only) release is a pre-release or draft. Fall back
+# to the /releases list (newest first, pre-releases included) and take the
+# most recent entry. per_page=1 keeps it a single-element array, which the
+# single-object field parsers below handle unchanged.
+if [ "$VERSION" = "latest" ] && [ -z "$REL_JSON" ]; then
+  REL_JSON="$(api_get "https://api.github.com/repos/${REPO}/releases?per_page=1" 2>/dev/null || true)"
+fi
+
 if [ -z "$REL_JSON" ] || printf '%s' "$REL_JSON" | grep -q '"status": *"404"\|"message": *"Not Found"'; then
   err "could not read release '${VERSION}' of ${REPO}."
   info "If the repo is private, set GITHUB_TOKEN to a token with 'repo' read scope."
