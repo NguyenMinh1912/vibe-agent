@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 
 import { SessionTerminalPane } from "@/components/features/sessions/session-terminal-pane";
 import { SessionsList } from "@/components/features/sessions/sessions-list";
+import { SessionsViewToggle } from "@/components/features/sessions/sessions-view-toggle";
 import { StartBuildingDialog } from "@/components/features/sessions/start-building-dialog";
 import { useSessions } from "@/components/features/sessions/use-sessions";
+import { useSessionsViewMode } from "@/components/features/sessions/use-sessions-view-mode";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -58,6 +60,7 @@ export function IssueDetailView({ issue: initial }: Props) {
     replaceSession,
   } = useSessions(issue.id);
 
+  const { mode, setMode } = useSessionsViewMode();
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const urlSessionId = searchParams.get("session");
@@ -134,6 +137,22 @@ export function IssueDetailView({ issue: initial }: Props) {
     },
     [pathname, router, searchParams],
   );
+
+  // Terminal view mode reuses the page's resizable split: with nothing
+  // explicitly selected, fall back to the most recent session (sessions are
+  // newest-first) so the terminal shows by default. Derived rather than pushed
+  // to state/URL so it stays in sync without an effect and leaves the URL clean
+  // until the user picks a session explicitly.
+  const shownSession =
+    selectedSession ?? (mode === "terminal" ? sessions[0] ?? null : null);
+
+  // Closing the terminal clears an explicit selection; for the terminal-mode
+  // default (no explicit pick) there's nothing in the URL to clear, so drop
+  // back to list view instead.
+  const closeTerminal = useCallback(() => {
+    if (selectedSessionId) setSelectedSession(null);
+    else setMode("list");
+  }, [selectedSessionId, setSelectedSession, setMode]);
 
   function handleStart() {
     setPickerOpen(true);
@@ -214,9 +233,10 @@ export function IssueDetailView({ issue: initial }: Props) {
           loading={loading}
           busy={busy}
           error={sessionsError}
-          selectedSessionId={selectedSessionId}
+          selectedSessionId={shownSession?.id ?? null}
           onStart={handleStart}
           onSelect={setSelectedSession}
+          headerExtras={<SessionsViewToggle value={mode} onChange={setMode} />}
         />
       </div>
 
@@ -248,7 +268,7 @@ export function IssueDetailView({ issue: initial }: Props) {
     </div>
   );
 
-  if (!selectedSession) {
+  if (!shownSession) {
     return <div className="h-full min-h-0">{leftPane}</div>;
   }
 
@@ -260,11 +280,11 @@ export function IssueDetailView({ issue: initial }: Props) {
       <div className="flex h-full min-h-0 flex-col md:hidden">
         <div className="min-h-0 flex-1 overflow-hidden">
           <SessionTerminalPane
-            session={selectedSession}
+            session={shownSession}
             busy={busy}
             onStop={stop}
             onDelete={handleDelete}
-            onClose={() => setSelectedSession(null)}
+            onClose={closeTerminal}
             onSessionUpdate={replaceSession}
           />
         </div>
@@ -293,11 +313,11 @@ export function IssueDetailView({ issue: initial }: Props) {
           className="!overflow-hidden"
         >
           <SessionTerminalPane
-            session={selectedSession}
+            session={shownSession}
             busy={busy}
             onStop={stop}
             onDelete={handleDelete}
-            onClose={() => setSelectedSession(null)}
+            onClose={closeTerminal}
             onSessionUpdate={replaceSession}
           />
         </ResizablePanel>

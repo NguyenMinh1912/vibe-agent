@@ -1,10 +1,9 @@
 "use client";
 
-import { Loader2, Play, Plus, Sparkles, Terminal } from "lucide-react";
+import { Bot, Loader2, Play, Plus, Sparkles, Terminal } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { SessionDTO } from "@/lib/validations/session-schema";
 
@@ -19,25 +18,37 @@ type Props = {
   expectingSession?: boolean;
   onStart: () => void | Promise<unknown>;
   onSelect: (id: string) => void;
+  /** Extra controls rendered in the header next to the "New" button. */
+  headerExtras?: React.ReactNode;
 };
 
-export function SessionsList({
-  sessions,
-  loading,
+/** Display label for a session: the backing agent's name, or a sensible
+ * fallback for preview / agent-less sessions. Shared so the list row, the
+ * terminal tabs, and the pane all label sessions identically. */
+export function sessionDisplayName(session: SessionDTO): string {
+  if (session.kind === "preview") return "Preview";
+  return session.agentName ?? "Agent";
+}
+
+export function SessionsHeader({
+  hasSessions,
   busy,
-  error,
-  selectedSessionId,
-  expectingSession,
   onStart,
-  onSelect,
-}: Props) {
+  extras,
+}: {
+  hasSessions: boolean;
+  busy: boolean;
+  onStart: () => void | Promise<unknown>;
+  extras?: React.ReactNode;
+}) {
   return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          Sessions
-        </p>
-        {sessions.length > 0 ? (
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">
+        Sessions
+      </p>
+      <div className="flex items-center gap-1">
+        {extras}
+        {hasSessions ? (
           <Button
             type="button"
             variant="ghost"
@@ -49,6 +60,59 @@ export function SessionsList({
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+export function SessionsEmpty({
+  busy,
+  onStart,
+}: {
+  busy: boolean;
+  onStart: () => void | Promise<unknown>;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-2 rounded-md border border-dashed border-border/60 p-4">
+      <p className="text-sm text-muted-foreground">
+        No sessions yet. Start a Claude Code session to begin building this
+        issue.
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        disabled={busy}
+        onClick={() => void onStart()}
+      >
+        {busy ? (
+          <Loader2 className="size-3.5 animate-spin" />
+        ) : (
+          <Sparkles className="size-3.5" />
+        )}
+        Start Building
+      </Button>
+    </div>
+  );
+}
+
+export function SessionsList({
+  sessions,
+  loading,
+  busy,
+  error,
+  selectedSessionId,
+  expectingSession,
+  onStart,
+  onSelect,
+  headerExtras,
+}: Props) {
+  return (
+    <section className="space-y-2">
+      <SessionsHeader
+        hasSessions={sessions.length > 0}
+        busy={busy}
+        onStart={onStart}
+        extras={headerExtras}
+      />
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -57,25 +121,7 @@ export function SessionsList({
           <SessionRowSkeleton />
         </ul>
       ) : sessions.length === 0 ? (
-        <div className="flex flex-col items-start gap-2 rounded-md border border-dashed border-border/60 p-4">
-          <p className="text-sm text-muted-foreground">
-            No sessions yet. Start a Claude Code session to begin building this
-            issue.
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy}
-            onClick={() => void onStart()}
-          >
-            {busy ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="size-3.5" />
-            )}
-            Start Building
-          </Button>
-        </div>
+        <SessionsEmpty busy={busy} onStart={onStart} />
       ) : (
         <ul className="divide-y divide-border/60 rounded-md border border-border/60">
           {sessions.map((s) => (
@@ -102,12 +148,8 @@ function SessionRowSkeleton() {
   return (
     <li className="flex animate-pulse items-center gap-3 px-3 py-2">
       <div className="size-4 shrink-0 rounded bg-muted" />
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="h-3 w-28 rounded bg-muted" />
-        <div className="h-2.5 w-44 rounded bg-muted" />
-      </div>
+      <div className="h-3 w-28 min-w-0 flex-1 rounded bg-muted" />
       <div className="h-5 w-16 rounded-full bg-muted" />
-      <div className="h-3 w-20 rounded bg-muted" />
     </li>
   );
 }
@@ -134,33 +176,21 @@ function SessionRow({
           active && "bg-muted/60",
         )}
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <span
-            className={cn(
-              "block truncate text-xs",
-              isPreview ? "font-medium" : "font-mono",
-            )}
-          >
-            {isPreview
-              ? "Preview"
-              : (session.branchName ?? session.id.slice(0, 8))}
+        {session.agentIcon ? (
+          <span className="size-4 shrink-0 text-center text-base leading-none">
+            {session.agentIcon}
           </span>
-          {session.worktreePath ? (
-            <span
-              className="block truncate font-mono text-[10px] text-muted-foreground"
-              title={session.worktreePath}
-            >
-              {session.worktreePath}
-            </span>
-          ) : null}
-        </div>
+        ) : isPreview ? (
+          <Icon className="size-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <Bot className="size-4 shrink-0 text-muted-foreground" />
+        )}
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          {sessionDisplayName(session)}
+        </span>
         <Badge variant={statusBadgeVariant(session.status)}>
           {session.status}
         </Badge>
-        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-          {formatDateTime(session.createdAt)}
-        </span>
       </button>
     </li>
   );

@@ -6,7 +6,10 @@ import type { IssueDTO } from "@/lib/validations/issue-schema";
 
 import { SessionPaneDrawer } from "./session-pane-drawer";
 import { SessionsList } from "./sessions-list";
+import { SessionsTerminalTabs } from "./sessions-terminal-tabs";
+import { SessionsViewToggle } from "./sessions-view-toggle";
 import { StartBuildingDialog } from "./start-building-dialog";
+import { useSessionsViewMode } from "./use-sessions-view-mode";
 import type { SessionsController } from "./use-sessions";
 
 type Props = {
@@ -36,6 +39,7 @@ export function SessionsSection({
     remove,
     replaceSession,
   } = controller;
+  const { mode, setMode } = useSessionsViewMode();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
     null,
@@ -91,18 +95,37 @@ export function SessionsSection({
     ? sessions.find((s) => s.id === selectedSessionId) ?? null
     : null;
 
+  const viewToggle = <SessionsViewToggle value={mode} onChange={setMode} />;
+
   return (
     <>
-      <SessionsList
-        sessions={sessions}
-        loading={loading}
-        busy={busy}
-        error={error}
-        selectedSessionId={selectedSessionId}
-        expectingSession={expectingSession}
-        onStart={() => setPickerOpen(true)}
-        onSelect={selectSession}
-      />
+      {mode === "terminal" ? (
+        <SessionsTerminalTabs
+          sessions={sessions}
+          loading={loading}
+          busy={busy}
+          error={error}
+          selectedSessionId={selectedSessionId}
+          onSelect={selectSession}
+          onStart={() => setPickerOpen(true)}
+          onStop={stop}
+          onDelete={remove}
+          onSessionUpdate={replaceSession}
+          headerExtras={viewToggle}
+        />
+      ) : (
+        <SessionsList
+          sessions={sessions}
+          loading={loading}
+          busy={busy}
+          error={error}
+          selectedSessionId={selectedSessionId}
+          expectingSession={expectingSession}
+          onStart={() => setPickerOpen(true)}
+          onSelect={selectSession}
+          headerExtras={viewToggle}
+        />
+      )}
       <StartBuildingDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}
@@ -111,15 +134,19 @@ export function SessionsSection({
         busy={busy}
         onCreated={(s) => selectSession(s.id)}
       />
-      <SessionPaneDrawer
-        sessionId={selectedSessionId}
-        session={selectedSession}
-        busy={busy}
-        onStop={stop}
-        onDelete={remove}
-        onClose={() => selectSession(null)}
-        onSessionUpdate={replaceSession}
-      />
+      {/* List mode opens the session in a side drawer; terminal mode renders
+          the terminal inline, so the drawer would double up. */}
+      {mode === "list" ? (
+        <SessionPaneDrawer
+          sessionId={selectedSessionId}
+          session={selectedSession}
+          busy={busy}
+          onStop={stop}
+          onDelete={remove}
+          onClose={() => selectSession(null)}
+          onSessionUpdate={replaceSession}
+        />
+      ) : null}
     </>
   );
 }
