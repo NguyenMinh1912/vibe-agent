@@ -72,7 +72,7 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
   if (web.mode === "release") {
     reporter.fail(
       `release-bundle updates are not yet supported. ` +
-        `For now, re-run ${pc.bold("npx vibe-agent install")} ` +
+        `For now, re-run ${pc.bold(`${cliName()} install`)} ` +
         `to fetch a newer bundle.`,
     );
     process.exit(1);
