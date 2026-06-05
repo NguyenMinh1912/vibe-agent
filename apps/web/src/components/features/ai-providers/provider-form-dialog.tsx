@@ -69,6 +69,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
 
   const [name, setName] = useState(provider?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "");
+  const [codexHome, setCodexHome] = useState(provider?.codexHome ?? "");
   const [apiKey, setApiKey] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
   const [models, setModels] = useState<ModelRow[]>(toFormRows(provider));
@@ -106,6 +107,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
     const baseUrlValue = trimmedBaseUrl.length > 0 ? trimmedBaseUrl : null;
     const trimmedApiKey = apiKey.trim();
     const apiKeyValue = trimmedApiKey.length > 0 ? trimmedApiKey : null;
+    const trimmedCodexHome = codexHome.trim();
+    const codexHomeValue =
+      trimmedCodexHome.length > 0 ? trimmedCodexHome : null;
 
     try {
       if (isEdit && provider) {
@@ -113,6 +117,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
         if (name !== provider.name) patch.name = name;
         if ((baseUrlValue ?? null) !== (provider.baseUrl ?? null)) {
           patch.baseUrl = baseUrlValue;
+        }
+        if ((codexHomeValue ?? null) !== (provider.codexHome ?? null)) {
+          patch.codexHome = codexHomeValue;
         }
         if (apiKeyValue !== null) {
           patch.apiKey = apiKeyValue;
@@ -144,6 +151,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
           name,
           baseUrl: baseUrlValue,
           apiKey: apiKeyValue,
+          codexHome: codexHomeValue,
           models: cleanedModels,
         });
         if (!parsed.success) {
@@ -250,6 +258,22 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
               </p>
             </div>
           ) : null}
+
+          <div className="space-y-2">
+            <Label htmlFor="provider-codex-home">Codex home (optional)</Label>
+            <Input
+              id="provider-codex-home"
+              value={codexHome}
+              onChange={(e) => setCodexHome(e.target.value)}
+              placeholder="~/.codex"
+            />
+            <p className="text-xs text-muted-foreground">
+              Base <code>CODEX_HOME</code> for codex-runtime agents — its{" "}
+              <code>auth.json</code>/<code>config.toml</code> seed each
+              session&apos;s isolated home. Leave blank to use{" "}
+              <code>~/.codex</code>.
+            </p>
+          </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">

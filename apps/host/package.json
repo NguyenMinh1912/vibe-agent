@@ -43,6 +43,7 @@
     "@types/bcryptjs": "^3.0.0",
     "@types/node": "^22",
     "@types/ws": "^8.5.13",
+    "@vibe/cli-agents": "workspace:*",
     "@vibe/host-protocol": "workspace:*",
     "@vibe/scm": "workspace:*",
     "eslint": "^9",

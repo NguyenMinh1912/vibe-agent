@@ -12,8 +12,9 @@ export type AgentModel = z.infer<typeof AgentModelSchema>;
 
 // Which coding-agent runtime executes the run. "sdk" = headless Claude
 // Agent SDK query() loop (default); "cli" = interactive `claude` TUI in
-// the session PTY (VIBE-243). New runtimes append here.
-export const AgentRuntimeSchema = z.enum(["sdk", "cli"]);
+// the session PTY (VIBE-243); "codex" = interactive OpenAI `codex` TUI
+// (VIBE-374). New runtimes append here.
+export const AgentRuntimeSchema = z.enum(["sdk", "cli", "codex"]);
 export type AgentRuntimeId = z.infer<typeof AgentRuntimeSchema>;
 
 export const AgentLaunchRequestSchema = z.object({

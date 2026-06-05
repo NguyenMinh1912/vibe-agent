@@ -180,7 +180,13 @@ function AgentView({
         <dt className="text-muted-foreground">Mode</dt>
         <dd>{EXECUTION_MODE_LABEL[agent.executionMode]}</dd>
         <dt className="text-muted-foreground">Runtime</dt>
-        <dd>{agent.runtime === "cli" ? "Interactive CLI" : "Headless SDK"}</dd>
+        <dd>
+          {agent.runtime === "cli"
+            ? "Claude CLI"
+            : agent.runtime === "codex"
+              ? "Codex CLI"
+              : "Headless SDK"}
+        </dd>
         {agent.runtime === "cli" && agent.cliPermissionMode ? (
           <>
             <dt className="text-muted-foreground">Permission mode</dt>
@@ -466,12 +472,15 @@ function AgentEditForm({
           onChange={(e) => setRuntime(e.target.value as AgentRuntime)}
         >
           <option value="sdk">Headless SDK</option>
-          <option value="cli">Interactive CLI</option>
+          <option value="cli">Claude CLI</option>
+          <option value="codex">Codex CLI</option>
         </select>
         <p className="text-xs text-muted-foreground">
           {runtime === "cli"
             ? "Runs the interactive `claude` CLI inside the session terminal."
-            : "Runs the headless Claude Agent SDK (default)."}
+            : runtime === "codex"
+              ? "Runs the interactive OpenAI `codex` CLI inside the session terminal."
+              : "Runs the headless Claude Agent SDK (default)."}
         </p>
       </div>
 

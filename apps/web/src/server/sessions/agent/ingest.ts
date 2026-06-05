@@ -16,12 +16,13 @@ import {
   nextAgentSeq,
 } from "../agent.repository";
 
+import { getCliAdapter } from "@vibe/cli-agents";
+
 import {
   autoCommitCliTurn,
-  deriveCliStatus,
   maybeUpdateConversationTitle,
   postCliTurnComment,
-  recordCliTurnEvent,
+  recordTurn,
   takeCliTurnComment,
 } from "./cli-finalize";
 import { applyPendingQuestionForEvent } from "./pending-question";
@@ -336,8 +337,10 @@ export async function ingestAgentEvents(
     // drive agentRunStatus and, on a finished turn, run the same finalise
     // (issue comment, auto-commit, in_review bump) the SDK runner does.
     const meta = sessionMeta.get(entry.sessionId);
-    if (meta?.runtime === "cli") {
-      const status = deriveCliStatus(safePayload);
+    const cliAdapter = meta ? getCliAdapter(meta.runtime) : undefined;
+    if (meta && cliAdapter) {
+      const parsed = cliAdapter.parseLine(safePayload);
+      const status = parsed?.status ?? null;
       // Mirror the in-process watcher: toggle the pending-question dot as
       // the turn pauses on / resumes from an AskUserQuestion prompt.
       await applyPendingQuestionForEvent({
@@ -361,15 +364,18 @@ export async function ingestAgentEvents(
         }
         // Auto-commit on the turn-end transition (deduped by the status
         // guard). The final-message comment is accumulated below and posted
-        // once the end_turn group has drained — see the end-of-batch flush.
+        // once the end-of-turn group has drained — see the end-of-batch flush.
         if (status === "succeeded") {
           await autoCommitCliTurn(entry.sessionId, meta.issueId);
         }
       }
-      // Accumulate the turn's final message across its multi-line end_turn
+      // Accumulate the turn's final message across its multi-line end-of-turn
       // group. If a new turn started over a still-buffered end-of-turn, post
       // that previous turn's comment before moving on.
-      const carried = recordCliTurnEvent(entry.sessionId, safePayload);
+      const carried = recordTurn(entry.sessionId, {
+        status,
+        turnText: parsed?.turnText ?? null,
+      });
       if (carried) {
         await postCliTurnComment(
           {

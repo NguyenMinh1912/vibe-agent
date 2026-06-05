@@ -11,10 +11,16 @@ export const agentExecutionModeEnum = pgEnum("agent_execution_mode", [
 ]);
 
 // Which coding-agent runtime a session for this agent runs under:
-//   "sdk" — headless Claude Agent SDK query() loop (the default).
-//   "cli" — the interactive `claude` TUI inside the session's PTY.
-// See docs Plan (VIBE-243). New values append here as more agents land.
-export const agentRuntimeEnum = pgEnum("agent_runtime", ["sdk", "cli"]);
+//   "sdk"   — headless Claude Agent SDK query() loop (the default).
+//   "cli"   — the interactive `claude` TUI inside the session's PTY.
+//   "codex" — the interactive OpenAI `codex` TUI inside the session's PTY.
+// See docs Plan (VIBE-243 / VIBE-374). New values append here as more
+// agents land — each maps to an adapter in `@vibe/cli-agents`.
+export const agentRuntimeEnum = pgEnum("agent_runtime", [
+  "sdk",
+  "cli",
+  "codex",
+]);
 
 // The claude CLI --permission-mode values. Only meaningful for cli-runtime
 // agents; ignored by the SDK runtime.

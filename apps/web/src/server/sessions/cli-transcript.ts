@@ -1,8 +1,14 @@
 import "server-only";
 
-import { open, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+
+import type {
+  InteractiveCliAdapter,
+  TranscriptCoords,
+  TranscriptLocator,
+} from "@vibe/cli-agents";
+import { getCliAdapter } from "@vibe/cli-agents";
 
 import { createLogger } from "@/server/log";
 import type { AgentRunStatus } from "@/lib/validations/session-schema";
@@ -13,32 +19,36 @@ import {
   autoCommitCliTurn,
   clearCliTurn,
   clearConversationTitleSync,
-  deriveCliStatus,
   maybeUpdateConversationTitle,
   postCliTurnComment,
-  recordCliTurnEvent,
+  recordTurn,
   takeCliTurnComment,
 } from "./agent/cli-finalize";
 import { applyPendingQuestionForEvent } from "./agent/pending-question";
 import { updateSessionAndPublish } from "./agent/session-state";
-import { findSessionById } from "./session.repository";
+import { findSessionById, updateSession } from "./session.repository";
 
 const log = createLogger("cli-transcript");
 
 // How often to poll the transcript file for newly-appended lines. The
-// interactive `claude` CLI flushes its JSONL transcript as it works; a
-// short poll keeps the issue-list status / timeline close to live without
-// the cross-platform flakiness of fs.watch (notably under WSL).
+// interactive CLI flushes its JSONL transcript as it works; a short poll
+// keeps the issue-list status / timeline close to live without the
+// cross-platform flakiness of fs.watch (notably under WSL).
 const POLL_MS = 400;
 
 /**
- * Tails the interactive `claude` CLI's session transcript for a cli-runtime
- * session and reconstructs the same agent-event stream the SDK runtime
- * produces: each assistant/user line is persisted via the normal event
- * store (which also extracts `currentTask` from TodoWrite), and the
- * session's `agentRunStatus` is driven from the assistant `stop_reason`
- * (running mid-turn, succeeded once a turn ends — matching the SDK
- * runtime's terminal run status).
+ * Tails an interactive CLI session's transcript and reconstructs the same
+ * agent-event stream the SDK runtime produces: each assistant/user line is
+ * persisted via the normal event store (which also extracts `currentTask`
+ * from TodoWrite), and the session's `agentRunStatus` is driven from the
+ * adapter's turn-status derivation (running mid-turn, succeeded once a turn
+ * ends — matching the SDK runtime's terminal run status).
+ *
+ * The CLI-specific bits — where the transcript lives, how to parse a line,
+ * how to read turn status / final text — come from the runtime's
+ * {@link InteractiveCliAdapter}; everything else (the poll loop, turn-comment
+ * accumulation, pending-question toggling, conversation auto-title,
+ * auto-commit) is agent-neutral and lives here.
  *
  * In-process only: the transcript lives on whichever machine runs the PTY,
  * so this watcher is meaningful when the web process owns the session.
@@ -53,61 +63,78 @@ type WatcherArgs = {
   issueId: string;
   /** Agent driving the session, or null — recorded on the finish comment. */
   agentId: string | null;
-  /** The `--session-id` UUID passed to claude — names the transcript file. */
-  claudeSessionId: string;
-  /** Worktree the CLI runs in — encodes the transcript's project directory. */
-  cwd: string;
-  /** Provider CLAUDE_CONFIG_DIR, or null to use ~/.claude. */
-  configDir?: string | null;
+  /** Resolves transcript location, line parsing, status + text for this CLI. */
+  adapter: InteractiveCliAdapter;
+  /** Where the adapter finds this run's transcript. */
+  coords: TranscriptCoords;
 };
 
 const watchers = new Map<string, { stop: () => void }>();
 
-/** Absolute path of claude's transcript for a session. */
-function transcriptPath(args: WatcherArgs): string {
-  const base =
-    args.configDir && args.configDir.trim().length > 0
-      ? args.configDir
-      : join(homedir(), ".claude");
-  // claude encodes the project dir by replacing every non-alphanumeric
-  // char in the absolute cwd with "-" (so "/" and "." both become "-").
-  const slug = args.cwd.replace(/[^a-zA-Z0-9]/g, "-");
-  return join(base, "projects", slug, `${args.claudeSessionId}.jsonl`);
+// Resolve a transcript locator to a concrete file path. A "file" locator is
+// returned directly (it may not exist yet — the caller stats it). A
+// "newest-in-dir" locator scans the directory tree for the newest file
+// matching the adapter's prefix/suffix, or null when none exists yet.
+async function resolveLocatorPath(
+  locator: TranscriptLocator,
+): Promise<string | null> {
+  if (locator.kind === "file") return locator.path;
+  return findNewestMatch(locator.dir, locator.prefix, locator.suffix);
 }
 
-type StoredEvent =
-  | { type: "assistant"; message: unknown; session_id: string; parent_tool_use_id: null; uuid: string }
-  | { type: "user"; message: unknown; session_id: string; parent_tool_use_id: null; uuid: string };
-
-// Map a raw transcript line to the stored event shape the rest of the
-// pipeline (event store, timeline, currentTask extractor) understands.
-// Returns null for line types we don't surface (queue-operation,
-// attachment, ai-title, summary, …).
-function mapLine(d: Record<string, unknown>): StoredEvent | null {
-  const type = d.type;
-  const uuid = typeof d.uuid === "string" ? d.uuid : "";
-  const sessionId = typeof d.sessionId === "string" ? d.sessionId : "";
-  if ((type === "assistant" || type === "user") && d.message) {
-    return {
-      type,
-      message: d.message,
-      session_id: sessionId,
-      parent_tool_use_id: null,
-      uuid,
-    };
+async function findNewestMatch(
+  dir: string,
+  prefix: string,
+  suffix: string,
+): Promise<string | null> {
+  let best: { path: string; mtimeMs: number } | null = null;
+  async function walk(current: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      return; // dir not created yet / unreadable — nothing to match
+    }
+    for (const entry of entries) {
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full);
+      } else if (
+        entry.isFile() &&
+        entry.name.startsWith(prefix) &&
+        entry.name.endsWith(suffix)
+      ) {
+        try {
+          const st = await stat(full);
+          if (!best || st.mtimeMs > best.mtimeMs) {
+            best = { path: full, mtimeMs: st.mtimeMs };
+          }
+        } catch {
+          // raced with a delete — skip
+        }
+      }
+    }
   }
-  return null;
+  await walk(dir);
+  return best ? (best as { path: string }).path : null;
 }
 
 export function startCliTranscriptWatcher(args: WatcherArgs): void {
   if (watchers.has(args.sessionId)) return;
-  const filePath = transcriptPath(args);
+  const { adapter } = args;
+  const locator = adapter.locateTranscript(args.coords);
 
+  // Resolved once the transcript file is found; for a "file" locator that's
+  // immediate, for "newest-in-dir" it's the first tick a match appears.
+  let filePath: string | null = null;
   let offset = 0;
   let buffer = "";
   let stopped = false;
   let draining = false;
   let lastStatus: AgentRunStatus | null = null;
+  // Some CLIs (codex) mint their own conversation id, surfaced in the
+  // transcript rather than pinned at launch. Persist it once for resume.
+  let capturedSessionId = args.coords.agentSessionId;
 
   async function handleLine(line: string): Promise<void> {
     let parsed: unknown;
@@ -116,23 +143,34 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
     } catch {
       return; // partial / malformed line — skip
     }
-    if (!parsed || typeof parsed !== "object") return;
-    const d = parsed as Record<string, unknown>;
+    const result = adapter.parseLine(parsed);
+    if (!result) return;
 
-    // claude's auto-generated session title (refined as the chat grows).
-    // Mirror it onto conversation issues (VIBE-307). Pure metadata — not a
-    // timeline event — so handle it and return before the turn pipeline.
-    if (d.type === "ai-title") {
-      if (typeof d.aiTitle === "string") {
-        await maybeUpdateConversationTitle(
-          { sessionId: args.sessionId, issueId: args.issueId },
-          d.aiTitle,
-        );
+    // Persist the CLI's own discovered session id so a later relaunch can
+    // resume the conversation by id (codex). Once only.
+    if (result.agentSessionId && !capturedSessionId) {
+      capturedSessionId = result.agentSessionId;
+      try {
+        await updateSession(args.sessionId, {
+          agentClaudeSessionId: result.agentSessionId,
+        });
+      } catch (err) {
+        log.error("failed to persist discovered cli session id", err, {
+          sessionId: args.sessionId,
+        });
       }
-      return;
     }
 
-    const event = mapLine(d);
+    // The CLI's auto-generated session title (refined as the chat grows).
+    // Mirror it onto conversation issues (VIBE-307). Pure metadata.
+    if (result.title != null) {
+      await maybeUpdateConversationTitle(
+        { sessionId: args.sessionId, issueId: args.issueId },
+        result.title,
+      );
+    }
+
+    const event = result.event;
     if (event) {
       try {
         await persistAndBroadcast(args.sessionId, event);
@@ -143,7 +181,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       }
     }
 
-    const status = deriveCliStatus(d);
+    const status = result.status ?? null;
     // Toggle the "agent is waiting on you" dot when the turn pauses on /
     // resumes from an AskUserQuestion prompt. Runs every line (not just on
     // a status change) because the answer event clears it without moving
@@ -151,14 +189,17 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
     await applyPendingQuestionForEvent({
       sessionId: args.sessionId,
       issueId: args.issueId,
-      event: d,
+      event: event ?? parsed,
       status,
     });
 
-    // Accumulate the turn's final message across its multi-line end_turn
+    // Accumulate the turn's final message across its multi-line end-of-turn
     // group. If a new turn starts over a still-buffered end-of-turn, this
     // returns that previous turn's comment so we post it before moving on.
-    const carried = recordCliTurnEvent(args.sessionId, d);
+    const carried = recordTurn(args.sessionId, {
+      status,
+      turnText: result.turnText,
+    });
     if (carried) {
       await postCliTurnComment(
         {
@@ -185,7 +226,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
       }
       // A turn that just ended is the CLI equivalent of a finished run:
       // auto-commit its worktree changes now (deduped by the status guard).
-      // The final-message comment is posted separately once the end_turn
+      // The final-message comment is posted separately once the end-of-turn
       // group has fully drained — see the flush in `tick()`.
       if (status === "succeeded") {
         await autoCommitCliTurn(args.sessionId, args.issueId);
@@ -209,17 +250,21 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
 
   async function tick(): Promise<void> {
     if (stopped || draining) return;
+    if (!filePath) {
+      filePath = await resolveLocatorPath(locator);
+      if (!filePath) return; // transcript not created yet
+    }
     let size: number;
     try {
       const st = await stat(filePath);
       size = st.size;
     } catch {
-      return; // not created yet (claude writes it shortly after launch)
+      return; // not created yet (the CLI writes it shortly after launch)
     }
     if (size <= offset) {
       // No new bytes this tick — the transcript is quiet, so any buffered
-      // end_turn group is complete. Post its accumulated final message now.
-      // Waiting for a quiet tick (rather than firing on the first end_turn
+      // end-of-turn group is complete. Post its accumulated final message now.
+      // Waiting for a quiet tick (rather than firing on the first end-of-turn
       // line) lets the text block that follows the thinking block land first.
       await flushTurnComment();
       return;
@@ -270,7 +315,7 @@ export function startCliTranscriptWatcher(args: WatcherArgs): void {
   });
   log.info("started cli transcript watcher", {
     sessionId: args.sessionId,
-    filePath,
+    locator: locator.kind,
   });
 }
 
@@ -280,23 +325,30 @@ export function stopCliTranscriptWatcher(sessionId: string): void {
 
 /**
  * In-process implementation of `HostClient.startCliTranscriptTail`. The
- * wire request carries only the transcript coordinates; the issue/agent
+ * wire request carries the runtime + transcript coordinates; the issue/agent
  * needed for turn-end finalisation are looked up from the session row
  * (the in-process watcher finalises inline, unlike the paired-host path
  * which finalises in the web ingest endpoint). No-op if the session
- * vanished between launch and this call.
+ * vanished between launch and this call, or the runtime isn't an
+ * interactive CLI.
  */
 export async function startCliTranscriptTailInProcess(
   req: CliTailStartRequest,
 ): Promise<void> {
   const row = await findSessionById(req.sessionId);
   if (!row) return;
+  const adapter = getCliAdapter(req.runtime);
+  if (!adapter) return;
   startCliTranscriptWatcher({
     sessionId: req.sessionId,
     issueId: row.issueId,
     agentId: row.agentId ?? null,
-    claudeSessionId: req.claudeSessionId,
-    cwd: req.cwd,
-    configDir: req.configDir,
+    adapter,
+    coords: {
+      agentSessionId: req.agentSessionId,
+      cwd: req.cwd,
+      stateDir: req.stateDir,
+      configDir: req.configDir,
+    },
   });
 }

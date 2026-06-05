@@ -50,6 +50,7 @@ export const CreateAiProviderSchema = z.object({
   baseUrl: BaseUrlTransform.optional(),
   apiKey: ApiKeyTransform.optional(),
   claudeConfigDir: ConfigDirField.optional(),
+  codexHome: ConfigDirField.optional(),
   models: z
     .array(ProviderModelInputSchema)
     .min(1, { message: "At least one model is required" })
@@ -63,6 +64,7 @@ export const UpdateAiProviderSchema = z
     baseUrl: BaseUrlTransform.optional(),
     apiKey: ApiKeyTransform.optional(),
     claudeConfigDir: ConfigDirField.optional(),
+    codexHome: ConfigDirField.optional(),
     models: z.array(ProviderModelInputSchema).min(1).max(50).optional(),
   })
   .refine((v) => Object.keys(v).length > 0, {
@@ -85,6 +87,7 @@ export type AiProviderDTO = {
   name: string;
   baseUrl: string | null;
   claudeConfigDir: string | null;
+  codexHome: string | null;
   models: ProviderModelDTO[];
   createdAt: string;
   updatedAt: string;

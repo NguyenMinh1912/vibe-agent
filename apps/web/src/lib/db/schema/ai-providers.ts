@@ -12,6 +12,10 @@ export const aiProviders = pgTable("ai_providers", {
   name: text("name").notNull(),
   baseUrl: text("base_url"),
   claudeConfigDir: text("claude_config_dir"),
+  // Base CODEX_HOME for codex-runtime agents (mirrors claudeConfigDir for
+  // claude): holds auth.json/config.toml that per-session CODEX_HOMEs are
+  // seeded from. Null → defaults to ~/.codex. (VIBE-374)
+  codexHome: text("codex_home"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

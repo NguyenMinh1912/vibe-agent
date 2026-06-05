@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AgentLaunchRequestSchema } from "./agent";
+import { AgentLaunchRequestSchema, AgentRuntimeSchema } from "./agent";
 
 /**
  * Higher-level agent-run lifecycle owned by the host service. Wraps the
@@ -224,12 +224,28 @@ export type AgentEventIngestResponse = z.infer<
  */
 export const CliTailStartRequestSchema = z.object({
   sessionId: z.string().min(1).max(128),
-  /** The `--session-id` UUID passed to claude — names the transcript file. */
-  claudeSessionId: z.string().min(1).max(128),
+  /**
+   * Which interactive-CLI runtime this session runs — selects the
+   * transcript adapter (`@vibe/cli-agents`). Optional on the wire so
+   * pre-existing callers stay backward-compatible; absent means claude.
+   */
+  runtime: AgentRuntimeSchema.default("cli"),
+  /**
+   * The agent's own conversation id pinned at launch (claude `--session-id`).
+   * Null for agents that mint their own id, discovered later from the
+   * transcript (codex) — the adapter then watches a directory instead.
+   */
+  agentSessionId: z.string().min(1).max(128).nullable().default(null),
   /** Worktree the CLI runs in — encodes the transcript's project directory. */
   cwd: z.string().min(1),
-  /** Provider CLAUDE_CONFIG_DIR, or null to use ~/.claude. */
+  /** Provider config home (base CLAUDE_CONFIG_DIR / CODEX_HOME), or null for defaults. */
   configDir: z.string().nullable().default(null),
+  /**
+   * Per-session isolated config home the launch seeded (codex CODEX_HOME),
+   * or null. Used by adapters whose transcript lives under a session-scoped
+   * dir rather than a deterministic filename.
+   */
+  stateDir: z.string().nullable().default(null),
 });
 export type CliTailStartRequest = z.infer<typeof CliTailStartRequestSchema>;
 

@@ -1,6 +1,7 @@
 import "server-only";
 
-import type { AgentRunStatus } from "@/lib/validations/session-schema";
+import type { CliTurnStatus } from "@vibe/cli-agents";
+
 import { createAgentIssueComment } from "@/server/comments";
 import { getHostClientForSession } from "@/server/host";
 import {
@@ -14,73 +15,26 @@ import {
 import { createLogger } from "@/server/log";
 
 import { autoCommitIssueChanges } from "./auto-commit";
-import { extractAssistantText } from "./finish-comment";
 
 const log = createLogger("cli-finalize");
-
-// True when a `user` transcript event is a real user turn (carries text)
-// rather than a tool_result the agent fed back to itself.
-function isUserPrompt(message: unknown): boolean {
-  if (!message || typeof message !== "object") return false;
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") return content.trim().length > 0;
-  if (Array.isArray(content)) {
-    return content.some(
-      (b) =>
-        typeof b === "string" ||
-        (b && typeof b === "object" && (b as { type?: unknown }).type === "text"),
-    );
-  }
-  return false;
-}
-
-/**
- * Turn lifecycle derived from a stored CLI event (`{ type, message }`):
- *   assistant + stop_reason end_turn/stop_sequence → turn finished (succeeded)
- *   assistant otherwise (tool_use, max_tokens, streaming) → running
- *   user prompt → running (a new turn just started)
- *   anything else → null (no status signal)
- *
- * A finished interactive turn maps to "succeeded" (not "idle") so the CLI
- * runtime reports the same terminal run status as the SDK runtime's
- * end-of-run — the UI badge, mention gating, and issue-list status all
- * treat a done CLI turn exactly like a done headless run (VIBE-253).
- *
- * Works on both the raw transcript line (web in-process watcher) and the
- * relayed stored event (paired-host ingest) — both carry `type` +
- * `message` in the same shape.
- */
-export function deriveCliStatus(event: unknown): AgentRunStatus | null {
-  if (!event || typeof event !== "object") return null;
-  const d = event as { type?: unknown; message?: unknown };
-  if (d.type === "assistant") {
-    const stopReason = (d.message as { stop_reason?: unknown } | undefined)
-      ?.stop_reason;
-    return stopReason === "end_turn" || stopReason === "stop_sequence"
-      ? "succeeded"
-      : "running";
-  }
-  if (d.type === "user" && isUserPrompt(d.message)) return "running";
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // Final-message accumulation (VIBE-298)
 //
-// claude writes each content block of a single assistant response as its
-// OWN transcript line, and every one of those lines carries the same
-// `stop_reason`. So an `end_turn` response shaped `[thinking, text]` is
-// emitted as TWO `end_turn` lines: the thinking block first (no visible
-// text), the text block second. Deriving "succeeded" off the first line and
-// commenting its text right there posts nothing — the real final message is
-// on the *next* line, which a naive `status !== lastStatus` guard then skips
-// because the status is already "succeeded". That dropped the finish comment
-// whenever the final turn happened to think before answering.
+// Different CLIs spread a turn's final message across multiple transcript
+// lines. claude writes each content block of one response as its OWN line,
+// all sharing the same `stop_reason`: a `[thinking, text]` end_turn response
+// is TWO `end_turn` lines (thinking first with no visible text, the text
+// block second). codex emits the agent's text on its own line, then a
+// separate `task_complete` marker (which carries the final text). Deriving
+// "succeeded" off the first signal and commenting right there either posts
+// nothing or posts early.
 //
-// Fix: accumulate the text of every `end_turn` line into a per-session
-// buffer and post once, after the turn's lines have drained (a quiet poll
-// tick for the in-process watcher, the end of the batch for ingest), or when
-// a new turn starts over a still-pending one.
+// Fix: the adapter tells us, per line, the turn `status` and any `turnText`
+// it contributes. We accumulate `turnText` into a per-session buffer and post
+// once, after the turn's lines have drained (a quiet poll tick for the
+// in-process watcher, the end of the batch for ingest), or when a new turn
+// starts over a still-pending one.
 // ---------------------------------------------------------------------------
 
 type CliTurnAccum = { parts: string[]; pending: boolean };
@@ -107,27 +61,31 @@ function drainAccum(a: CliTurnAccum): string | null {
 }
 
 /**
- * Feed one CLI transcript event into the session's turn accumulator.
+ * Feed one parsed CLI transcript line's turn signal into the session's
+ * accumulator: `turnText` (if any) is buffered, and `status === "succeeded"`
+ * marks the turn ready to flush.
  *
- * Returns a comment body to post IMMEDIATELY only when this event begins a
- * new turn (a `running` event) while a previous end-of-turn was still
- * buffered — i.e. the user replied before the quiet-tick / end-of-batch
- * flush ran. In the common case it returns null and the caller flushes via
+ * Returns a comment body to post IMMEDIATELY only when this line begins a new
+ * turn (a `running` signal) while a previous end-of-turn was still buffered —
+ * i.e. the user replied before the quiet-tick / end-of-batch flush ran. In
+ * the common case it returns null and the caller flushes via
  * {@link takeCliTurnComment} once the turn's lines have drained.
  */
-export function recordCliTurnEvent(
+export function recordTurn(
   sessionId: string,
-  event: unknown,
+  signal: { status?: CliTurnStatus | null; turnText?: string | null },
 ): string | null {
-  const status = deriveCliStatus(event);
-  if (status === "succeeded") {
+  const text = signal.turnText?.trim();
+  if (signal.status === "succeeded") {
     const a = getAccum(sessionId);
     a.pending = true;
-    const txt = extractAssistantText(event)?.trim();
-    if (txt) a.parts.push(txt);
+    if (text) a.parts.push(text);
     return null;
   }
-  if (status === "running") {
+  // A line that contributes text without ending the turn (codex emits the
+  // agent's message before its task_complete marker): buffer it now.
+  if (text) getAccum(sessionId).parts.push(text);
+  if (signal.status === "running") {
     const a = turnAccums.get(sessionId);
     // A new turn started over a buffered (but unflushed) end-of-turn: flush
     // it now so its comment isn't clobbered by the incoming turn. Also clears
