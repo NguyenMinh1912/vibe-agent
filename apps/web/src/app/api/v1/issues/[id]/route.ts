@@ -24,7 +24,7 @@ export const PATCH = handler<{ id: string }>(async (req, ctx) => {
   const { id } = parseParams(await ctx.params, IdSchema);
   await assertCanAccessIssue(session.user.id, session.user.role, id, "edit");
   const patch = await parseJson(req, UpdateIssueSchema);
-  const issue = await updateIssue(id, patch);
+  const issue = await updateIssue(id, patch, session.user.id);
   return ok(issue);
 });
 

@@ -24,6 +24,7 @@ import {
   listSessionsByIssue,
 } from "@/server/sessions/session.repository";
 import { removeIssueWorktree } from "@/server/sessions/worktree";
+import { linkIssueDescriptionUploads } from "@/server/uploads";
 
 import { countAgentDocsForIssues } from "@/server/documents/document.repository";
 
@@ -186,6 +187,7 @@ export async function refreshIssueAgentSnapshot(id: string): Promise<void> {
 
 export async function createIssue(
   input: CreateIssueInput,
+  actorId?: string,
 ): Promise<IssueDTO> {
   if (input.parentIssueId) {
     await assertValidParent({
@@ -215,6 +217,9 @@ export async function createIssue(
       ? { parentIssueId: input.parentIssueId }
       : {}),
   });
+  if (actorId) {
+    await linkIssueDescriptionUploads(row.id, row.description, actorId);
+  }
   const dto = toIssueDTO(row);
   publishIssueEvent(dto.projectId, { type: "issue.created", issue: dto });
   return dto;
@@ -223,6 +228,7 @@ export async function createIssue(
 export async function updateIssue(
   id: string,
   patch: UpdateIssueInput,
+  actorId?: string,
 ): Promise<IssueDTO> {
   if (patch.parentIssueId !== undefined && patch.parentIssueId !== null) {
     const current = await findIssueById(id);
@@ -235,6 +241,9 @@ export async function updateIssue(
   }
   const row = await updateIssueRow(id, patch);
   if (!row) throw ApiError.notFound("Issue not found");
+  if (actorId && patch.description !== undefined) {
+    await linkIssueDescriptionUploads(row.id, row.description, actorId);
+  }
   const [agent, parent, agentDocCount] = await Promise.all([
     findLatestAgentSessionByIssue(id),
     row.parentIssueId ? findIssueParentRef(row.parentIssueId) : null,
