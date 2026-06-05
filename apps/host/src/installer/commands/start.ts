@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import pc from "picocolors";
 
-import { buildPaths, resolveDataDir } from "../paths";
+import { buildPaths, resolveDataDir, resolveSelfCliPath } from "../paths";
 import { readConfig, readSecretsEnv } from "../config-store";
 import {
   initAndStartPostgres,
@@ -12,6 +12,7 @@ import { createReporter } from "../reporter";
 import { cliName } from "../cli-name";
 import { locateWeb } from "../web-locator";
 import { getWebStatus, startWebApp } from "../web-runner";
+import { getHostStatus, startHostAgent } from "../host-runner";
 import { ensureWebBuilt } from "../web-build";
 
 export async function runStart(overrides: {
@@ -79,6 +80,10 @@ export async function runStart(overrides: {
     }
   }
 
+  // Pair mode (VIBE-362): when this install owns a local host, the web app
+  // runs with the in-process fallback off and a host daemon alongside it.
+  const pairMode = config.host.local;
+
   const webStatus = await getWebStatus(paths.web.pidFile);
   if (webStatus.running) {
     reporter.ok(`Web app already running (pid ${webStatus.pid})`);
@@ -98,9 +103,37 @@ export async function runStart(overrides: {
           mcpSecretKey: secrets.MCP_SECRET_KEY!,
           pidFile: paths.web.pidFile,
           logFile: paths.web.log,
+          extraEnv: pairMode ? { VIBE_IN_PROCESS_HOST: "false" } : undefined,
         }),
     );
     reporter.ok(`Web app started (pid ${pid})`);
+  }
+
+  if (pairMode) {
+    if (!secrets.VIBE_HOST_KEY) {
+      reporter.warn(
+        `config marks a local host but secrets.env has no VIBE_HOST_KEY — ` +
+          `skipping host agent. Re-run ${pc.bold(`${cliName()} install`)} to repair.`,
+      );
+    } else {
+      const hostStatus = await getHostStatus(paths.host.pidFile);
+      if (hostStatus.running) {
+        reporter.ok(`Local host agent already running (pid ${hostStatus.pid})`);
+      } else {
+        const pid = await reporter.step("Starting local host agent", async () =>
+          await startHostAgent({
+            nodePath: process.execPath,
+            cliPath: resolveSelfCliPath(),
+            hostKey: secrets.VIBE_HOST_KEY!,
+            webUrl: `http://localhost:${config.web.port}`,
+            dbPath: paths.host.dbFile,
+            pidFile: paths.host.pidFile,
+            logFile: paths.host.log,
+          }),
+        );
+        reporter.ok(`Local host agent started (pid ${pid})`);
+      }
+    }
   }
 
   reporter.log(

@@ -8,6 +8,7 @@ import { buildPaths, resolveDataDir } from "../paths";
 import { readConfig } from "../config-store";
 import { stopPostgres } from "../postgres/manager";
 import { stopWebApp } from "../web-runner";
+import { stopHostAgent } from "../host-runner";
 import { uninstallAutostart } from "../autostart";
 import { createReporter } from "../reporter";
 import { cliName } from "../cli-name";
@@ -58,7 +59,12 @@ export async function runUninstall(args: UninstallArgs): Promise<void> {
     }
   }
 
-  // Order: web first (drops DB connections cleanly), then postgres.
+  // Order: host daemon, then web (drops DB connections cleanly), then postgres.
+  if (config.host.local) {
+    await reporter.step("Stopping local host agent", async (note) => {
+      await stopHostAgent({ pidFile: paths.host.pidFile, onProgress: note });
+    });
+  }
   await reporter.step("Stopping web app", async (note) => {
     await stopWebApp({ pidFile: paths.web.pidFile, onProgress: note });
   });

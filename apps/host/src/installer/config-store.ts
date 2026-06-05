@@ -36,6 +36,18 @@ export const InstallerConfigSchema = z.object({
     /** True once the admin user was inserted into the DB. */
     seeded: z.boolean(),
   }),
+  // VIBE-362: the paired "local" host this install auto-provisions so the
+  // app is usable out of the box without manual pairing. Optional + defaulted
+  // so configs written before this field still parse (older installs ran in
+  // in-process mode and have no local host to manage).
+  host: z
+    .object({
+      /** True when install minted a "local" host + key and runs a paired daemon. */
+      local: z.boolean(),
+      /** The hosts.id of the auto-provisioned local host (null when local=false). */
+      id: z.string().nullable(),
+    })
+    .default({ local: false, id: null }),
   autostart: z.object({
     enabled: z.boolean(),
     /** "systemd" | "launchd" | null */

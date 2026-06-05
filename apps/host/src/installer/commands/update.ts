@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import pc from "picocolors";
 
-import { buildPaths, resolveDataDir } from "../paths";
+import { buildPaths, resolveDataDir, resolveSelfCliPath } from "../paths";
 import { readConfig, readSecretsEnv } from "../config-store";
 import { createReporter } from "../reporter";
 import { cliName } from "../cli-name";
@@ -16,6 +16,7 @@ import {
   startWebApp,
   stopWebApp,
 } from "../web-runner";
+import { getHostStatus, startHostAgent, stopHostAgent } from "../host-runner";
 
 export type UpdateOptions = {
   dataDir?: string;
@@ -121,8 +122,17 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
     });
   }
 
-  // 3) Stop the web app — we need it down before re-running migrations
-  //    and rebuilding so we don't race against a partial build.
+  // 3) Stop the services — web down before re-running migrations and
+  //    rebuilding so we don't race against a partial build; host daemon
+  //    first so it isn't left dialing a web app that's going away.
+  const pairMode = config.host.local;
+  const hostPreviouslyRunning =
+    pairMode && (await getHostStatus(paths.host.pidFile)).running;
+  if (hostPreviouslyRunning) {
+    await reporter.step("Stopping local host agent", async (note) => {
+      await stopHostAgent({ pidFile: paths.host.pidFile, onProgress: note });
+    });
+  }
   const previouslyRunning = (await getWebStatus(paths.web.pidFile)).running;
   if (previouslyRunning) {
     await reporter.step("Stopping web app", async (note) => {
@@ -179,9 +189,26 @@ export async function runUpdate(opts: UpdateOptions): Promise<void> {
           mcpSecretKey: secrets.MCP_SECRET_KEY!,
           pidFile: paths.web.pidFile,
           logFile: paths.web.log,
+          extraEnv: pairMode ? { VIBE_IN_PROCESS_HOST: "false" } : undefined,
         }),
     );
     reporter.ok(`Web app restarted (pid ${pid})`);
+    if (hostPreviouslyRunning && secrets.VIBE_HOST_KEY) {
+      const hostPid = await reporter.step(
+        "Starting local host agent",
+        async () =>
+          await startHostAgent({
+            nodePath: process.execPath,
+            cliPath: resolveSelfCliPath(),
+            hostKey: secrets.VIBE_HOST_KEY!,
+            webUrl: `http://localhost:${config.web.port}`,
+            dbPath: paths.host.dbFile,
+            pidFile: paths.host.pidFile,
+            logFile: paths.host.log,
+          }),
+      );
+      reporter.ok(`Local host agent restarted (pid ${hostPid})`);
+    }
   } else {
     reporter.log(
       pc.dim(
