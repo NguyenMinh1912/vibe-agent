@@ -181,6 +181,16 @@ export interface HostClient {
     worktreePath: string;
     relPath: string;
   }): Promise<WorktreeTreeDTO>;
+  /**
+   * Doc-only variant of {@link listWorktreeTree}: keeps documentation files
+   * and only the directories that contain docs (recursively). Used by the
+   * Local docs browser so empty folders are hidden.
+   */
+  listWorktreeDocsTree(input: {
+    worktreePath: string;
+    relPath: string;
+    docExtensions: readonly string[];
+  }): Promise<WorktreeTreeDTO>;
   readWorktreeFile(input: {
     worktreePath: string;
     relPath: string;
