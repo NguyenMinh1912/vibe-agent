@@ -4,8 +4,9 @@
 #
 # Downloads a prebuilt release tarball and runs the bundled installer. No
 # source clone, no pnpm, no build on this machine, and no Node required —
-# the only host prerequisites are curl and tar. A pinned Node runtime ships
-# inside the release and the installed app runs entirely on it.
+# a pinned Node runtime ships inside the release and the installed app runs
+# entirely on it. Host prerequisites (curl, tar, git, unzip, xz) are checked
+# and, when a package manager is available, installed automatically.
 #
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/NguyenMinh1912/vibe-agent/main/install.sh | bash -s -- --interactive
@@ -52,7 +53,7 @@ info() { printf '  %s\n' "$1"; }
 err() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; }
 
 usage() {
-  sed -n '3,36p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,37p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -83,12 +84,85 @@ done
 
 # --- Prerequisite checks ---------------------------------------------------
 
-require_cmd() {
-  command -v "$1" >/dev/null 2>&1 || { err "$1 is required but not found on PATH. $2"; exit 1; }
+# Host commands this install needs. curl + tar are used by this script itself;
+# git, unzip and xz are used by the bundled installer (per-issue worktrees and
+# the embedded-Postgres extractor, which unpacks .zip and tar -J archives).
+# Any that are missing we try to install with the system package manager.
+REQUIRED_CMDS="curl tar git unzip xz"
+
+SUDO=""
+PKG_MANAGER=""
+
+detect_pkg_manager() {
+  if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+    SUDO="sudo"
+  fi
+  local pm
+  for pm in apt-get dnf yum pacman zypper apk brew; do
+    if command -v "$pm" >/dev/null 2>&1; then PKG_MANAGER="$pm"; return 0; fi
+  done
 }
 
-require_cmd curl "Install it with your package manager (e.g. sudo apt-get install -y curl)."
-require_cmd tar "Install it with your package manager (e.g. sudo apt-get install -y tar)."
+# Package name that provides $1 for the detected manager (only xz differs).
+pkg_for() {
+  case "$1:$PKG_MANAGER" in
+    xz:apt-get) printf 'xz-utils' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+install_pkg() {
+  # $1 = package name. Best-effort; Homebrew refuses to run under sudo.
+  case "$PKG_MANAGER" in
+    apt-get) $SUDO apt-get install -y "$1" ;;
+    dnf) $SUDO dnf install -y "$1" ;;
+    yum) $SUDO yum install -y "$1" ;;
+    pacman) $SUDO pacman -S --noconfirm "$1" ;;
+    zypper) $SUDO zypper install -y "$1" ;;
+    apk) $SUDO apk add "$1" ;;
+    brew) brew install "$1" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Install any missing required commands; leaves still-missing ones in MISSING.
+ensure_dependencies() {
+  detect_pkg_manager
+  local apt_updated=0 cmd pkg
+  MISSING=""
+  for cmd in $REQUIRED_CMDS; do
+    command -v "$cmd" >/dev/null 2>&1 && continue
+    if [ -z "$PKG_MANAGER" ]; then MISSING="${MISSING}${cmd} "; continue; fi
+    if [ "$PKG_MANAGER" = "apt-get" ] && [ "$apt_updated" -eq 0 ]; then
+      printf '  Refreshing package index...\n'
+      $SUDO apt-get update -y >/dev/null 2>&1 || true
+      apt_updated=1
+    fi
+    pkg="$(pkg_for "$cmd")"
+    printf '  Installing missing dependency %s...\n' "$(bold "$cmd")"
+    install_pkg "$pkg" >/dev/null 2>&1 || true
+    command -v "$cmd" >/dev/null 2>&1 || MISSING="${MISSING}${cmd} "
+  done
+}
+
+ensure_dependencies
+
+# curl + tar are non-negotiable for this script. The rest (git/unzip/xz) the
+# bundled installer re-checks with per-mode gating and exact hints, so a failed
+# auto-install of those is a warning here, not a hard stop.
+for cmd in curl tar; do
+  command -v "$cmd" >/dev/null 2>&1 || {
+    err "$cmd is required but missing and could not be installed automatically."
+    info "Install it with your package manager (e.g. sudo apt-get install -y $cmd) and re-run."
+    exit 1
+  }
+done
+for cmd in ${MISSING}; do
+  case "$cmd" in
+    curl|tar) ;;
+    *) info "Could not auto-install $(bold "$cmd") — the installer will recheck it and guide you if it's needed." ;;
+  esac
+done
 
 # Node is intentionally NOT required: the release bundles its own runtime
 # (runtime/bin/node) and we run the installer + launcher with it.
