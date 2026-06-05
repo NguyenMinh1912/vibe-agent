@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cn } from "@/lib/utils";
+
+// Agent mention tokens are stored as `[@Name](agent:<id>)` markdown links.
+// react-markdown strips unknown URL schemes by default, so allow `agent:`
+// through and render those links as a (non-navigating) mention chip.
+const AGENT_HREF_RE = /^agent:/i;
+
+function urlTransform(url: string): string {
+  return AGENT_HREF_RE.test(url) ? url : defaultUrlTransform(url);
+}
 
 type Props = {
   content: string;
@@ -16,17 +25,34 @@ const COMMENT_COLLAPSE_PX = 200;
 
 const components: ComponentPropsWithoutRef<typeof ReactMarkdown>["components"] =
   {
-    a: ({ className, ...props }) => (
-      <a
-        {...props}
-        target="_blank"
-        rel="noreferrer noopener"
-        className={cn(
-          "text-primary underline underline-offset-2 hover:opacity-80",
-          className,
-        )}
-      />
-    ),
+    a: ({ className, href, children, ...props }) => {
+      // Agent mention: render the `@Name` link text as a chip, not a link.
+      if (typeof href === "string" && AGENT_HREF_RE.test(href)) {
+        return (
+          <span
+            data-agent-mention=""
+            data-agent-id={href.replace(AGENT_HREF_RE, "")}
+            className="rte-agent-mention"
+          >
+            {children}
+          </span>
+        );
+      }
+      return (
+        <a
+          {...props}
+          href={href}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cn(
+            "text-primary underline underline-offset-2 hover:opacity-80",
+            className,
+          )}
+        >
+          {children}
+        </a>
+      );
+    },
     p: ({ className, ...props }) => (
       <p {...props} className={cn("whitespace-pre-wrap break-words", className)} />
     ),
@@ -102,7 +128,11 @@ export function CommentContent({ content, className }: Props) {
                 className,
               )}
             >
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={components}
+                urlTransform={urlTransform}
+              >
                 {content}
               </ReactMarkdown>
             </div>

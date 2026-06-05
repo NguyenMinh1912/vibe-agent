@@ -1,8 +1,11 @@
 import "server-only";
 
-import { parseMentions } from "@/lib/comments/mentions";
+import { agentMentionHandle, parseMentions } from "@/lib/comments/mentions";
 import type { Agent } from "@/lib/db/schema/agents";
-import { findAgentsByNames } from "@/server/agents/agent.repository";
+import {
+  findAgentsByIds,
+  findAgentsByNames,
+} from "@/server/agents/agent.repository";
 import { createLogger } from "@/server/log";
 import {
   isAgentRunning,
@@ -47,21 +50,40 @@ export async function dispatchAgentMentions(
   content: string,
   handlers: MentionDispatchHandlers,
 ): Promise<void> {
-  const { handles } = parseMentions(content);
-  if (handles.length === 0) return;
+  const { mentions, handles } = parseMentions(content);
+  if (mentions.length === 0 && handles.length === 0) return;
 
-  const matched = await findAgentsByNames(handles);
-  const byName = new Map<string, Agent>();
-  for (const a of matched) byName.set(a.name.toLowerCase(), a);
+  // Token mentions resolve by agent id (authoritative); legacy bare handles
+  // resolve by slug. Fetch both in parallel.
+  const [byIdRows, byHandleRows] = await Promise.all([
+    findAgentsByIds(mentions.map((m) => m.id)),
+    findAgentsByNames(handles),
+  ]);
+  const byId = new Map<string, Agent>();
+  for (const a of byIdRows) byId.set(a.id, a);
+  const byHandle = new Map<string, Agent>();
+  for (const a of byHandleRows) byHandle.set(agentMentionHandle(a.name), a);
+
+  // Ordered dispatch targets: token mentions first (in their authored
+  // order), then any legacy handles. `label` is what a not-found notice
+  // shows when the mention can't be resolved.
+  const targets: { agent: Agent | null; label: string }[] = [
+    ...mentions.map((m) => ({ agent: byId.get(m.id) ?? null, label: m.name })),
+    ...handles.map((h) => ({ agent: byHandle.get(h) ?? null, label: h })),
+  ];
 
   const skipSessions = handlers.skipSessionIds ?? new Set<string>();
+  const dispatched = new Set<string>();
 
-  for (const handle of handles) {
-    const agent = byName.get(handle);
+  for (const { agent, label } of targets) {
     if (!agent) {
-      await handlers.postNotice(NOT_FOUND_NOTICE(handle));
+      await handlers.postNotice(NOT_FOUND_NOTICE(label));
       continue;
     }
+    // A token and a legacy handle can resolve to the same agent — dispatch
+    // once.
+    if (dispatched.has(agent.id)) continue;
+    dispatched.add(agent.id);
 
     try {
       await dispatchToAgent({

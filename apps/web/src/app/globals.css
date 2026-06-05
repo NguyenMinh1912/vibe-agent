@@ -904,6 +904,50 @@
   border: 1px solid color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
+/* Agent mention chip — used both in the comment editor (.rte-content) and
+ * in the rendered comment body (react-markdown), so it isn't scoped under
+ * .rte-content. */
+.rte-agent-mention {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 0.3em;
+  margin: 0 0.05em;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-size: 0.9em;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: default;
+  border: 1px solid color-mix(in oklab, var(--primary) 24%, transparent);
+}
+
+/* Comment composer — make the TipTap editor read like the textarea it
+ * replaced (bordered box, focus ring, min height). */
+.rte-comment-input {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--input);
+  background: transparent;
+  padding: 0.5rem 0.75rem;
+  box-shadow: var(--shadow-sm, 0 1px 2px 0 oklch(0 0 0 / 0.05));
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+.rte-comment-input:focus-within {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.rte-comment-input .rte-content {
+  min-height: 3.75rem;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.rte-comment-input-compact .rte-content {
+  min-height: 1.25rem;
+}
+
 /* Read-only display variant — slightly tighter spacing */
 .rte-readonly .rte-content {
   cursor: default;

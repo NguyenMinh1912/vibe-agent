@@ -62,15 +62,29 @@ export async function findAgentWithProviderById(
   return { ...row.agent, provider: row.provider };
 }
 
-// Look up agents by mention handles (case-insensitive). Used by the
-// comment @mention trigger to resolve `@<name>` tokens into agent rows.
-export async function findAgentsByNames(names: string[]): Promise<Agent[]> {
-  if (names.length === 0) return [];
-  const lowered = names.map((n) => n.toLowerCase());
+// Resolve agent ids (the authoritative path for `[@Name](agent:<id>)`
+// mention tokens). Order of the result is unspecified; callers index by id.
+export async function findAgentsByIds(ids: string[]): Promise<Agent[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(agents).where(inArray(agents.id, ids));
+}
+
+// Look up agents by legacy mention handles (case-insensitive). Used by the
+// comment @mention trigger to resolve the older bare `@<handle>` tokens.
+// Handles are slugs (whitespace collapsed to dashes), so we compare against
+// the slugified agent name rather than the raw name — otherwise an agent
+// named "Software Engineer" (mentioned as `@Software-Engineer`) never
+// matches. Keep this in sync with `agentMentionHandle` in
+// `@/lib/comments/mentions`.
+export async function findAgentsByNames(handles: string[]): Promise<Agent[]> {
+  if (handles.length === 0) return [];
+  const lowered = handles.map((h) => h.toLowerCase());
   return db
     .select()
     .from(agents)
-    .where(inArray(sql`lower(${agents.name})`, lowered));
+    .where(
+      inArray(sql`lower(regexp_replace(${agents.name}, '\s+', '-', 'g'))`, lowered),
+    );
 }
 
 export async function insertAgent(data: NewAgent): Promise<Agent> {
