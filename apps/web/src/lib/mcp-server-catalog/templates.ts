@@ -57,6 +57,36 @@ export const MCP_SERVER_TEMPLATES: readonly McpServerTemplate[] = [
     featured: true,
   },
   {
+    id: "gem-atlassian",
+    name: "GEM Jira & Confluence",
+    slug: "gem",
+    description:
+      "Search and update GEM's self-hosted Jira issues and Confluence pages.",
+    category: "productivity",
+    logoUrl: "/mcp-logos/gem.svg",
+    homepageUrl: "http://172.16.10.95:8000",
+    docsUrl: "http://172.16.10.95:8000/login",
+    transport: "streamable-http",
+    url: "http://172.16.10.95:8000/mcp",
+    authOptions: [
+      {
+        kind: "headers",
+        fields: [
+          {
+            id: "apiKey",
+            label: "API Key",
+            helpText:
+              "Sign in at 172.16.10.95:8000/login to mint an API key.",
+            headerName: "Authorization",
+            template: "Bearer {value}",
+            secret: true,
+          },
+        ],
+      },
+    ],
+    featured: true,
+  },
+  {
     id: "notion",
     name: "Notion",
     slug: "notion",
