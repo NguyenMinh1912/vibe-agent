@@ -131,7 +131,7 @@ export function AgentDetailPage({ agent, providers }: Props) {
         onOpenChange={setDeleteOpen}
         agentId={agent.id}
         agentName={agent.name}
-        onDeleted={() => router.push("/agents")}
+        onDeleted={() => router.push(`/ai-providers/${agent.aiProviderId}`)}
       />
 
       {cloneOpen ? (
@@ -139,7 +139,11 @@ export function AgentDetailPage({ agent, providers }: Props) {
           open
           onOpenChange={setCloneOpen}
           agent={agent}
-          onCloned={(clone) => router.push(`/agents/${clone.id}`)}
+          onCloned={(clone) =>
+            router.push(
+              `/ai-providers/${clone.aiProviderId}/agents/${clone.id}`,
+            )
+          }
         />
       ) : null}
     </div>

@@ -22,6 +22,7 @@ import {
   deleteAgent as deleteAgentRow,
   findAgentById,
   insertAgent,
+  listAgentsByProviderId,
   listAgentsPage,
   updateAgent as updateAgentRow,
 } from "./agent.repository";
@@ -99,6 +100,15 @@ export async function listAgents(q: ListAgentsQuery): Promise<{
     page: q.page,
     pageSize: q.pageSize,
   };
+}
+
+// All agents belonging to one provider, mapped to DTOs. Backs the
+// provider detail page (VIBE-384).
+export async function listAgentsByProvider(
+  providerId: string,
+): Promise<AgentDTO[]> {
+  const rows = await listAgentsByProviderId(providerId);
+  return Promise.all(rows.map(toAgentDTO));
 }
 
 export async function getAgentById(id: string): Promise<AgentDTO> {

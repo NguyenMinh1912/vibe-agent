@@ -29,6 +29,18 @@ export async function listAgentsPage({
   return { items, total: totalRows[0]?.value ?? 0 };
 }
 
+// Agents that belong to a single provider, newest first. Backs the
+// provider detail page (VIBE-384) where agents are managed per provider.
+export async function listAgentsByProviderId(
+  providerId: string,
+): Promise<Agent[]> {
+  return db
+    .select()
+    .from(agents)
+    .where(eq(agents.aiProviderId, providerId))
+    .orderBy(desc(agents.createdAt));
+}
+
 // Full workspace agent list (newest first, defensively capped) for
 // rendering the team roster into an agent's system prompt at launch.
 // Agents still read `list_agents` for the authoritative, paginated view.

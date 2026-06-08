@@ -3,7 +3,6 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
-  Bot,
   ChevronRight,
   CircleDot,
   Cpu,
@@ -44,7 +43,6 @@ const primaryNav: SidebarNavItem[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/issues", label: "My Issues", icon: CircleDot },
   { href: "/sessions", label: "Sessions", icon: Terminal },
-  { href: "/agents", label: "Agents", icon: Bot },
   {
     href: "/ai-providers",
     label: "AI Providers",

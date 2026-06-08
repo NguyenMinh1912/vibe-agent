@@ -130,10 +130,10 @@ export function StartBuildingDialog({
           ) : !hasAgents ? (
             <div className="rounded-md border border-dashed border-border/60 p-4 text-sm">
               <p className="text-muted-foreground">
-                No agents yet. Create one to start building.
+                No agents yet. Add one from an AI provider to start building.
               </p>
               <Button asChild variant="link" className="h-auto px-0 py-1">
-                <Link href="/agents">Manage agents →</Link>
+                <Link href="/ai-providers">Manage providers →</Link>
               </Button>
             </div>
           ) : (

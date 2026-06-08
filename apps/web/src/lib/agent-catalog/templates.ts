@@ -2,9 +2,9 @@ import type { AgentTemplate } from "./types";
 
 // Curated agent template catalog. Edits go through code review on
 // purpose: prompts shape agent behavior. Surfaced as a "Start from a
-// template" gallery on the /agents page; selecting one pre-fills the
-// create-agent form (see VIBE-278). Mirrors the code-defined pattern of
-// `MCP_SERVER_TEMPLATES`.
+// template" gallery on each AI provider's detail page; selecting one
+// pre-fills the create-agent form (see VIBE-278 / VIBE-384). Mirrors the
+// code-defined pattern of `MCP_SERVER_TEMPLATES`.
 //
 // The catalog is modelled as a small software team (VIBE-334): each
 // template is a durable team ROLE (Tech Lead, Software Engineer, QA
