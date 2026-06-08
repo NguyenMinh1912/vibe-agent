@@ -20,6 +20,9 @@
     "host:dev": "pnpm --filter vibe-agent dev",
     "host:build": "pnpm --filter vibe-agent build",
     "host:cli": "pnpm --filter vibe-agent cli",
+    "docs:dev": "pnpm --filter @vibe/docs dev",
+    "docs:build": "pnpm --filter @vibe/docs build",
+    "docs:preview": "pnpm --filter @vibe/docs preview",
     "vibe": "node scripts/vibe.mjs"
   },
   "devDependencies": {

@@ -14,6 +14,10 @@ FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/host/package.json ./apps/host/
+# apps/docs is a separate, independently-deployed site that is NOT built or
+# shipped in this image. Its manifest is copied only so `--frozen-lockfile`
+# can reconcile the workspace; nothing from it reaches the runtime stage.
+COPY apps/docs/package.json ./apps/docs/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
@@ -31,6 +35,8 @@ FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/host/package.json ./apps/host/
+# See the deps stage: copied only to satisfy --frozen-lockfile, never shipped.
+COPY apps/docs/package.json ./apps/docs/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod
 

@@ -1,0 +1,42 @@
+---
+title: vibe-agent Documentation
+description: Guides and reference for using vibe-agent — Linear-style task management with built-in Claude Code sessions.
+template: splash
+hero:
+  tagline: Plan work like Linear, then hand any issue to Claude Code — live, in your browser.
+  actions:
+    - text: Get started
+      link: /getting-started/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: Browse the guides
+      link: /guides/creating-issues/
+      icon: open-book
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+## Welcome
+
+**vibe-agent** is a task manager with deep Claude Code integration. Every issue
+owns an isolated git worktree, and you can spawn one or more Claude Code
+sessions against it — watching and steering them from a browser terminal.
+
+<CardGrid stagger>
+  <Card title="Get started" icon="rocket">
+    Create your first project and issue, then start a session. See the
+    [Quickstart](/getting-started/quickstart/).
+  </Card>
+  <Card title="Work with issues" icon="list-format">
+    Statuses, priorities, and worktrees — how issues map to branches. See
+    [Creating issues](/guides/creating-issues/).
+  </Card>
+  <Card title="Run sessions" icon="seti:powershell">
+    Drive a live Claude Code session in the browser terminal. See
+    [Running sessions](/guides/running-sessions/).
+  </Card>
+  <Card title="Reference" icon="open-book">
+    Keyboard shortcuts and other quick lookups in the
+    [Reference](/reference/keyboard-shortcuts/).
+  </Card>
+</CardGrid>

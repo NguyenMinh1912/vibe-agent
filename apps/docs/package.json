@@ -1,0 +1,21 @@
+{
+  "name": "@vibe/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-user documentation site for vibe-agent. Standalone Astro Starlight app, deployed independently of the agents app.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.39.3",
+    "astro": "^6.4.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.9",
+    "typescript": "^5"
+  }
+}
