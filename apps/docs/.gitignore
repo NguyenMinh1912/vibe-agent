@@ -1,0 +1,9 @@
+# build output
+dist/
+# astro generated types & cache
+.astro/
+# deps (kept out at the repo root too, but be explicit per app)
+node_modules/
+# env
+.env
+.env.production
