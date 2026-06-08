@@ -284,9 +284,11 @@ bump `in_progress`→`in_review`, VIBE-246/253) is shared across all CLIs.
   `last_agent_message` is the comment text); messages come from `user_message`
   /`agent_message`; the session id from `session_meta.payload.id` (for
   resume). Binaries: `CLAUDE_BIN` / `CODEX_BIN` override the resolved
-  executable. **v1 limitation:** codex seeds its `CODEX_HOME` on the web's
-  local fs, so codex agents require the in-process host (paired-host codex is
-  rejected at session start).
+  executable. Codex's `CODEX_HOME` seed (mkdir + copy `auth.json`/`config.toml`)
+  is applied on whichever host owns the PTY — it rides along the
+  `process.start` request (`ProcessStartRequest.seed`/`files`) so a paired
+  host seeds the dir on its own filesystem (VIBE-376). Paired-host codex is
+  supported.
 
 The tailer runs wherever the PTY lives, dispatched through the
 `HostClient.startCliTranscriptTail`/`stopCliTranscriptTail` methods (the
@@ -300,5 +302,9 @@ request carries `runtime` + a transcript locator: `agentSessionId`, `cwd`,
   `event_outbox`; the outbox relay ships them to `/agent-events/ingest`, which
   re-derives run status (`adapter.parseLine`) and finalises there
   (`ingest.ts`). No `run_status` flows over this channel — turn lifecycle is
-  derived from the relayed transcript events. (claude only; paired-host codex
-  is not supported in v1.)
+  derived from the relayed transcript events. For CLIs whose status / final
+  text / discovered session id ride on a transcript line carrying no timeline
+  event (codex `task_started`/`task_complete`/`session_meta`), the host relays
+  a synthetic `cli-turn` marker so the ingest can finalise the turn the same
+  way (VIBE-376); claude's status rides on its assistant event line, so it
+  needs no marker.

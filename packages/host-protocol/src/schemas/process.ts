@@ -14,6 +14,31 @@ import { z } from "zod";
 
 // ---- Start ----------------------------------------------------------
 
+/**
+ * Copy-seed an isolated config home before the PTY launches (codex
+ * `CODEX_HOME`). The fs side-effects run on whichever host owns the PTY —
+ * which is why they ride along the start request instead of being applied
+ * web-side: a paired host's filesystem is the one that must hold the
+ * seeded dir. Mirrors `CliLaunchSeed` in `@vibe/cli-agents`.
+ */
+export const ProcessSeedSchema = z.object({
+  /** Base config dir to copy from. */
+  baseDir: z.string().min(1),
+  /** Session-scoped home dir to copy into (also the launch's CODEX_HOME). */
+  homeDir: z.string().min(1),
+  /** Basenames to copy (missing ones are skipped). */
+  copy: z.array(z.string()),
+});
+export type ProcessSeed = z.infer<typeof ProcessSeedSchema>;
+
+/** A file the host writes before launch (adapter-provided content). */
+export const ProcessSeedFileSchema = z.object({
+  /** Absolute path. */
+  path: z.string().min(1),
+  content: z.string(),
+});
+export type ProcessSeedFile = z.infer<typeof ProcessSeedFileSchema>;
+
 export const ProcessStartRequestSchema = z.object({
   /** Stable handle identifier. Caller picks; collisions throw. */
   name: z.string().min(1).max(128),
@@ -32,6 +57,15 @@ export const ProcessStartRequestSchema = z.object({
   initialPrompt: z.string().default(""),
   /** Absolute path the process's stdout+stderr is appended to. */
   outputPath: z.string().min(1),
+  /**
+   * Optional config-home seed applied on the PTY's host before spawn:
+   * mkdir the home dir + copy a few files out of a base dir (codex
+   * `CODEX_HOME`). Lets codex run on a paired host, where the seeded dir
+   * must live on the host's filesystem, not the web app's.
+   */
+  seed: ProcessSeedSchema.optional(),
+  /** Optional files the host writes before launch (adapter-provided content). */
+  files: z.array(ProcessSeedFileSchema).optional(),
 });
 export type ProcessStartRequest = z.infer<typeof ProcessStartRequestSchema>;
 

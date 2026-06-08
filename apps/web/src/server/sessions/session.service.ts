@@ -1,9 +1,8 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import type { AgentRuntimeId } from "@vibe/host-protocol";
 import type { AgentRuntime } from "@/lib/validations/agent-schema";
@@ -86,28 +85,6 @@ function providerConfigDir(
 // recomputes the same path. claude ignores it.
 function cliStateDir(sessionId: string): string {
   return join(homedir(), ".vibe-agent", "codex-home", sessionId);
-}
-
-// Execute an adapter launch spec's filesystem side effects before launch:
-// seed an isolated config home (copy auth/config out of the base dir) and
-// write any adapter-provided files. Best-effort copies; missing source files
-// are skipped. Runs on the web fs, so it only applies to in-process hosts.
-async function applyLaunchSeed(launch: CliLaunch): Promise<void> {
-  if (launch.seed) {
-    await mkdir(launch.seed.homeDir, { recursive: true });
-    await Promise.all(
-      launch.seed.copy.map((name) =>
-        copyFile(
-          join(launch.seed!.baseDir, name),
-          join(launch.seed!.homeDir, name),
-        ).catch(() => undefined),
-      ),
-    );
-  }
-  for (const file of launch.files ?? []) {
-    await mkdir(dirname(file.path), { recursive: true });
-    await writeFile(file.path, file.content, "utf8");
-  }
 }
 
 export async function listSessionsByIssue(
@@ -209,15 +186,9 @@ export async function startSession(
   let cliTailRuntime: AgentRuntimeId | undefined;
   let cliStateDirPath: string | undefined;
   let cliConfigDir: string | null = null;
+  let cliLaunchSeed: CliLaunch["seed"] | undefined;
+  let cliLaunchFiles: CliLaunch["files"] | undefined;
   if (agent && cliAdapter) {
-    // Codex seeds an isolated CODEX_HOME on the local fs; that only works when
-    // the web process owns the PTY. Paired-host codex is not yet supported.
-    if (cliAdapter.id === "codex" && ambientHostId) {
-      await updateSession(created.id, { status: "stopped" });
-      throw ApiError.unprocessable(
-        "Codex agents require the in-process host for now (paired-host codex is not yet supported).",
-      );
-    }
     // System prompt = rendered template (if any) + an auto-injected index of
     // the issue's knowledge docs so the agent knows what context exists. The
     // user prompt (agentPrompt) is left untouched.
@@ -273,9 +244,13 @@ export async function startSession(
       mcpConfig,
       configDir: cliConfigDir,
     });
-    await applyLaunchSeed(launch);
     command = launch.command;
     launchEnv = launch.env;
+    // Seed the isolated config home (codex CODEX_HOME) on whichever host owns
+    // the PTY — the host applies it in process.start. Routing it through the
+    // host (rather than the web fs) is what lets codex run on a paired host.
+    cliLaunchSeed = launch.seed;
+    cliLaunchFiles = launch.files;
     cliClaudeSessionId = launch.agentSessionId ?? undefined;
     cliTailRuntime = cliAdapter.id;
   }
@@ -293,6 +268,8 @@ export async function startSession(
       cwd: worktreePath,
       command,
       env: launchEnv,
+      seed: cliLaunchSeed,
+      files: cliLaunchFiles,
     });
   } catch (err) {
     // Worktree is shared across sessions for this issue — leave it intact.

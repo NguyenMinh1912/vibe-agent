@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { ProcessStartRequest } from "@vibe/host-protocol";
+
 import { ApiError } from "@/lib/api";
 
 import type { HostClient } from "@/server/host/protocol";
@@ -34,6 +36,13 @@ export async function startSessionProcess(
     command: string;
     /** Extra env merged onto the host env (e.g. CLAUDE_CONFIG_DIR for cli). */
     env?: Record<string, string>;
+    /**
+     * Config-home seed + files the host applies before spawning (codex
+     * CODEX_HOME). Routed through the host so the seeded dir lands on the
+     * filesystem that owns the PTY — required for paired-host codex.
+     */
+    seed?: ProcessStartRequest["seed"];
+    files?: ProcessStartRequest["files"];
   },
 ): Promise<string> {
   const shortName = processName(args.issueKey, args.sessionId);
@@ -47,6 +56,8 @@ export async function startSessionProcess(
       env: args.env,
       initialPrompt: "",
       outputPath: logPath(args.sessionId),
+      seed: args.seed,
+      files: args.files,
     });
     return preferred;
   } catch (err) {
@@ -60,6 +71,8 @@ export async function startSessionProcess(
       env: args.env,
       initialPrompt: "",
       outputPath: logPath(args.sessionId),
+      seed: args.seed,
+      files: args.files,
     });
     return longName;
   }

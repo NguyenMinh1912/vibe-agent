@@ -45,6 +45,7 @@ import { createFolder } from "./filesystem/create-folder";
 import { searchProjectFiles } from "./filesystem/search";
 import { createPullRequest } from "./pr";
 import { processHost } from "./process";
+import { applyProcessSeed } from "./process/seed";
 import { saveUpload } from "./uploads";
 import {
   ensureIssueWorktree,
@@ -137,6 +138,10 @@ const methodList: ReadonlyArray<readonly [string, MethodHandler]> = [
   // Replaces the legacy `tmux.*` RPCs in VIBE-188 phase 6. Backed by
   // `apps/host/src/process` (node-pty for PTY surfaces).
   defineMethod("process.start", ProcessStartRequestSchema, async (input) => {
+    // Seed any isolated config home (codex CODEX_HOME) + adapter files on
+    // THIS host before spawning, so codex's per-session home lands on the
+    // filesystem that owns the PTY.
+    await applyProcessSeed(input);
     await processHost.start({
       name: input.name,
       cwd: input.cwd,
