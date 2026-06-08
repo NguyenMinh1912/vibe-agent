@@ -39,7 +39,7 @@ export default async function AppLayout({
         <SidebarProvider>
           <GlobalTerminalProvider>
             <GlobalShortcuts />
-            <div className="flex min-h-screen">
+            <div className="flex h-screen overflow-hidden">
               <AppSidebar
                 projects={projects}
                 hosts={hosts}
