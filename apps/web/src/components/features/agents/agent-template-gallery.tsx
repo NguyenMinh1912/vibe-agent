@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useRouter } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,14 +17,18 @@ import { EXECUTION_MODE_LABEL } from "./agent-display";
 
 type Props = {
   templates: readonly AgentTemplate[];
-  // When true (no AI providers configured), the "Use template" buttons
-  // are disabled — an agent can't be created without a provider.
+  // Opens the create form pre-filled from the chosen template.
+  onUseTemplate: (template: AgentTemplate) => void;
+  // When true (e.g. the provider has no models), the "Use template"
+  // buttons are disabled — an agent can't be created without a model.
   disabled?: boolean;
 };
 
-export function AgentTemplateGallery({ templates, disabled }: Props) {
-  const router = useRouter();
-
+export function AgentTemplateGallery({
+  templates,
+  onUseTemplate,
+  disabled,
+}: Props) {
   if (templates.length === 0) return null;
 
   return (
@@ -78,9 +81,7 @@ export function AgentTemplateGallery({ templates, disabled }: Props) {
                 size="sm"
                 variant="outline"
                 disabled={disabled}
-                onClick={() =>
-                  router.push(`/agents/new?template=${template.id}`)
-                }
+                onClick={() => onUseTemplate(template)}
               >
                 Use template
                 <ArrowRight className="size-3.5" />

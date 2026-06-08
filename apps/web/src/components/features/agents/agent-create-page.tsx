@@ -1,8 +1,7 @@
 "use client";
 
 import { Plug } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +11,7 @@ import type { AgentTemplate } from "@/lib/agent-catalog";
 import { ApiClientError, createAgentRequest } from "@/lib/api-client";
 import {
   CreateAgentSchema,
+  type AgentDTO,
   type AgentExecutionMode,
   type AgentRuntime,
 } from "@/lib/validations/agent-schema";
@@ -25,11 +25,14 @@ import {
 } from "./agent-display";
 
 type Props = {
-  providers: AiProviderDTO[];
+  // The agent is always scoped to a single provider — the form is opened
+  // from that provider's detail page, so the provider is fixed (VIBE-384).
+  provider: AiProviderDTO;
   // When present, the form starts pre-filled from this catalog template
-  // (see VIBE-278). The user still picks the provider and can edit
-  // everything before creating.
+  // (see VIBE-278). The user still can edit everything before creating.
   template?: AgentTemplate;
+  onCreated: (agent: AgentDTO) => void;
+  onCancel: () => void;
 };
 
 const selectClass = cn(
@@ -43,37 +46,29 @@ const tokenFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
-function pickInitialProviderId(providers: AiProviderDTO[]): string {
-  return providers[0]?.id ?? "";
-}
-
 function pickInitialModel(
-  provider: AiProviderDTO | undefined,
+  provider: AiProviderDTO,
   modelHint?: string,
 ): string {
-  const models = provider?.models ?? [];
+  const models = provider.models;
   if (modelHint && models.some((m) => m.name === modelHint)) {
     return modelHint;
   }
   return models[0]?.name ?? "";
 }
 
-export function AgentCreatePage({ providers, template }: Props) {
-  const router = useRouter();
-
+export function AgentCreatePage({
+  provider,
+  template,
+  onCreated,
+  onCancel,
+}: Props) {
   const [name, setName] = useState(template?.name ?? "");
   // Pre-filled from the catalog blurb so template-created agents arrive
   // with a routing hint an orchestrator can read.
   const [description, setDescription] = useState(template?.description ?? "");
-  const [aiProviderId, setAiProviderId] = useState(() =>
-    pickInitialProviderId(providers),
-  );
-  const selectedProvider = useMemo(
-    () => providers.find((p) => p.id === aiProviderId),
-    [providers, aiProviderId],
-  );
   const [model, setModel] = useState(() =>
-    pickInitialModel(selectedProvider, template?.modelHint),
+    pickInitialModel(provider, template?.modelHint),
   );
   const [executionMode, setExecutionMode] = useState<AgentExecutionMode>(
     template?.executionMode ?? "execute",
@@ -94,15 +89,6 @@ export function AgentCreatePage({ providers, template }: Props) {
     template?.mcpAllowedTools ?? [],
   );
 
-  function handleProviderChange(nextId: string) {
-    setAiProviderId(nextId);
-    const nextProvider = providers.find((p) => p.id === nextId);
-    const nextModels = nextProvider?.models ?? [];
-    if (!nextModels.some((m) => m.name === model)) {
-      setModel(nextModels[0]?.name ?? "");
-    }
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -112,7 +98,7 @@ export function AgentCreatePage({ providers, template }: Props) {
       const parsed = CreateAgentSchema.safeParse({
         name,
         ...(description.trim() ? { description: description.trim() } : {}),
-        aiProviderId,
+        aiProviderId: provider.id,
         model,
         executionMode,
         runtime,
@@ -136,7 +122,7 @@ export function AgentCreatePage({ providers, template }: Props) {
         return;
       }
       const created = await createAgentRequest(parsed.data);
-      router.push(`/agents/${created.id}`);
+      onCreated(created);
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Something went wrong",
@@ -145,11 +131,8 @@ export function AgentCreatePage({ providers, template }: Props) {
     }
   }
 
-  const noProviders = providers.length === 0;
-  const providerHasNoModels =
-    Boolean(selectedProvider) && selectedProvider!.models.length === 0;
-  const submitDisabled =
-    submitting || noProviders || providerHasNoModels || !model;
+  const providerHasNoModels = provider.models.length === 0;
+  const submitDisabled = submitting || providerHasNoModels || !model;
 
   return (
     <form className="space-y-6" onSubmit={handleSubmit} noValidate>
@@ -183,31 +166,6 @@ export function AgentCreatePage({ providers, template }: Props) {
         </p>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="agent-provider">AI provider</Label>
-        <select
-          id="agent-provider"
-          className={selectClass}
-          value={aiProviderId}
-          onChange={(e) => handleProviderChange(e.target.value)}
-          disabled={noProviders}
-        >
-          {noProviders ? (
-            <option value="">No providers — create one first</option>
-          ) : null}
-          {providers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        {noProviders ? (
-          <p className="text-xs text-destructive">
-            Create an AI provider before adding agents.
-          </p>
-        ) : null}
-      </div>
-
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label htmlFor="agent-model">Model</Label>
@@ -216,12 +174,12 @@ export function AgentCreatePage({ providers, template }: Props) {
             className={selectClass}
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            disabled={!selectedProvider || providerHasNoModels}
+            disabled={providerHasNoModels}
           >
             {providerHasNoModels ? (
               <option value="">No models on this provider</option>
             ) : null}
-            {selectedProvider?.models.map((m) => (
+            {provider.models.map((m) => (
               <option key={m.id} value={m.name}>
                 {m.displayName} — {tokenFormat.format(m.contextWindow)} ctx
               </option>
@@ -332,7 +290,7 @@ export function AgentCreatePage({ providers, template }: Props) {
         <Button
           type="button"
           variant="outline"
-          onClick={() => router.push("/agents")}
+          onClick={onCancel}
           disabled={submitting}
         >
           Cancel

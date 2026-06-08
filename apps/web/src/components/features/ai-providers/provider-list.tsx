@@ -37,7 +37,13 @@ export function ProviderList({ providers }: { providers: AiProviderDTO[] }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {providers.map((provider) => (
           <Card key={provider.id} className="group relative h-full">
-            <CardHeader>
+            <button
+              type="button"
+              onClick={() => router.push(`/ai-providers/${provider.id}`)}
+              aria-label={`Open ${provider.name} details`}
+              className="absolute inset-0 z-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <CardHeader className="relative z-10 pointer-events-none">
               <div className="flex items-start gap-2">
                 <Cpu className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <CardTitle className="truncate text-base">
@@ -46,7 +52,7 @@ export function ProviderList({ providers }: { providers: AiProviderDTO[] }) {
                 <span className="shrink-0 rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   {provider.kind === "codex" ? "Codex" : "Claude"}
                 </span>
-                <div className="ml-auto shrink-0">
+                <div className="ml-auto shrink-0 pointer-events-auto">
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label={`Actions for ${provider.name}`}

@@ -49,7 +49,11 @@ export function AgentList({ agents, providers }: Props) {
             <Card key={agent.id} className="group relative h-full">
               <button
                 type="button"
-                onClick={() => router.push(`/agents/${agent.id}`)}
+                onClick={() =>
+                  router.push(
+                    `/ai-providers/${agent.aiProviderId}/agents/${agent.id}`,
+                  )
+                }
                 aria-label={`Open ${agent.name} details`}
                 className="absolute inset-0 z-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
@@ -73,7 +77,11 @@ export function AgentList({ agents, providers }: Props) {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
-                          onSelect={() => router.push(`/agents/${agent.id}`)}
+                          onSelect={() =>
+                            router.push(
+                              `/ai-providers/${agent.aiProviderId}/agents/${agent.id}`,
+                            )
+                          }
                         >
                           <Pencil className="size-3.5" />
                           <span>Edit</span>

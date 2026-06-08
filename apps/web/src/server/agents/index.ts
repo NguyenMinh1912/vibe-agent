@@ -4,6 +4,7 @@ export {
   deleteAgent,
   getAgentById,
   listAgents,
+  listAgentsByProvider,
   updateAgent,
 } from "./agent.service";
 export { resolveTeamRoster } from "./team-roster.service";
