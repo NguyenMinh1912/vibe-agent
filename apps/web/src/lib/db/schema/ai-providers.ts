@@ -1,5 +1,6 @@
 import {
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -7,9 +8,15 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+// Which coding agent a provider's models are for. Drives the Claude/Codex
+// grouping in the AI Providers sidebar + list (VIBE-382). A provider serves
+// one agent: claude reads claudeConfigDir, codex reads codexHome.
+export const providerKindEnum = pgEnum("provider_kind", ["claude", "codex"]);
+
 export const aiProviders = pgTable("ai_providers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  kind: providerKindEnum("kind").notNull().default("claude"),
   baseUrl: text("base_url"),
   claudeConfigDir: text("claude_config_dir"),
   // Base CODEX_HOME for codex-runtime agents (mirrors claudeConfigDir for

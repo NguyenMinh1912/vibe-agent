@@ -26,6 +26,9 @@ const ApiKeyTransform = z
   .nullable()
   .transform((v: string | null) => (v && v.length > 0 ? v : null));
 
+export const ProviderKindSchema = z.enum(["claude", "codex"]);
+export type ProviderKind = z.infer<typeof ProviderKindSchema>;
+
 export const ProviderModelInputSchema = z.object({
   name: z
     .string()
@@ -47,6 +50,7 @@ export type ProviderModelInput = z.infer<typeof ProviderModelInputSchema>;
 
 export const CreateAiProviderSchema = z.object({
   name: z.string().trim().min(1, { message: "Name is required" }).max(100),
+  kind: ProviderKindSchema.default("claude"),
   baseUrl: BaseUrlTransform.optional(),
   apiKey: ApiKeyTransform.optional(),
   claudeConfigDir: ConfigDirField.optional(),
@@ -61,6 +65,7 @@ export type CreateAiProviderInput = z.infer<typeof CreateAiProviderSchema>;
 export const UpdateAiProviderSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
+    kind: ProviderKindSchema.optional(),
     baseUrl: BaseUrlTransform.optional(),
     apiKey: ApiKeyTransform.optional(),
     claudeConfigDir: ConfigDirField.optional(),
@@ -72,7 +77,9 @@ export const UpdateAiProviderSchema = z
   });
 export type UpdateAiProviderInput = z.infer<typeof UpdateAiProviderSchema>;
 
-export const ListAiProvidersQuerySchema = PaginationSchema;
+export const ListAiProvidersQuerySchema = PaginationSchema.extend({
+  kind: ProviderKindSchema.optional(),
+});
 export type ListAiProvidersQuery = z.infer<typeof ListAiProvidersQuerySchema>;
 
 export type ProviderModelDTO = {
@@ -85,6 +92,7 @@ export type ProviderModelDTO = {
 export type AiProviderDTO = {
   id: string;
   name: string;
+  kind: ProviderKind;
   baseUrl: string | null;
   claudeConfigDir: string | null;
   codexHome: string | null;

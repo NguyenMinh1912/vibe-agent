@@ -12,6 +12,9 @@ export type SidebarNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
+  // When present, the item renders as a collapsible group whose children are
+  // shown nested beneath it (e.g. AI Providers → Claude / Codex, VIBE-382).
+  children?: SidebarNavItem[];
 };
 
 export function SidebarLink({
@@ -74,4 +77,21 @@ export function isSidebarLinkActive(pathname: string, href: string) {
   const path = href.split("?")[0];
   if (path === "/") return pathname === "/";
   return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+// Like isSidebarLinkActive, but also requires every query param in `href` to
+// match the current URL — so sibling links that differ only by query string
+// (e.g. /ai-providers?agent=claude vs ?agent=codex) highlight independently.
+export function isSidebarLinkActiveWithQuery(
+  pathname: string,
+  searchParams: { get(name: string): string | null },
+  href: string,
+) {
+  if (!isSidebarLinkActive(pathname, href)) return false;
+  const query = href.split("?")[1];
+  if (!query) return true;
+  for (const [key, value] of new URLSearchParams(query)) {
+    if (searchParams.get(key) !== value) return false;
+  }
+  return true;
 }
