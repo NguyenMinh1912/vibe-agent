@@ -277,7 +277,7 @@ export function ChatMessage({
           content={comment.content}
           className={cn(
             isOwn &&
-              "text-primary-foreground [&_a]:text-primary-foreground [&_a]:underline [&_code]:bg-primary-foreground/15 [&_code]:text-primary-foreground [&_pre]:bg-primary-foreground/10",
+              "text-primary-foreground [&_a]:text-primary-foreground [&_a]:underline [&_code]:bg-primary-foreground/15 [&_code]:text-primary-foreground [&_pre]:bg-primary-foreground/10 [&_.rte-agent-mention]:border-primary-foreground/40 [&_.rte-agent-mention]:bg-primary-foreground/20 [&_.rte-agent-mention]:text-primary-foreground",
           )}
         />
       )}
