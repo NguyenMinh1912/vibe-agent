@@ -20,18 +20,27 @@ import {
   createAiProviderRequest,
   updateAiProviderRequest,
 } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   CreateAiProviderSchema,
   UpdateAiProviderSchema,
   type AiProviderDTO,
+  type ProviderKind,
   type ProviderModelInput,
   type UpdateAiProviderInput,
 } from "@/lib/validations/ai-provider-schema";
+
+const selectClass = cn(
+  "flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-base md:text-sm shadow-sm transition-colors",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
+  "disabled:cursor-not-allowed disabled:opacity-50",
+);
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   provider?: AiProviderDTO;
+  defaultKind?: ProviderKind;
 };
 
 type ModelRow = {
@@ -63,11 +72,19 @@ function rowsToInput(rows: ModelRow[]): ProviderModelInput[] {
     }));
 }
 
-export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
+export function ProviderFormDialog({
+  open,
+  onOpenChange,
+  provider,
+  defaultKind,
+}: Props) {
   const router = useRouter();
   const isEdit = Boolean(provider);
 
   const [name, setName] = useState(provider?.name ?? "");
+  const [kind, setKind] = useState<ProviderKind>(
+    provider?.kind ?? defaultKind ?? "claude",
+  );
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "");
   const [codexHome, setCodexHome] = useState(provider?.codexHome ?? "");
   const [apiKey, setApiKey] = useState("");
@@ -115,6 +132,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
       if (isEdit && provider) {
         const patch: UpdateAiProviderInput = {};
         if (name !== provider.name) patch.name = name;
+        if (kind !== provider.kind) patch.kind = kind;
         if ((baseUrlValue ?? null) !== (provider.baseUrl ?? null)) {
           patch.baseUrl = baseUrlValue;
         }
@@ -149,9 +167,10 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
       } else {
         const parsed = CreateAiProviderSchema.safeParse({
           name,
-          baseUrl: baseUrlValue,
-          apiKey: apiKeyValue,
-          codexHome: codexHomeValue,
+          kind,
+          baseUrl: kind === "claude" ? baseUrlValue : null,
+          apiKey: kind === "claude" ? apiKeyValue : null,
+          codexHome: kind === "codex" ? codexHomeValue : null,
           models: cleanedModels,
         });
         if (!parsed.success) {
@@ -181,7 +200,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
           <DialogDescription>
             {isEdit
               ? "Update provider settings. Leave API key empty to keep the existing one."
-              : "A config folder will be created automatically for this provider."}
+              : kind === "codex"
+                ? "Codex providers authenticate through their CODEX_HOME."
+                : "A config folder will be created automatically for this provider."}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -198,6 +219,25 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
             />
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="provider-kind">Coding agent</Label>
+            <select
+              id="provider-kind"
+              className={selectClass}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as ProviderKind)}
+            >
+              <option value="claude">Claude</option>
+              <option value="codex">Codex</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Which coding agent this provider&apos;s models are for. Groups it
+              under Claude or Codex in the sidebar.
+            </p>
+          </div>
+
+          {kind === "claude" ? (
+          <>
           <div className="space-y-2">
             <Label htmlFor="provider-base-url">Base URL</Label>
             <Input
@@ -258,7 +298,10 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
               </p>
             </div>
           ) : null}
+          </>
+          ) : null}
 
+          {kind === "codex" ? (
           <div className="space-y-2">
             <Label htmlFor="provider-codex-home">Codex home (optional)</Label>
             <Input
@@ -274,6 +317,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
               <code>~/.codex</code>.
             </p>
           </div>
+          ) : null}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -296,7 +340,9 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
                 >
                   <Input
                     aria-label={`Model id ${i + 1}`}
-                    placeholder="claude-opus-4-8"
+                    placeholder={
+                      kind === "codex" ? "gpt-5-codex" : "claude-opus-4-8"
+                    }
                     value={row.name}
                     onChange={(e) =>
                       updateRow(i, { name: e.target.value })
@@ -307,7 +353,7 @@ export function ProviderFormDialog({ open, onOpenChange, provider }: Props) {
                   />
                   <Input
                     aria-label={`Display name ${i + 1}`}
-                    placeholder="Claude Opus 4.8"
+                    placeholder={kind === "codex" ? "GPT-5 Codex" : "Claude Opus 4.8"}
                     value={row.displayName}
                     onChange={(e) =>
                       updateRow(i, { displayName: e.target.value })

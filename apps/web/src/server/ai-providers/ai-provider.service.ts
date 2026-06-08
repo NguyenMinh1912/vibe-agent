@@ -69,6 +69,7 @@ export function toAiProviderDTO(row: AiProviderWithModels): AiProviderDTO {
   return {
     id: row.id,
     name: row.name,
+    kind: row.kind,
     baseUrl: row.baseUrl ?? null,
     claudeConfigDir: row.claudeConfigDir ?? null,
     codexHome: row.codexHome ?? null,
@@ -96,7 +97,11 @@ export async function listAiProviders(q: ListAiProvidersQuery): Promise<{
   page: number;
   pageSize: number;
 }> {
-  const { items, total } = await listProvidersPage(q);
+  const { items, total } = await listProvidersPage({
+    page: q.page,
+    pageSize: q.pageSize,
+    kind: q.kind,
+  });
   return {
     items: items.map(toAiProviderDTO),
     total,
@@ -121,14 +126,20 @@ export async function createAiProvider(
 ): Promise<AiProviderDTO> {
   assertModelsUnique(input.models);
 
-  // Auto-create a Claude config directory named after the provider.
-  const slug = slugify(input.name);
-  const configDir = join(providerConfigsBaseDir(), slug);
-  await writeProviderSettings(configDir, input.baseUrl, input.apiKey);
+  // Claude providers get an auto-created config directory named after the
+  // provider (holds the ANTHROPIC_* settings). Codex providers authenticate
+  // through codexHome instead, so they don't need one.
+  let configDir: string | null = null;
+  if (input.kind === "claude") {
+    const slug = slugify(input.name);
+    configDir = join(providerConfigsBaseDir(), slug);
+    await writeProviderSettings(configDir, input.baseUrl, input.apiKey);
+  }
 
   const row = await insertProvider(
     {
       name: input.name,
+      kind: input.kind,
       baseUrl: input.baseUrl ?? null,
       claudeConfigDir: configDir,
       codexHome: input.codexHome ?? null,
@@ -150,11 +161,13 @@ export async function updateAiProvider(
 
   const fieldPatch: Partial<{
     name: string;
+    kind: "claude" | "codex";
     baseUrl: string | null;
     claudeConfigDir: string | null;
     codexHome: string | null;
   }> = {};
   if (patch.name !== undefined) fieldPatch.name = patch.name;
+  if (patch.kind !== undefined) fieldPatch.kind = patch.kind;
   if (patch.baseUrl !== undefined) fieldPatch.baseUrl = patch.baseUrl ?? null;
   if (patch.claudeConfigDir !== undefined)
     fieldPatch.claudeConfigDir = patch.claudeConfigDir ?? null;

@@ -43,6 +43,9 @@ export function ProviderList({ providers }: { providers: AiProviderDTO[] }) {
                 <CardTitle className="truncate text-base">
                   {provider.name}
                 </CardTitle>
+                <span className="shrink-0 rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {provider.kind === "codex" ? "Codex" : "Claude"}
+                </span>
                 <div className="ml-auto shrink-0">
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -78,7 +81,9 @@ export function ProviderList({ providers }: { providers: AiProviderDTO[] }) {
                   </span>
                 ) : null}
                 <span className="font-mono break-all block text-muted-foreground/70">
-                  {provider.claudeConfigDir ?? "Default config"}
+                  {provider.kind === "codex"
+                    ? (provider.codexHome ?? "Default codex home")
+                    : (provider.claudeConfigDir ?? "Default config")}
                 </span>
               </CardDescription>
               <div className="flex flex-wrap gap-1.5 pt-2">

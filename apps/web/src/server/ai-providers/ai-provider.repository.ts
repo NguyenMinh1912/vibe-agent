@@ -37,19 +37,23 @@ async function attachModels(
 export async function listProvidersPage({
   page,
   pageSize,
+  kind,
 }: {
   page: number;
   pageSize: number;
+  kind?: "claude" | "codex";
 }): Promise<{ items: AiProviderWithModels[]; total: number }> {
   const offset = (page - 1) * pageSize;
+  const where = kind ? eq(aiProviders.kind, kind) : undefined;
   const [rows, totalRows] = await Promise.all([
     db
       .select()
       .from(aiProviders)
+      .where(where)
       .orderBy(desc(aiProviders.createdAt))
       .limit(pageSize)
       .offset(offset),
-    db.select({ value: count() }).from(aiProviders),
+    db.select({ value: count() }).from(aiProviders).where(where),
   ]);
   const items = await attachModels(rows);
   return { items, total: totalRows[0]?.value ?? 0 };
