@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   ApiClientError,
@@ -16,13 +15,12 @@ import {
   type ProjectDTO,
 } from "@/lib/validations/project-schema";
 
+import { BranchCombobox } from "./branch-combobox";
 import { SectionCard } from "./section-card";
 
 type Props = {
   project: ProjectDTO;
 };
-
-const BRANCH_LIST_ID = "project-worktree-base-branch-options";
 
 export function WorktreesSection({ project }: Props) {
   const router = useRouter();
@@ -99,23 +97,14 @@ export function WorktreesSection({ project }: Props) {
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <div className="space-y-2">
           <Label htmlFor="project-worktree-base-branch">Base branch</Label>
-          <Input
+          <BranchCombobox
             id="project-worktree-base-branch"
-            list={BRANCH_LIST_ID}
             value={baseBranch}
-            onChange={(e) => setBaseBranch(e.target.value)}
-            maxLength={255}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={currentBranch ?? "main"}
+            onChange={setBaseBranch}
+            branches={branches}
+            currentBranch={currentBranch}
             disabled={saving}
-            className="font-mono text-sm"
           />
-          <datalist id={BRANCH_LIST_ID}>
-            {branches.map((b) => (
-              <option key={b} value={b} />
-            ))}
-          </datalist>
           <p className="text-xs text-muted-foreground">
             New issue worktrees branch from this base (the freshly-fetched{" "}
             <code>origin/&lt;branch&gt;</code> when available). Leave empty to
