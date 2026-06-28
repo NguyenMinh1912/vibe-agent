@@ -3,21 +3,21 @@ import { spawn } from "node:child_process";
 import { TerminalOutputParamsSchema } from "@vibe/host-protocol";
 
 import { TERMINAL_TAIL_RETRY_MS } from "../lib/timings";
+import { processHost } from "../process";
 
 import type { StreamHandler } from "./registry";
 
 /**
- * Streams a process's output by tailing the log file ProcessHost
- * appends to. Post-VIBE-188 the log file is guaranteed to exist by
- * the time `processHost.start()` returns (the log sink is wired
- * synchronously before spawn), so the tmux pipe-pane race the old
- * impl worked around no longer applies.
+ * Streams a process's output to the web app (which re-frames it for the
+ * browser). For an interactive PTY — the handle exposes `subscribeOutput`
+ * — it emits a **reset marker + current-screen snapshot + live tail** so a
+ * reconnect rebuilds the exact current frame instead of replaying the whole
+ * byte history (which corrupts an interactive TUI). Payloads:
+ *   - `{ reset: true }`      → web sends `event: reset\n\n` to the browser
+ *   - base64 string          → web sends `data: <base64>\n\n`
  *
- * Mirrors the behavior of the in-process `streamGlobalTerminalOutput`
- * / `streamSessionOutput` ReadableStream paths in apps/web — same
- * retry logic, same base64 encoding. The web side wraps these chunks
- * back into the existing `data: <base64>\n\n` SSE wire format for the
- * browser.
+ * For a file-only subscription (no live process — e.g. a finished CI/CD
+ * step log) it falls back to tailing the log file from the start.
  */
 export const terminalOutputStream: StreamHandler = async (
   rawParams,
@@ -31,7 +31,32 @@ export const terminalOutputStream: StreamHandler = async (
     );
     return;
   }
-  const { outputPath } = parsed.data;
+  const { name, outputPath } = parsed.data;
+
+  const handle = name ? processHost.get(name) : undefined;
+  if (handle?.subscribeOutput) {
+    // Reset first so the browser clears its terminal before the snapshot.
+    emitter.emit({ reset: true });
+    const sub = handle.subscribeOutput((chunk) =>
+      emitter.emit(Buffer.from(chunk, "utf8").toString("base64")),
+    );
+    emitter.signal.addEventListener("abort", () => sub.unsubscribe());
+
+    const snapshot = await sub.snapshot();
+    if (emitter.signal.aborted) {
+      sub.unsubscribe();
+      return;
+    }
+    if (snapshot) {
+      emitter.emit(Buffer.from(snapshot, "utf8").toString("base64"));
+    }
+    sub.goLive();
+    return;
+  }
+
+  // File-only fallback: replay the log from byte 0 (after a reset so a
+  // reconnect rebuilds into a clean terminal).
+  emitter.emit({ reset: true });
 
   const startTail = (): ReturnType<typeof spawn> => {
     const proc = spawn("tail", ["-c", "+1", "-f", outputPath], {
@@ -46,7 +71,7 @@ export const terminalOutputStream: StreamHandler = async (
 
   let tail = startTail();
 
-  // Retry once if tmux hasn't flushed any output yet.
+  // Retry once if the writer hasn't flushed any output yet.
   const retryTimer = setTimeout(() => {
     if (emitter.signal.aborted) return;
     if (tail.exitCode !== null) {

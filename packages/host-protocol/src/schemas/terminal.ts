@@ -19,6 +19,16 @@ export const TerminalOutputParamsSchema = z.object({
 });
 export type TerminalOutputParams = z.infer<typeof TerminalOutputParamsSchema>;
 
-/** Chunk payload for the `terminal-output` stream — base64-encoded raw bytes. */
-export const TerminalOutputChunkSchema = z.string();
+/**
+ * Payload for the `terminal-output` stream. Either:
+ *   - a base64-encoded chunk of raw output bytes (the current-screen
+ *     snapshot is delivered as the first such chunk), or
+ *   - a `{ reset: true }` control marker emitted before the snapshot so the
+ *     browser clears its terminal — a reconnect then rebuilds the current
+ *     frame instead of stacking the host's output on the existing screen.
+ */
+export const TerminalOutputChunkSchema = z.union([
+  z.string(),
+  z.object({ reset: z.literal(true) }),
+]);
 export type TerminalOutputChunk = z.infer<typeof TerminalOutputChunkSchema>;

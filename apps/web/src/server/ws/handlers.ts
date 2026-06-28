@@ -170,9 +170,14 @@ export function getStreamHandler<K extends StreamKind>(
 }
 
 /**
- * Read SSE-framed `data: <base64>\n\n` chunks from a host-side stream and
- * emit each base64 string as a WS payload. Heartbeat comments (`: ping`)
- * are dropped — the WS layer has its own ping/pong.
+ * Read SSE-framed chunks from a host-side terminal stream and emit them as
+ * WS payloads:
+ *   - `data: <base64>\n\n`  → `{ chunk: <base64> }`
+ *   - `event: reset\n\n`    → `{ reset: true }` (client clears its terminal
+ *     before the snapshot so a reconnect rebuilds the current frame instead
+ *     of stacking output)
+ * Heartbeat comments (`: ping`) are dropped — the WS layer has its own
+ * ping/pong.
  */
 async function pumpSseStream(
   stream: ReadableStream<Uint8Array>,
@@ -200,7 +205,9 @@ async function pumpSseStream(
         idx = buffer.indexOf("\n\n");
         if (frame.length === 0) continue;
         if (frame.startsWith(":")) continue; // heartbeat comment
-        if (frame.startsWith("data: ")) {
+        if (frame.startsWith("event: reset")) {
+          e.emit({ reset: true });
+        } else if (frame.startsWith("data: ")) {
           e.emit({ chunk: frame.slice(6) });
         }
       }

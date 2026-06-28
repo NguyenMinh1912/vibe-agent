@@ -4,6 +4,7 @@ import { spawn as ptySpawn, type IPty } from "@homebridge/node-pty-prebuilt-mult
 
 import { killProcessTree } from "./kill-tree";
 import { createLogSink, type LogSink } from "./log-sink";
+import { createScreenMirror } from "./screen-mirror";
 import type { ExitInfo, ProcessHandle, StartOptions } from "./types";
 
 /**
@@ -27,19 +28,30 @@ export function startPtyProcess(opts: StartOptions): {
     ...(opts.env ?? {}),
   };
 
+  const cols = opts.cols ?? 80;
+  const rows = opts.rows ?? 24;
   const pty: IPty = ptySpawn("/bin/sh", ["-c", opts.command], {
     name: "xterm-256color",
-    cols: opts.cols ?? 80,
-    rows: opts.rows ?? 24,
+    cols,
+    rows,
     cwd: opts.cwd,
     env,
   });
+
+  // Mirror the PTY's screen so (re)connecting clients get a coherent
+  // snapshot of the current frame instead of a replay of the whole byte
+  // log. The log sink is unchanged — transcript / CI-CD / debugging
+  // still read the file.
+  const mirror = createScreenMirror(cols, rows);
 
   let exitResolved = false;
   let exitInfo: ExitInfo | null = null;
   const exitListeners: Array<(info: ExitInfo) => void> = [];
 
-  pty.onData((data) => sink.write(data));
+  pty.onData((data) => {
+    sink.write(data);
+    mirror.write(data);
+  });
 
   const exited = new Promise<ExitInfo>((resolve) => {
     pty.onExit(({ exitCode, signal }) => {
@@ -54,6 +66,7 @@ export function startPtyProcess(opts: StartOptions): {
       // callers awaiting `exited` can read the file with confidence.
       setImmediate(async () => {
         await sink.close();
+        mirror.dispose();
         resolve(info);
         for (const cb of exitListeners) cb(info);
       });
@@ -71,6 +84,7 @@ export function startPtyProcess(opts: StartOptions): {
     },
     resize(cols: number, rows: number) {
       if (exitResolved) return;
+      mirror.resize(cols, rows);
       try {
         pty.resize(cols, rows);
       } catch {
@@ -81,6 +95,9 @@ export function startPtyProcess(opts: StartOptions): {
       if (exitResolved) return;
       await killProcessTree(pty.pid, signal);
       await exited;
+    },
+    subscribeOutput(listener) {
+      return mirror.subscribe(listener);
     },
   };
 

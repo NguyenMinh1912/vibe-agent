@@ -37,6 +37,33 @@ export type ExitInfo = {
   signal: NodeJS.Signals | null;
 };
 
+/**
+ * Live attachment to a PTY's output. Returned by
+ * `ProcessHandle.subscribeOutput`. The handle keeps a headless terminal
+ * mirror of the PTY's current screen so a (re)connecting client can be
+ * handed a coherent snapshot of the current frame instead of replaying
+ * the whole byte history (which corrupts an interactive TUI on reconnect).
+ *
+ * Usage contract (the producer drives it): register first, then await
+ * `snapshot()`, send it, then call `goLive()` to flush any chunks that
+ * arrived during snapshotting and switch the listener to live passthrough.
+ * This guarantees the listener sees `reset → snapshot → live` with no
+ * gap and no overlap.
+ */
+export interface OutputSubscription {
+  /**
+   * Resolves with the current screen as an ANSI string (may be `""`).
+   * Flushes the mirror's parser first so the boundary is exact: the
+   * snapshot contains everything written before this call and nothing
+   * delivered to the listener afterward.
+   */
+  snapshot(): Promise<string>;
+  /** Flush chunks buffered during snapshotting, then go live. */
+  goLive(): void;
+  /** Detach the listener. */
+  unsubscribe(): void;
+}
+
 export interface ProcessHandle {
   readonly name: string;
   readonly pid: number;
@@ -45,6 +72,12 @@ export interface ProcessHandle {
   write(data: string): void;
   resize(cols: number, rows: number): void;
   kill(signal?: NodeJS.Signals): Promise<void>;
+  /**
+   * Subscribe to live output with a current-screen snapshot. Implemented
+   * only for `pty` mode (interactive terminals); absent for `batch`, so
+   * file-only / CI-CD streams fall back to tailing the log file.
+   */
+  subscribeOutput?(listener: (chunk: string) => void): OutputSubscription;
 }
 
 export interface ProcessHost {
