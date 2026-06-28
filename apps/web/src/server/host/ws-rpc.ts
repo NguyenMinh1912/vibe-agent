@@ -138,7 +138,19 @@ export function createWsRpcHostClient(hostId: string): HostClient {
             params,
             signal,
           )) {
-            send(`data: ${String(payload)}\n\n`);
+            // The host emits `{ reset: true }` to tell the browser to clear
+            // its terminal before the snapshot; everything else is a base64
+            // output chunk. Re-frame to the same SSE contract the in-process
+            // producer uses so the browser sees one wire format.
+            if (
+              payload !== null &&
+              typeof payload === "object" &&
+              (payload as { reset?: unknown }).reset === true
+            ) {
+              send(`event: reset\n\n`);
+            } else {
+              send(`data: ${String(payload)}\n\n`);
+            }
           }
         } catch {
           // WS dropped or signal aborted — let the browser reconnect.

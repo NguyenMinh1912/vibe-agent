@@ -92,25 +92,87 @@ export function GlobalTerminalView({ terminalId }: Props) {
       });
       intersectObs.observe(container);
 
-      const decoder = new TextDecoder();
-      const unsubscribe = subscribe(
-        "global-terminal-output",
-        { terminalId },
-        (payload) => {
-          const chunk = (payload as { chunk?: string } | null)?.chunk;
-          if (typeof chunk !== "string") return;
+      // The server begins every (re)subscription with a `reset` marker
+      // followed by a current-screen snapshot, then live output. Resetting
+      // on the marker is what makes a reconnect/remount rebuild the exact
+      // frame instead of stacking the replayed output on the stale screen.
+      let decoder = new TextDecoder();
+      const handlePayload = (payload: unknown) => {
+        const p = payload as { chunk?: string; reset?: boolean } | null;
+        if (p?.reset === true) {
           try {
-            const binary = atob(chunk);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-              bytes[i] = binary.charCodeAt(i);
-            }
-            term.write(decoder.decode(bytes, { stream: true }));
+            term.reset();
+            decoder = new TextDecoder();
+            // Force the next refit to re-assert the PTY size (SIGWINCH →
+            // repaint) since the snapshot was serialized at the live size.
+            lastCols = 0;
+            lastRows = 0;
+            refit();
           } catch {
-            // bad frame — skip
+            // terminal disposed mid-flight — ignore
           }
-        },
-      );
+          resubAttempt = 0;
+          return;
+        }
+        const chunk = p?.chunk;
+        if (typeof chunk !== "string") return;
+        try {
+          const binary = atob(chunk);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          term.write(decoder.decode(bytes, { stream: true }));
+        } catch {
+          // bad frame — skip
+        }
+      };
+
+      // A server-side `end`/`error` (e.g. the output source closed) would
+      // otherwise freeze the terminal permanently — the WS client drops the
+      // subscription and never replays it. Re-subscribe with capped backoff
+      // so the stream self-heals; a fresh subscription replays reset+snapshot.
+      const RESUB_BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
+      let resubAttempt = 0;
+      let resubTimer: ReturnType<typeof setTimeout> | null = null;
+      let currentUnsub: (() => void) | null = null;
+
+      const scheduleResubscribe = () => {
+        if (cancelled || resubTimer !== null) return;
+        const delay =
+          RESUB_BACKOFF_MS[Math.min(resubAttempt, RESUB_BACKOFF_MS.length - 1)];
+        resubAttempt += 1;
+        resubTimer = setTimeout(() => {
+          resubTimer = null;
+          if (cancelled) return;
+          openStream();
+        }, delay);
+      };
+
+      const openStream = () => {
+        currentUnsub = subscribe(
+          "global-terminal-output",
+          { terminalId },
+          handlePayload,
+          {
+            onEnd: (reason) => {
+              currentUnsub = null;
+              // "unsubscribed" is our own teardown — don't reopen.
+              if (reason === "unsubscribed") return;
+              scheduleResubscribe();
+            },
+            onError: () => {
+              currentUnsub = null;
+              scheduleResubscribe();
+            },
+          },
+        );
+      };
+      openStream();
+      const unsubscribe = () => {
+        if (resubTimer !== null) clearTimeout(resubTimer);
+        currentUnsub?.();
+      };
 
       let inputBuffer = "";
       let flushTimer: ReturnType<typeof setTimeout> | null = null;

@@ -1,6 +1,5 @@
 import "server-only";
 
-import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 
 import { and, eq } from "drizzle-orm";
@@ -9,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { globalTerminals } from "@/lib/db/schema";
 import { currentHostId } from "@/server/host/context";
+import { inProcessStreamProcessOutput } from "@/server/host/in-process-stream";
 import { processHost } from "@/server/process";
 
 // Global terminal sessions are not tied to an issue or a project. Each tab is
@@ -238,62 +238,8 @@ export async function streamGlobalTerminalOutput(
   const term = await loadTerminal(id, userId);
   await ensureProcess(term);
 
-  const file = logPathFor(id);
-  const encoder = new TextEncoder();
-
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      let closed = false;
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        try {
-          controller.close();
-        } catch {
-          // already closed
-        }
-      };
-
-      const startTail = (): ReturnType<typeof spawn> => {
-        const proc = spawn("tail", ["-c", "+1", "-f", file], {
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        proc.stdout.on("data", (chunk: Buffer) => {
-          controller.enqueue(
-            encoder.encode(`data: ${chunk.toString("base64")}\n\n`),
-          );
-        });
-        proc.on("exit", () => close());
-        return proc;
-      };
-
-      let tail = startTail();
-
-      // ProcessHost wires its log sink synchronously before the child
-      // spawns, so the file always exists once `ensureProcess`
-      // resolves — no need for the pre-VIBE-188 tail retry.
-      const retryTimer = setTimeout(() => {
-        if (closed) return;
-        if (tail.exitCode !== null) {
-          tail = startTail();
-        }
-      }, 200);
-
-      const heartbeat = setInterval(() => {
-        if (closed) return;
-        controller.enqueue(encoder.encode(`: ping\n\n`));
-      }, 15_000);
-
-      signal.addEventListener("abort", () => {
-        clearInterval(heartbeat);
-        clearTimeout(retryTimer);
-        try {
-          tail.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-        close();
-      });
-    },
-  });
+  // Shared streamer: reset + current-screen snapshot + live tail off the
+  // PTY's screen mirror (with a log-file tail fallback). Keyed by the
+  // process name so it resolves the live handle.
+  return inProcessStreamProcessOutput(term.processName, logPathFor(id), signal);
 }
