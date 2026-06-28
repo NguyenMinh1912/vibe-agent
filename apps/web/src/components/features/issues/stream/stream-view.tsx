@@ -23,6 +23,8 @@ type Props = {
   loadMoreError?: string | null;
   onLoadMore?: () => void;
   onIssueUpdate?: (next: IssueDTO) => void;
+  // IDs of issues just created via "New issue"; their cards open on Details.
+  newIssueIds?: Set<string>;
 };
 
 // Tailwind class maps for the responsive column counts. Listed verbatim
@@ -50,6 +52,7 @@ export function StreamView({
   loadMoreError = null,
   onLoadMore,
   onIssueUpdate,
+  newIssueIds,
 }: Props) {
   const { isOpen, toggle } = useCardOpenState(project.id, columns);
 
@@ -79,6 +82,7 @@ export function StreamView({
               project={project}
               open={open}
               gridMode={gridMode}
+              forceDetailsTab={newIssueIds?.has(issue.id) ?? false}
               onToggle={() => toggle(issue.id)}
               onIssueUpdate={onIssueUpdate}
             />

@@ -18,6 +18,7 @@ import {
 } from "./issue-view-tabs";
 import { NewIssueButton } from "./new-issue-button";
 import { StatusFilter } from "./status-filter";
+import { IssueCardTabToggle } from "./stream/issue-card-tab-toggle";
 import {
   DEFAULT_STREAM_COLUMNS,
   STREAM_COLUMNS_STORAGE_KEY,
@@ -26,6 +27,7 @@ import {
   type StreamColumns,
 } from "./stream/stream-columns-toggle";
 import { StreamView } from "./stream/stream-view";
+import { useIssueCardTab } from "./stream/use-issue-card-tab";
 
 type ViewMode = "list" | "kanban" | "stream";
 
@@ -54,6 +56,7 @@ export function IssuesSection({
   onLoadMore,
   onIssueCreated,
   onIssueUpdate,
+  newIssueIds,
   selectedViewId = ALL_VIEW_ID,
   onViewSelect,
   countLabelOverride,
@@ -79,6 +82,9 @@ export function IssuesSection({
   onLoadMore?: () => void;
   onIssueCreated?: (issue: IssueDTO) => void;
   onIssueUpdate?: (issue: IssueDTO) => void;
+  // Stream view only: IDs of issues just created via "New issue", whose cards
+  // should open on the Details tab rather than the page-wide default.
+  newIssueIds?: Set<string>;
   selectedViewId?: string;
   onViewSelect?: (view: SelectedView) => void;
   // Replaces the default "N issues" label (e.g. circle pages prefer
@@ -99,6 +105,7 @@ export function IssuesSection({
   const [streamColumns, setStreamColumnsState] = useState<StreamColumns>(
     DEFAULT_STREAM_COLUMNS,
   );
+  const { defaultTab, setDefaultTab } = useIssueCardTab();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -205,10 +212,16 @@ export function IssuesSection({
             />
           </div>
           {view === "stream" ? (
-            <StreamColumnsToggle
-              value={streamColumns}
-              onChange={setStreamColumns}
-            />
+            <>
+              <IssueCardTabToggle
+                value={defaultTab}
+                onChange={setDefaultTab}
+              />
+              <StreamColumnsToggle
+                value={streamColumns}
+                onChange={setStreamColumns}
+              />
+            </>
           ) : null}
           {headerExtras}
           <NewIssueButton
@@ -236,6 +249,7 @@ export function IssuesSection({
           loadMoreError={loadMoreError}
           onLoadMore={onLoadMore}
           onIssueUpdate={onIssueUpdate}
+          newIssueIds={newIssueIds}
         />
       ) : (filterActive || searchActive) && issues.length === 0 && !refreshing ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">

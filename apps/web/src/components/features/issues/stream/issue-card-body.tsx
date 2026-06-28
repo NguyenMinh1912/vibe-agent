@@ -5,6 +5,7 @@ import { useState } from "react";
 import { SessionsSection } from "@/components/features/sessions";
 import { useSessions } from "@/components/features/sessions/use-sessions";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateShort } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { IssueDTO, UpdateIssueInput } from "@/lib/validations/issue-schema";
@@ -28,9 +29,14 @@ import { PreviewButton } from "../preview-button";
 import { SubIssuesPanel } from "../sub-issues-panel";
 import { useProjectIssueTypes } from "../use-project-issue-types";
 
+import { type IssueCardTab, useIssueCardTab } from "./use-issue-card-tab";
+
 type Props = {
   issue: IssueDTO;
   project: ProjectDTO;
+  // When true, the body opens on the Details tab regardless of the page-wide
+  // default — used for freshly created issues so they don't drop into Sessions.
+  forceDetailsTab?: boolean;
   onSave: (patch: UpdateIssueInput) => Promise<boolean> | void;
   onIssueUpdate?: (next: IssueDTO) => void;
   onDeleted?: (deletedIds: string[]) => void;
@@ -42,6 +48,7 @@ type Props = {
 export function IssueCardBody({
   issue,
   project,
+  forceDetailsTab = false,
   onSave,
   onIssueUpdate,
   onDeleted,
@@ -49,6 +56,14 @@ export function IssueCardBody({
   const sessions = useSessions(issue.id);
   const issueTypes = useProjectIssueTypes(issue.projectId);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Seed each card's active tab from the page-wide default. The body mounts
+  // only when the card opens, so reopening a card picks up the current default;
+  // after that, switching tabs here stays local to this card. Freshly created
+  // issues override this to Details so they don't open straight into Sessions.
+  const { defaultTab } = useIssueCardTab();
+  const [tab, setTab] = useState<IssueCardTab>(
+    forceDetailsTab ? "details" : defaultTab,
+  );
 
   // CLI-runtime sessions mid-turn render their interactive terminal inline
   // as the last comment — same behaviour as the drawer. The card disappears
@@ -97,47 +112,64 @@ export function IssueCardBody({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <InlinePriority
-          value={issue.priority}
-          onSave={async (priority) => Boolean(await onSave({ priority }))}
-        />
-        <InlineType
-          value={issue.typeId}
-          issueTypes={issueTypes}
-          onSave={async (typeId) => Boolean(await onSave({ typeId }))}
-        />
-        <span className="ml-auto shrink-0 whitespace-nowrap">
-          Updated {formatDateShort(issue.updatedAt)}
-        </span>
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as IssueCardTab)}
+        className="space-y-4"
+      >
+        <TabsList>
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="comments">Comments</TabsTrigger>
+          <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        </TabsList>
 
-      <div className="space-y-1">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          Description
-        </p>
-        <InlineDescription
-          value={issue.description}
-          projectId={issue.projectId}
-          onSave={(description) => onSave({ description })}
-        />
-      </div>
+        <TabsContent value="details" className="space-y-5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <InlinePriority
+              value={issue.priority}
+              onSave={async (priority) => Boolean(await onSave({ priority }))}
+            />
+            <InlineType
+              value={issue.typeId}
+              issueTypes={issueTypes}
+              onSave={async (typeId) => Boolean(await onSave({ typeId }))}
+            />
+            <span className="ml-auto shrink-0 whitespace-nowrap">
+              Updated {formatDateShort(issue.updatedAt)}
+            </span>
+          </div>
 
-      <IssueDocsSection issueId={issue.id} />
-      <AgentDocsSection issueId={issue.id} />
-      <SubIssuesPanel parent={issue} />
-      <IssuePrSection issue={issue} />
-      <SessionsSection issue={issue} controller={sessions} />
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              Description
+            </p>
+            <InlineDescription
+              value={issue.description}
+              projectId={issue.projectId}
+              onSave={(description) => onSave({ description })}
+            />
+          </div>
 
-      <div className="border-t border-border/60 pt-5">
-        <CommentsSection
-          issueId={issue.id}
-          liveCliSessions={liveCliSessions}
-          sessionsBusy={sessions.busy}
-          stickyCompactForm
-          onStopSession={(id) => void sessions.stop(id)}
-        />
-      </div>
+          <IssueDocsSection issueId={issue.id} />
+          <AgentDocsSection issueId={issue.id} />
+          <SubIssuesPanel parent={issue} />
+          <IssuePrSection issue={issue} />
+        </TabsContent>
+
+        <TabsContent value="sessions">
+          <SessionsSection issue={issue} controller={sessions} />
+        </TabsContent>
+
+        <TabsContent value="comments">
+          <CommentsSection
+            issueId={issue.id}
+            liveCliSessions={liveCliSessions}
+            sessionsBusy={sessions.busy}
+            stickyCompactForm
+            onStopSession={(id) => void sessions.stop(id)}
+          />
+        </TabsContent>
+      </Tabs>
 
       <DeleteIssueDialog
         open={deleteOpen}

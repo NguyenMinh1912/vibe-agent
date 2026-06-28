@@ -3,9 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { ProjectIssuesPanel } from "@/components/features/issues/project-issues-panel";
-import { ProjectPreviewButton } from "@/components/features/projects/project-preview-button";
 import { ErrorCode, isApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/date-format";
 import { IdSchema } from "@/lib/validations/common";
 import { getCurrentUser } from "@/server/auth";
 import { listIssues } from "@/server/issues";
@@ -49,26 +47,6 @@ export default async function ProjectDetailPage({
         <ChevronLeft className="size-4" />
         All projects
       </Link>
-
-      <header className="space-y-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="rounded bg-muted px-2 py-0.5 font-mono text-sm text-muted-foreground">
-            {project.key}
-          </span>
-          <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl">
-            {project.name}
-          </h1>
-          <div className="ml-auto flex items-center gap-1">
-            <ProjectPreviewButton project={project} />
-          </div>
-        </div>
-        <p className="break-all font-mono text-xs text-muted-foreground sm:text-sm">
-          {project.repoPath}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Created {formatDateTime(project.createdAt)}
-        </p>
-      </header>
 
       <ProjectIssuesPanel
         project={project}

@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { ProjectPreviewButton } from "@/components/features/projects/project-preview-button";
 import { ApiClientError } from "@/lib/api-client/fetch";
 import { listIssuesRequest } from "@/lib/api-client/issues";
 import type { IssueDTO, IssueStatus } from "@/lib/validations/issue-schema";
@@ -84,6 +85,14 @@ export function ProjectIssuesPanel({
   // client-side whether the new shape matches the server filter.
   const [refreshTick, setRefreshTick] = useState(0);
   const fetchSeqRef = useRef(0);
+  // IDs of issues created via this panel's "New issue" action. Stream cards
+  // read this on mount to start a freshly created issue on the Details tab
+  // instead of the page-wide default (which may be Sessions). A stable
+  // (lazily-created) Set is enough: adding the issue to `issues` triggers the
+  // re-render that mounts the card, and the card body reads the set only in its
+  // initial-state initializer. Held in state (not a ref) so it's safe to read
+  // during render; mutating it in place intentionally doesn't re-render.
+  const [newIssueIds] = useState<Set<string>>(() => new Set());
   const triggerRefresh = useCallback(() => {
     setRefreshTick((t) => t + 1);
   }, []);
@@ -250,6 +259,9 @@ export function ProjectIssuesPanel({
 
   const handleIssueCreated = useCallback(
     (issue: IssueDTO) => {
+      // Mark as just-created so its stream card opens on Details, not the
+      // page-wide default tab.
+      newIssueIds.add(issue.id);
       // Respect the SQL filter — a freshly created issue may not match.
       if (filterSet.size > 0 && !filterSet.has(issue.status)) return;
       // With an active JQL query we can't tell client-side whether the
@@ -264,7 +276,7 @@ export function ProjectIssuesPanel({
         return [issue, ...prev];
       });
     },
-    [filterSet, searchActive, triggerRefresh],
+    [filterSet, searchActive, triggerRefresh, newIssueIds],
   );
 
   const handleIssueUpdate = useCallback((updated: IssueDTO) => {
@@ -369,8 +381,10 @@ export function ProjectIssuesPanel({
         onLoadMore={handleLoadMore}
         onIssueCreated={handleIssueCreated}
         onIssueUpdate={handleIssueUpdate}
+        newIssueIds={newIssueIds}
         selectedViewId={selectedViewId}
         onViewSelect={handleViewSelect}
+        headerExtras={<ProjectPreviewButton project={project} />}
       />
     </IssueDrawer>
   );

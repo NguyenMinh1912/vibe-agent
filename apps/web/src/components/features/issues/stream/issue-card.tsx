@@ -17,6 +17,9 @@ type Props = {
   // makes the body scroll while the header (title row) stays pinned
   // (VIBE-290 / VIBE-292).
   gridMode?: boolean;
+  // When true, the body opens on the Details tab instead of the page-wide
+  // default tab — used for freshly created issues.
+  forceDetailsTab?: boolean;
   onToggle: () => void;
   onIssueUpdate?: (next: IssueDTO) => void;
   onDeleted?: (deletedIds: string[]) => void;
@@ -27,6 +30,7 @@ export function IssueCard({
   project,
   open,
   gridMode = false,
+  forceDetailsTab = false,
   onToggle,
   onIssueUpdate,
   onDeleted,
@@ -62,6 +66,7 @@ export function IssueCard({
           <IssueCardBody
             issue={issue}
             project={project}
+            forceDetailsTab={forceDetailsTab}
             onSave={handleSave}
             onIssueUpdate={onIssueUpdate}
             onDeleted={onDeleted}
