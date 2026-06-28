@@ -21,6 +21,14 @@ type Subscription<K extends StreamKind = StreamKind> = {
   onEvent: EventHandler<unknown>;
   onEnd?: EndHandler;
   onError?: ErrorHandler;
+  // Fired right before the subscription is re-sent after a reconnect (never
+  // on the first connect). Lets stream consumers reset stale view state —
+  // e.g. a terminal clearing xterm before the server replays its whole log
+  // from byte 1 again, so the replay repaints instead of stacking on top.
+  onResubscribe?: () => void;
+  // True once a `subscribe` message has actually been sent for this id. Used
+  // to tell a genuine reconnect (replay) apart from the first send.
+  sent?: boolean;
 };
 
 type PendingRequest = {
@@ -56,7 +64,11 @@ class WebSocketClient {
     kind: K,
     params: StreamParams[K],
     onEvent: EventHandler<unknown>,
-    opts?: { onEnd?: EndHandler; onError?: ErrorHandler },
+    opts?: {
+      onEnd?: EndHandler;
+      onError?: ErrorHandler;
+      onResubscribe?: () => void;
+    },
   ): () => void {
     const id = this.allocateId();
     const sub: Subscription<K> = {
@@ -65,12 +77,14 @@ class WebSocketClient {
       onEvent,
       onEnd: opts?.onEnd,
       onError: opts?.onError,
+      onResubscribe: opts?.onResubscribe,
     };
     this.subs.set(id, sub as Subscription);
 
     this.ensureConnection();
     if (this.state === "open" && this.ws) {
       this.send({ type: "subscribe", id, kind, params });
+      sub.sent = true;
     }
     // If not open yet, the resubscribe loop in onOpen will fire when ready.
 
@@ -140,12 +154,19 @@ class WebSocketClient {
       // Replay every active subscription so a reconnect transparently
       // rebuilds the same view of streams the caller registered.
       for (const [id, sub] of this.subs) {
+        // A sub already sent before this `open` means we dropped and are
+        // reconnecting — the server will replay the stream from the start,
+        // so let the consumer reset stale view state first. Subs first sent
+        // here (registered while connecting) are an initial subscribe and
+        // must not fire it.
+        if (sub.sent) sub.onResubscribe?.();
         this.send({
           type: "subscribe",
           id,
           kind: sub.kind,
           params: sub.params,
         });
+        sub.sent = true;
       }
       // Drain queued sends (requests issued before open).
       const pending = [...this.connectListeners];
@@ -281,7 +302,11 @@ export function subscribe<K extends StreamKind>(
   kind: K,
   params: StreamParams[K],
   onEvent: EventHandler<unknown>,
-  opts?: { onEnd?: EndHandler; onError?: ErrorHandler },
+  opts?: {
+    onEnd?: EndHandler;
+    onError?: ErrorHandler;
+    onResubscribe?: () => void;
+  },
 ): () => void {
   return getWsClient().subscribe(kind, params, onEvent, opts);
 }

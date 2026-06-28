@@ -87,6 +87,11 @@ export function GlobalTerminalView({ terminalId }: Props) {
         for (const entry of entries) {
           if (entry.isIntersecting) {
             requestAnimationFrame(refit);
+            // Re-grab keyboard focus when a kept-mounted terminal becomes
+            // visible again (tab swap, panel reopen). Mount-time focus alone
+            // leaves focus on the tab button, so typing is ignored until the
+            // user clicks the terminal body.
+            term.focus();
           }
         }
       });
@@ -109,6 +114,18 @@ export function GlobalTerminalView({ terminalId }: Props) {
           } catch {
             // bad frame — skip
           }
+        },
+        {
+          // On reconnect the server replays the whole log from byte 1, so
+          // clear the existing buffer first — otherwise the (alt-screen) TUI
+          // re-paints on top of itself and renders garbled. Reset the resize
+          // dedup + re-fit so the new size is re-sent for the clean repaint.
+          onResubscribe: () => {
+            term.reset();
+            lastCols = 0;
+            lastRows = 0;
+            refit();
+          },
         },
       );
 
